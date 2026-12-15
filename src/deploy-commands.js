@@ -183,6 +183,15 @@ function buildCommands() {
   admin(new SlashCommandBuilder().setName('welcomepost').setDescription('Admin: Crocodile King posts the big welcome message in the welcome channel and pins it')),
   new SlashCommandBuilder().setName('highlifeplay').setDescription('Play THE SWAMP: HIGH LIFE - your Bayou Bucks are your Swamp Bucks'),
   new SlashCommandBuilder().setName('pubgameplay').setDescription('Play The Drowned Gator swamp pub game (18+) - your pub Bucks are your Swamp Bucks'),
+  new SlashCommandBuilder().setName('boosterwall').setDescription('Royalty Wall: every active booster earns a plaque')
+    .addSubcommand(s => s.setName('setup').setDescription('Admin: set the booster-wall channel and build the wall')
+      .addChannelOption(o => o.setName('channel').setDescription('The booster-wall channel (default: this channel)')))
+    .addSubcommand(s => s.setName('refresh').setDescription('Admin: refresh the active boosters on the wall'))
+    .addSubcommand(s => s.setName('style').setDescription('Boosters: choose your plaque design (1-8)')
+      .addIntegerOption(o => o.setName('style').setDescription('Plaque design').setRequired(true).setMinValue(1).setMaxValue(8)))
+    .addSubcommand(s => s.setName('preview').setDescription('Boosters: preview your personalised plaque (private)')
+      .addIntegerOption(o => o.setName('style').setDescription('Plaque design to preview (default: yours)').setMinValue(1).setMaxValue(8)))
+    .addSubcommand(s => s.setName('rebuild').setDescription('Admin: rebuild the entire wall')),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

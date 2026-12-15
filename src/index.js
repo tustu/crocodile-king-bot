@@ -36,6 +36,7 @@ const bingoMod = require('./swampbingo'); // Swamp Bingo link (role + win webhoo
 const rewardsLib = require('./rewards'); // Rewards & Drops: counting, mystery boxes, collectible cards
 const gamesLib = require('./games');
 const bumpLib = require('./bump'); // DISBOARD bump -> croc throne shout-out only
+const boosterWallLib = require('./boosterwall'); // Royalty Wall plaques, booster-wall channel only
 
 const store = new Store();
 const tz = config.timezone;
@@ -622,6 +623,10 @@ client.on(Events.GuildMemberUpdate, async (oldM, newM) => {
   const boostStarted = (!oldM.premiumSince && !!newM.premiumSince) || oldM.premiumSinceTime !== newM.premiumSinceTime
     || (config.boosterRoleId && !oldM.roles.cache.has(config.boosterRoleId) && newM.roles.cache.has(config.boosterRoleId));
   if (boostStarted || isBoosterMember(newM)) await maybeAwardBoosterPack(newM).catch(() => {});
+  // Royalty Wall follows boost state; posts only in its set channel.
+  if (boostStarted || (!!oldM.premiumSince !== !!newM.premiumSince)) {
+    await boosterWallLib.syncWall(rewardsCtx(), newM.guild).catch(() => {});
+  }
 });
 
 async function markVerified(member) {
@@ -1249,7 +1254,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'highlifeplay' || cmd === 'pubgameplay') {
+    if (cmd === 'boosterwall') {
+      await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+
+    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay') {
       await gamesLib.handleGameCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 
