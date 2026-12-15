@@ -46,6 +46,7 @@ function blankHomeConfig() {
     countingChannelId: null,  // counting channel: extra Swamp Bucks + Voodoo VIP role
     rewardsChannelId: null,   // drops, box spawns + pinned collection showcases post here ONLY
     vipLoungeChannelId: null, // VIP Swamp Lounge voice channel (temporary VIP access)
+    miniGamesChannelId: null, // mini games channel: pinned HIGH LIFE + pub game post lives here
     rewardRoleIds: {},        // { rewardRoleKey: roleId } - the 15 owner-made reward roles
   };
 }
@@ -98,6 +99,7 @@ const SETUP_FIELDS = [
   { key: 'countingChannelId', label: 'Counting channel (Bucks + Voodoo VIP)', kind: 'channel', page: 'rewards' },
   { key: 'rewardsChannelId', label: 'Rewards + drops channel', kind: 'channel', page: 'rewards' },
   { key: 'vipLoungeChannelId', label: 'VIP Swamp Lounge voice channel', kind: 'channel', page: 'rewards' },
+  { key: 'miniGamesChannelId', label: 'Mini games channel (pinned games post)', kind: 'channel', page: 'rewards' },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },

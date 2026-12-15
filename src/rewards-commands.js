@@ -282,7 +282,9 @@ function buildRewardsCommands() {
         .addChannelOption(o => o.setName('channel').setDescription('Channel (default: rewards channel)')))
       .addSubcommand(s => s.setName('refresh').setDescription('Re-post the showcase messages')
         .addChannelOption(o => o.setName('channel').setDescription('Channel (default: rewards channel)')))
-      .addSubcommand(s => s.setName('configure').setDescription('Show showcase wiring and buttons'))),
+      .addSubcommand(s => s.setName('configure').setDescription('Show showcase wiring and buttons'))
+      .addSubcommand(s => s.setName('games').setDescription('Post + pin THE SWAMP: HIGH LIFE and the pub game in the mini games channel')
+        .addChannelOption(o => o.setName('channel').setDescription('Channel (default: mini games channel from /setup)')))),
     new SlashCommandBuilder().setName('counting').setDescription('Counting channel: extra Swamp Bucks + the Voodoo VIP role')
       .addSubcommand(s => s.setName('stats').setDescription('Your personal counting statistics'))
       .addSubcommand(s => s.setName('leaderboard').setDescription('Top counters'))

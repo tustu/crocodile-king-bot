@@ -2049,6 +2049,28 @@ async function handleAdmin(ctx, interaction) {
         : `📌 ${res.reason}`));
       return true;
     }
+    if (sub === 'games') {
+      const channel = interaction.options.getChannel('channel');
+      const targetId = channel ? channel.id : ctx.config.miniGamesChannelId;
+      if (!targetId) {
+        await reply(interaction, eph('🎮 No mini games channel set - pick one in /setup panel (Rewards page), or pass channel: here.'));
+        return true;
+      }
+      const gEmbed = embed('🎮 THE SWAMP Mini Games',
+        '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
+        '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
+        '💰 Both games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
+      const msg = await postToSetChannel(ctx, interaction.guild, targetId, { embeds: [gEmbed] });
+      if (!msg) {
+        await reply(interaction, eph('🎮 The King could not post in that channel - check his permissions there.'));
+        return true;
+      }
+      try { await msg.pin(); } catch { /* pin permission is staff's call */ }
+      audit(state, 'staff', 'showcase-games-pin', targetId);
+      save(ctx);
+      await reply(interaction, eph('📌 Mini games post pinned in the mini games channel - /highlifeplay and /pubgameplay, always on show.'));
+      return true;
+    }
     if (sub === 'configure') {
       await reply(interaction, eph(
         `Showcase wiring: channel ${state.showcase.channelId ? `<#${state.showcase.channelId}>` : '`not published yet`'} · ` +
