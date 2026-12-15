@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Swamp Pub Game — 18+</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800;900&family=Libre+Franklin:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#f3e9d2; --muted:#c9b995; --dim:#9a8a68;
+  --bg:#0c0e0a; --panel:#171a13; --panel2:#1f2318; --line:#3d3a28;
+  --amber:#e0a33e; --amber2:#f5c86b; --moss:#7d9b4e; --blood:#a83a2c;
+  --wood:#2a1d12; --radius:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Libre Franklin",system-ui,sans-serif;line-height:1.5;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button{font:inherit;cursor:pointer;min-height:44px}
+img{max-width:100%;display:block}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;line-height:1.08;margin:0}
+a{color:var(--amber2)}
+
+/* ---------- 18+ gate ---------- */
+#gate{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
+  background:linear-gradient(180deg,rgba(5,8,7,.25),rgba(5,8,7,.88) 72%),url(assets/bayou.jpg) center/cover no-repeat #06100f;}
+#gate .card{width:min(560px,100%);margin:18px;padding:28px 24px calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:rgba(14,16,11,.92);border:1px solid #57492a;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.7);text-align:center}
+#gate .badge{display:inline-block;border:2px solid var(--blood);color:#ff9a86;font-weight:800;letter-spacing:.14em;
+  padding:4px 14px;border-radius:6px;font-size:.85rem;transform:rotate(-2deg)}
+#gate h1{font-size:clamp(2.2rem,9vw,3.4rem);font-weight:900;margin:14px 0 6px;color:#f7ecd2}
+#gate p{color:var(--muted);margin:8px 0}
+.gateBtns{display:grid;gap:10px;margin-top:20px}
+.btn{border:1px solid #6b5626;background:linear-gradient(180deg,#3a2c15,#2a1f0e);color:var(--ink);
+  border-radius:10px;padding:12px 18px;font-weight:700;transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.18)} .btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(180deg,#c98a2b,#9a6418);border-color:#e8b45c;color:#1c1206;font-size:1.05rem}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#gateDenied{display:none;color:#ff9a86;font-weight:700}
+
+/* ---------- layout ---------- */
+#pub{display:none}
+.hero{position:relative;min-height:62svh;display:flex;align-items:flex-end;
+  background:linear-gradient(180deg,rgba(8,9,6,.15),rgba(8,9,6,.55) 55%,var(--bg) 98%),url(assets/bar.jpg) center 38%/cover no-repeat #14100b}
+.heroInner{width:min(1080px,100%);margin:0 auto;padding:44px 20px 26px}
+.hero .est{font-family:"IBM Plex Mono",monospace;letter-spacing:.22em;font-size:.72rem;color:var(--amber2);text-transform:uppercase}
+.hero h1{font-size:clamp(2.6rem,10vw,5rem);font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,.8)}
+.hero h1 em{color:var(--amber);font-style:normal}
+.hero p{max-width:620px;color:#e6d9ba;font-size:1.05rem;text-shadow:0 2px 10px #000}
+.wrap{width:min(1080px,100%);margin:0 auto;padding:0 16px 70px}
+section{margin-top:44px;scroll-margin-top:190px}
+.secHead{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:18px;flex-wrap:wrap}
+.secHead h2{font-size:clamp(1.7rem,6vw,2.4rem)}
+.secHead span{color:var(--dim);font-size:.92rem}
+
+/* HUD */
+#hud{position:sticky;top:0;z-index:40;background:rgba(12,14,10,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line)}
+#hudInner{width:min(1080px,100%);margin:0 auto;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.stat{font-family:"IBM Plex Mono",monospace;font-size:.85rem;color:var(--muted)}
+.stat b{color:var(--amber2);font-size:1rem}
+#drunkWrap{flex:1 1 180px;min-width:160px}
+#drunkLabel{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+#drunkBar{height:14px;background:#262a1c;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+#drunkFill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--moss),var(--amber) 55%,var(--blood));transition:width .5s ease}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 10px;width:min(1080px,100%);margin:0 auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:0 0 auto;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:99px;
+  padding:10px 16px;font-weight:700;font-size:.9rem;background:var(--panel);min-height:44px;display:flex;align-items:center}
+
+/* bartender */
+.barGrid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:820px){.barGrid{grid-template-columns:340px 1fr}}
+.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.panel h3{font-size:1.35rem;margin-bottom:6px}
+.whiskeyPhoto{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);min-height:260px}
+.whiskeyPhoto img{width:100%;height:100%;object-fit:cover;min-height:260px}
+#speech{min-height:118px;font-size:1.12rem}
+#speaker{font-family:"IBM Plex Mono",monospace;color:var(--amber2);font-size:.82rem;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+.rowBtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.rowBtns .btn{flex:1 1 140px}
+
+/* current drink */
+#currentDrink{display:none;margin-top:16px;border:1px dashed #6b5626;border-radius:12px;padding:16px;background:rgba(0,0,0,.25)}
+.glassRow{display:flex;gap:16px;align-items:center}
+.glass{width:64px;height:92px;border:3px solid rgba(240,230,205,.55);border-top:none;border-radius:4px 4px 14px 14px;
+  position:relative;overflow:hidden;background:rgba(255,255,255,.04);flex:0 0 auto}
+.glassFill{position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(180deg,#e8a83e,#8a5410);transition:height .6s ease}
+.glassFill::before{content:"";position:absolute;top:0;left:0;right:0;height:7px;background:rgba(255,240,200,.75)}
+
+/* menu */
+.menu{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:680px){.menu{grid-template-columns:1fr 1fr}}
+.drink{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;
+  background:linear-gradient(180deg,#20241a,#161a12);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.drink h3{font-size:1.18rem}
+.drink .type{font-family:"IBM Plex Mono",monospace;font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;color:var(--moss)}
+.drink p{margin:6px 0 0;color:var(--muted);font-size:.93rem}
+.drink .meta{margin-top:8px;font-size:.82rem;color:var(--dim);font-family:"IBM Plex Mono",monospace}
+.orderBtn{flex:0 0 auto;background:linear-gradient(180deg,#c98a2b,#9a6418);border:1px solid #e8b45c;color:#1c1206;
+  font-weight:800;border-radius:10px;padding:10px 14px}
+.orderBtn small{display:block;font-weight:700}
+
+/* regulars */
+.regulars{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:680px){.regulars{grid-template-columns:1fr 1fr}}
+.regular{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.regular h3{font-size:1.25rem}
+.regular .who{color:var(--dim);font-size:.88rem;margin:2px 0 8px}
+.regular p{color:var(--muted);margin:0 0 14px;font-size:.95rem}
+
+/* games */
+.games{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:900px){.games{grid-template-columns:1fr 1fr}}
+.game{background:linear-gradient(180deg,#1e2217,#141810);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column}
+.game h3{font-size:1.5rem}
+.game .tag{font-family:"IBM Plex Mono",monospace;font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+.game p.rules{color:var(--muted);font-size:.94rem}
+.scoreLine{font-family:"IBM Plex Mono",monospace;color:var(--muted);font-size:.88rem;margin:10px 0}
+.scoreLine b{color:var(--amber2)}
+.feedback{min-height:52px;border-radius:10px;padding:12px 14px;background:rgba(0,0,0,.3);border:1px solid #33351f;margin:12px 0;color:#ecdfbe}
+.feedback.good{border-color:var(--moss)} .feedback.bad{border-color:var(--blood)}
+.backBar{margin-top:auto;padding-top:14px}
+.backBar a{font-size:.9rem;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+.choices{display:grid;gap:10px;margin:12px 0}
+.choice{text-align:left;background:#262b1d;border:1px solid #454a30;color:var(--ink);border-radius:10px;padding:13px 15px;font-weight:600}
+.choice:hover{border-color:var(--amber)}
+.choice.correct{background:#2e4420;border-color:var(--moss)}
+.choice.wrong{background:#4a211b;border-color:var(--blood)}
+#setup{font-size:1.14rem;font-weight:700}
+
+/* chug */
+#chugTrack{position:relative;height:44px;border-radius:10px;border:1px solid var(--line);overflow:hidden;margin:14px 0;
+  background:linear-gradient(90deg,#5a241c 0 30%,#7d9b4e 42% 58%,#e0a33e 58% 72%,#5a241c 86% 100%)}
+#chugNeedle{position:absolute;top:0;bottom:0;width:6px;background:#fff8e6;box-shadow:0 0 10px #000;left:0}
+#chugGlass{height:120px;border:3px solid rgba(240,230,205,.5);border-top:none;border-radius:4px 4px 18px 18px;
+  position:relative;overflow:hidden;background:rgba(255,255,255,.03);margin:10px auto;width:110px}
+#chugFill{position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(180deg,#d99a35,#7c4a0d);transition:height .8s ease}
+
+/* cards */
+#todCard{min-height:150px;border:1px solid #6b5626;border-radius:14px;padding:20px;margin:12px 0;
+  background:radial-gradient(120% 140% at 50% 0%,#2c2414,#171408);display:flex;flex-direction:column;justify-content:center;text-align:center}
+#todKind{font-family:"IBM Plex Mono",monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--amber2);font-size:.8rem}
+#todText{font-size:1.18rem;font-weight:700;margin-top:10px}
+
+/* darts */
+#dartBoard{position:relative;width:min(300px,80vw);aspect-ratio:1;margin:14px auto;border-radius:50%;
+  border:10px solid #241708;box-shadow:0 14px 34px rgba(0,0,0,.6),inset 0 0 0 2px #000;overflow:hidden;cursor:crosshair;
+  background:
+   radial-gradient(circle,#a83a2c 0 7%,#e8dcc0 7% 13%,#1d2417 13% 30%,#e8dcc0 30% 34%,#7d9b4e 34% 38%,#1d2417 38% 58%,#e8dcc0 58% 62%,#a83a2c 62% 66%,#141810 66% 100%)}
+#dartBoard::before,#dartBoard::after{content:"";position:absolute;background:rgba(0,0,0,.35)}
+#dartBoard::before{left:50%;top:0;bottom:0;width:2px}
+#dartBoard::after{top:50%;left:0;right:0;height:2px}
+#crosshair{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid #fff3d6;border-radius:50%;
+  box-shadow:0 0 0 1px #000,0 0 12px rgba(0,0,0,.7);pointer-events:none;z-index:3}
+#crosshair::before,#crosshair::after{content:"";position:absolute;background:#fff3d6}
+#crosshair::before{left:50%;top:-7px;bottom:-7px;width:2px;margin-left:-1px}
+#crosshair::after{top:50%;left:-7px;right:-7px;height:2px;margin-top:-1px}
+.dart{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;z-index:2;
+  background:radial-gradient(circle at 35% 35%,#ffe9a8,#c98a2b 60%,#5c3d0c);border:2px solid #1c1206;box-shadow:0 3px 8px rgba(0,0,0,.7)}
+
+/* nameplate + loser sticker */
+#nameplate{display:flex;align-items:center;gap:8px}
+#playerName{background:#101208;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit;font-weight:700;width:118px;min-height:40px}
+.loserSticker{display:none;background:linear-gradient(160deg,#d8483a,#8e1f14);color:#fff7e8;font-weight:900;letter-spacing:.08em;
+  padding:4px 10px;border-radius:6px;border:2px dashed rgba(255,240,210,.75);transform:rotate(-4deg);font-size:.8rem;
+  box-shadow:0 4px 12px rgba(0,0,0,.55);white-space:nowrap}
+.loserSticker.show{display:inline-block;animation:slap .35s cubic-bezier(.2,2.2,.4,1)}
+@keyframes slap{from{transform:rotate(-16deg) scale(2.1);opacity:0}to{transform:rotate(-4deg) scale(1);opacity:1}}
+.game.wide{grid-column:1/-1}
+
+/* punchline stage */
+.stage{position:relative;border-radius:14px;padding:26px 18px 18px;overflow:hidden;border:1px solid #4a3a1c;
+  background:radial-gradient(70% 90% at 50% -10%,rgba(245,200,107,.34),transparent 60%),linear-gradient(180deg,#241a10,#120d07 78%)}
+.stage::before{content:"";position:absolute;inset:auto 0 0;height:34px;background:repeating-linear-gradient(90deg,#2e1f11 0 46px,#241809 46px 48px);border-top:2px solid #4a3a1c}
+.stage .spot{position:absolute;top:-40px;left:50%;width:280px;height:340px;transform:translateX(-50%);pointer-events:none;
+  background:conic-gradient(from 168deg at 50% 0,transparent 0deg,rgba(255,220,150,.20) 12deg,rgba(255,220,150,.20) 24deg,transparent 36deg)}
+.stage #setup{position:relative;font-family:"Playfair Display",Georgia,serif;font-size:clamp(1.35rem,5.4vw,1.9rem);line-height:1.25;text-align:center;margin:6px 4px 18px;text-shadow:0 3px 14px #000}
+.micStand{position:relative;width:4px;height:64px;background:linear-gradient(90deg,#555,#222);margin:0 auto 4px;border-radius:2px}
+.micStand::before{content:"";position:absolute;top:-26px;left:50%;transform:translateX(-50%) rotate(18deg);width:20px;height:30px;border-radius:11px;
+  background:radial-gradient(circle at 35% 30%,#9a9a9a,#3a3a3a 70%);border:1px solid #111}
+.micStand::after{content:"";position:absolute;bottom:-2px;left:50%;transform:translateX(-50%);width:64px;height:6px;border-radius:3px;background:#1a1a1a}
+.ticket{position:relative;text-align:left;background:linear-gradient(180deg,#f2e4c4,#e2cda0);color:#2c1f0e;border:1px solid #b39b62;border-radius:8px;
+  padding:14px 16px 14px 26px;font-weight:700;box-shadow:0 8px 18px rgba(0,0,0,.45);transition:transform .18s,box-shadow .18s}
+.ticket::before{content:"";position:absolute;left:12px;top:6px;bottom:6px;border-left:2px dashed #b39b62}
+.ticket:hover:not(:disabled){transform:translateY(-3px) rotate(-.4deg)}
+.ticket.flip{animation:ticketFlip .55s ease}
+@keyframes ticketFlip{0%{transform:rotateX(0)}45%{transform:rotateX(88deg) translateY(-4px)}100%{transform:rotateX(0)}}
+.ticket.correct{background:linear-gradient(180deg,#cfe3ae,#9dbb72);border-color:#5c7a3a}
+.ticket.wrong{background:linear-gradient(180deg,#e8b3a6,#c97a68);border-color:#8e3a2c}
+#laughWrap{position:relative;margin-top:16px}
+#laughLabel{display:flex;justify-content:space-between;font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#laughBar{height:16px;border-radius:99px;background:#241c10;border:1px solid #4a3a1c;overflow:hidden}
+#laughFill{height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,#7d9b4e,#f5c86b,#e07a4a);transition:width .7s cubic-bezier(.2,1.4,.4,1)}
+
+/* truth or dare cards */
+.todPair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.playCard{position:relative;border-radius:12px;padding:16px 14px 14px;min-height:190px;text-align:left;color:#241a0c;cursor:pointer;
+  background:linear-gradient(165deg,#f6ecd4,#e6d3ab);border:1px solid #b39b62;box-shadow:0 12px 26px rgba(0,0,0,.5);
+  display:flex;flex-direction:column;transition:transform .18s,box-shadow .18s;font:inherit}
+.playCard:hover{transform:translateY(-4px)}
+.playCard .corner{font-family:"Playfair Display",serif;font-weight:900;font-size:1rem;letter-spacing:.14em}
+.playCard .suit{font-size:1.5rem;line-height:1}
+.playCard .cardText{margin-top:12px;font-weight:700;font-size:.98rem;line-height:1.4}
+.playCard.truth{box-shadow:inset 0 0 0 3px rgba(92,122,58,.55),0 12px 26px rgba(0,0,0,.5)}
+.playCard.truth .corner,.playCard.truth .suit{color:#42591f}
+.playCard.dare{box-shadow:inset 0 0 0 3px rgba(168,58,44,.6),0 12px 26px rgba(0,0,0,.5)}
+.playCard.dare .corner,.playCard.dare .suit{color:#8e2418}
+.playCard.picked{outline:3px solid var(--amber2);transform:translateY(-6px) rotate(-1deg)}
+.playCard.dim{opacity:.55}
+.playCard.deal{animation:deal .5s cubic-bezier(.2,1.3,.4,1)}
+@keyframes deal{from{transform:translateY(46px) rotate(4deg) scale(.9);opacity:0}to{transform:none;opacity:1}}
+.deckRow{display:flex;align-items:center;gap:16px;margin:6px 0 2px}
+.deck{position:relative;width:74px;height:104px;flex:0 0 auto;background:none;border:none;padding:0;cursor:pointer}
+.deck .layer{position:absolute;inset:0;border-radius:9px;border:1px solid #6b5626;
+  background:repeating-linear-gradient(45deg,#33270f 0 8px,#241a08 8px 16px);box-shadow:inset 0 0 0 4px #171106,0 8px 18px rgba(0,0,0,.55)}
+.deck .layer:nth-child(1){transform:translate(6px,6px) rotate(2deg)}
+.deck .layer:nth-child(2){transform:translate(3px,3px) rotate(-1.5deg)}
+.deck .layer.top{display:flex;align-items:center;justify-content:center;color:var(--amber2);font-family:"Playfair Display",serif;font-weight:900;font-size:1.5rem}
+.deck:active .layer.top{transform:translateY(-4px)}
+.deckHint{color:var(--muted);font-size:.92rem}
+.todNameRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:800}
+
+/* swamp chug VC */
+.chugSetup{display:grid;gap:10px;margin:12px 0}
+@media(min-width:680px){.chugSetup{grid-template-columns:1fr 1fr auto}}
+.chugSetup label{font-size:.82rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:grid;gap:6px}
+.chugSetup input,.chugSetup select{background:#101208;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:12px;font:inherit;font-weight:700;min-height:48px;width:100%}
+#chugClockWrap{position:relative;text-align:center;padding:10px 0 2px}
+#chugClock{font-family:"IBM Plex Mono",monospace;font-size:clamp(3rem,13vw,4.6rem);font-weight:700;line-height:1;color:var(--amber2);text-shadow:0 4px 22px rgba(0,0,0,.7)}
+#chugClock.urgent{color:#ff8a70;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+#chugPhase{font-family:"IBM Plex Mono",monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-size:.8rem}
+#countOverlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-family:"Playfair Display",serif;
+  font-size:clamp(4rem,18vw,7rem);font-weight:900;color:#fff3d6;text-shadow:0 8px 34px #000;z-index:5;pointer-events:none}
+.vcGrid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:14px}
+@media(min-width:760px){.vcGrid{grid-template-columns:1fr 1fr}}
+.vcTile{background:#0d100b;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.camBox{position:relative;aspect-ratio:16/10;background:radial-gradient(90% 120% at 50% 0%,#232a1a,#0a0c08);overflow:hidden}
+.camBox video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;transform:scaleX(-1)}
+.camOff{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:16px;color:var(--muted)}
+.camOff .camName{font-family:"Playfair Display",serif;font-size:1.6rem;color:var(--ink)}
+.camOff .camNote{font-size:.85rem;max-width:300px}
+.camTag{position:absolute;left:10px;bottom:10px;z-index:3;background:rgba(0,0,0,.72);border:1px solid #4a4630;border-radius:7px;
+  padding:4px 10px;font-weight:800;font-size:.85rem;display:flex;gap:8px;align-items:center}
+.liveDot{width:9px;height:9px;border-radius:50%;background:#666;display:inline-block}
+.liveDot.on{background:#e5483a;box-shadow:0 0 8px #e5483a}
+.vcBody{padding:14px;display:grid;gap:12px}
+.tallyRow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tallyCount{font-family:"IBM Plex Mono",monospace;font-size:1.05rem;color:var(--muted)} .tallyCount b{color:var(--amber2);font-size:1.5rem}
+.tallyMarks{font-family:"IBM Plex Mono",monospace;letter-spacing:.18em;color:var(--amber2);min-height:1.2em;word-break:break-all}
+.mugWrap{display:flex;justify-content:center;padding:6px 0 2px}
+.mug{position:relative;width:132px;height:168px}
+.mugGlass{position:absolute;left:8px;top:6px;width:96px;height:156px;border:5px solid rgba(240,235,215,.6);border-top-width:3px;
+  border-radius:6px 6px 16px 16px;overflow:hidden;background:linear-gradient(105deg,rgba(255,255,255,.16),rgba(255,255,255,.02) 42%,rgba(255,255,255,.10));box-shadow:inset 0 -14px 22px rgba(0,0,0,.35)}
+.mugBeer{position:absolute;left:0;right:0;bottom:0;height:88%;background:linear-gradient(180deg,#f2b33d,#c97e14 55%,#8a5410);transition:height .75s ease-in}
+.mugBeer::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 22% 78%,rgba(255,244,200,.85) 0 3px,transparent 4px),radial-gradient(circle at 58% 62%,rgba(255,244,200,.8) 0 2.5px,transparent 3.5px),radial-gradient(circle at 78% 84%,rgba(255,244,200,.85) 0 3.5px,transparent 4.5px),radial-gradient(circle at 40% 38%,rgba(255,244,200,.7) 0 2px,transparent 3px),radial-gradient(circle at 70% 26%,rgba(255,244,200,.7) 0 2.5px,transparent 3.5px)}
+.mugFoam{position:absolute;left:-3px;right:-3px;top:-16px;height:30px;transition:opacity .4s,transform .75s ease-in;
+  background:radial-gradient(circle at 16% 72%,#fff8e8 0 15px,transparent 16px),radial-gradient(circle at 42% 52%,#fffdf4 0 19px,transparent 20px),radial-gradient(circle at 68% 64%,#fff8e8 0 16px,transparent 17px),radial-gradient(circle at 90% 76%,#fdf2d8 0 12px,transparent 13px)}
+.mugHandle{position:absolute;right:0;top:38px;width:38px;height:84px;border:9px solid rgba(240,235,215,.5);border-left:none;border-radius:0 26px 26px 0}
+.mug.draining .mugBeer{height:2%!important}
+.mug.draining .mugFoam{opacity:0;transform:translateY(120px)}
+.mug.refilling .mugBeer{transition:height .9s ease-out}
+.drankBtn{font-size:1.12rem;padding:16px}
+#chugWinner{display:none;margin-top:14px;text-align:center;border:1px solid var(--amber);border-radius:12px;padding:16px;background:rgba(58,44,21,.55)}
+#chugWinner h4{font-family:"Playfair Display",serif;font-size:1.7rem;margin:0 0 6px;color:var(--amber2)}
+
+/* darts stage */
+.dartStage{position:relative;padding:18px 8px 8px;border-radius:14px;overflow:hidden;border:1px solid #3d2c16;
+  background:radial-gradient(80% 70% at 50% 18%,rgba(245,200,107,.16),transparent 60%),repeating-linear-gradient(90deg,#241708 0 54px,#1c1206 54px 57px)}
+#dartBoard{background:
+   radial-gradient(circle,#b03a2a 0 6.5%,#e6d7b4 6.5% 12%,transparent 12%),
+   repeating-conic-gradient(from 9deg,#20261a 0deg 18deg,#ddd0ac 18deg 36deg);
+  box-shadow:0 18px 40px rgba(0,0,0,.75),inset 0 0 0 3px #0d0903,inset 0 0 44px rgba(0,0,0,.55);touch-action:none}
+#dartBoard::before,#dartBoard::after{display:none}
+.dartRings{position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,transparent 0 25%,rgba(125,155,78,.85) 25% 29%,transparent 29% 44%,rgba(168,58,44,.9) 44% 48%,transparent 48% 100%)}
+.dartPlate{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:4;background:linear-gradient(180deg,#c9a24e,#8a6a24);
+  color:#241806;font-family:"IBM Plex Mono",monospace;font-weight:700;letter-spacing:.24em;font-size:.68rem;padding:3px 12px 3px 15px;border-radius:4px;border:1px solid #5c4512;white-space:nowrap}
+.flyingDart,.stuckDart{position:absolute;z-index:6;pointer-events:none;width:90px;height:22px;margin:-11px 0 0 -78px;transform-origin:88% 50%}
+.flyingDart .shaft,.stuckDart .shaft{position:absolute;left:22px;right:10px;top:9px;height:4px;border-radius:2px;background:linear-gradient(180deg,#d8d8d8,#6e6e6e)}
+.flyingDart .tip,.stuckDart .tip{position:absolute;right:0;top:8px;width:0;height:0;border-top:3px solid transparent;border-bottom:3px solid transparent;border-left:11px solid #c9c9c9}
+.flyingDart .flight,.stuckDart .flight{position:absolute;left:0;top:1px;width:26px;height:20px;background:linear-gradient(160deg,#a83a2c,#6e1f14);
+  clip-path:polygon(0 0,100% 42%,100% 58%,0 100%,22% 50%)}
+.stuckDart{width:64px;height:16px;margin:-8px 0 0 -54px;filter:drop-shadow(3px 5px 4px rgba(0,0,0,.6))}
+.stuckDart .shaft{left:16px;top:6px}.stuckDart .tip{top:5px}.stuckDart .flight{width:19px;height:15px}
+#powerWrap{margin:14px 4px 4px}
+#powerLabel{display:flex;justify-content:space-between;font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#powerBar{height:18px;border-radius:99px;border:1px solid var(--line);overflow:hidden;position:relative;
+  background:linear-gradient(90deg,#5a241c 0 45%,#7d9b4e 60% 85%,#a83a2c 95% 100%)}
+#powerFill{position:absolute;inset:0;width:0%;background:rgba(255,248,230,.88);mix-blend-mode:overlay}
+#powerNeedle{position:absolute;top:0;bottom:0;width:5px;background:#fff8e6;box-shadow:0 0 8px #000;left:0}
+
+#toast{position:fixed;left:50%;transform:translate(-50%,20px);bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  z-index:55;background:#241a0c;border:1px solid var(--amber);color:#f7ecd2;border-radius:12px;padding:13px 18px;
+  font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:92vw;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.65)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#blackout{position:fixed;inset:0;z-index:58;background:#000;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
+#blackout h2{font-size:2.2rem;margin-bottom:10px}
+#blackout p{color:var(--muted);max-width:440px;margin:0 auto 20px}
+footer{border-top:1px solid var(--line);padding:26px 16px calc(34px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  color:var(--dim);font-size:.88rem;text-align:center}
+.sway{animation:sway 3.2s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(-.35deg)}50%{transform:rotate(.35deg)}}
+@media (prefers-reduced-motion:reduce){.sway{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<!-- 18+ GATE -->
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="card">
+    <span class="badge">18+ ONLY</span>
+    <h1 id="gateTitle">The Drowned Gator</h1>
+    <p>A virtual swamp pub for grown folks. Strong drinks, filthy jokes, dirty games — every character in here is a consenting adult, and the humour is explicit.</p>
+    <p><strong>Are you 18 or older?</strong></p>
+    <div class="gateBtns">
+      <button class="btn primary" id="enterBtn">I'm 18+ — let me in</button>
+      <button class="btn ghost" id="leaveBtn">I'm under 18 — turn me away</button>
+    </div>
+    <p id="gateDenied">Good call. The bayou will still be here when you're grown. No entry tonight.</p>
+  </div>
+</div>
+
+<div id="pub">
+  <header class="hero">
+    <div class="heroInner">
+      <div class="est">Est. 1974 · End of the dirt road · No shoes, no problem</div>
+      <h1>The Drowned <em>Gator</em></h1>
+      <p>Mud on the floor, moss on the roof, and Vera behind the bar pouring like she's trying to get you laid or buried — some nights both. Order a drink, talk to the regulars, and try not to lose your Bucks, your dignity, or your pants.</p>
+    </div>
+  </header>
+
+  <div id="hud">
+    <div id="hudInner">
+      <span id="nameplate"><input id="playerName" value="You" maxlength="18" aria-label="Your name in the pub"><span class="loserSticker" id="loserSticker">LOSER</span></span>
+      <span class="stat">Bucks <b id="bucks">100</b></span>
+      <span class="stat">Score <b id="score">0</b></span>
+      <span class="stat">Drinks <b id="drinkCount">0</b></span>
+      <div id="drunkWrap">
+        <div id="drunkLabel"><span>Drunk meter</span><span id="drunkState">Stone sober</span></div>
+        <div id="drunkBar"><div id="drunkFill"></div></div>
+      </div>
+    </div>
+    <nav aria-label="Pub sections">
+      <a href="#bar">The Bar</a><a href="#menu">Drink Menu</a><a href="#regulars">Regulars</a><a href="#games">Mini-Games</a>
+    </nav>
+  </div>
+
+  <main class="wrap" id="mainWrap">
+    <!-- BAR -->
+    <section id="bar">
+      <div class="secHead"><h2>At the bar</h2><span>Vera's pouring. Watch your mouth — she'll top it.</span></div>
+      <div class="barGrid">
+        <div class="whiskeyPhoto"><img src="assets/whiskey.webp" alt="A glass of amber whiskey on a dark wooden bar, bottles glowing out of focus behind it"></div>
+        <div class="panel">
+          <div id="speaker">Vera “Velvet” Voss, 42 — bartender &amp; owner</div>
+          <div id="speech">Well, look what the flood dragged in. Sit down, sugar. First rule of my bar: everybody here is grown, everybody here consents, and nobody leaves with their dignity intact. What're you drinking?</div>
+          <div class="rowBtns">
+            <button class="btn" id="jokeBtn">Tell me a dirty joke</button>
+            <button class="btn" id="waterBtn">Water &amp; gator bites (−15 drunk, 6 Bucks)</button>
+            <button class="btn ghost" id="dishesBtn" style="display:none">Wash dishes for 25 Bucks</button>
+          </div>
+          <div id="currentDrink">
+            <div class="glassRow">
+              <div class="glass"><div class="glassFill" id="glassFill"></div></div>
+              <div>
+                <h3 id="curName">—</h3>
+                <p id="curInfo" style="color:var(--muted);margin:4px 0"></p>
+              </div>
+            </div>
+            <div class="rowBtns">
+              <button class="btn" id="sipBtn">Sip it</button>
+              <button class="btn primary" id="chugBtn">Chug the rest</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MENU -->
+    <section id="menu">
+      <div class="secHead"><h2>Drink menu</h2><span>Swamp Bucks only. Vera doesn't take cards, excuses, or marriage proposals before midnight.</span></div>
+      <div class="menu" id="menuGrid"></div>
+    </section>
+
+    <!-- REGULARS -->
+    <section id="regulars">
+      <div class="secHead"><h2>The regulars</h2><span>All adults. All filthy. Tap one and they'll talk your ear off.</span></div>
+      <div class="regulars" id="regularGrid"></div>
+    </section>
+
+    <!-- GAMES -->
+    <section id="games">
+      <div class="secHead"><h2>Pub mini-games</h2><span>Win Bucks and score. Lose and you drink. House rules.</span></div>
+      <div class="games">
+
+        <article class="game" id="game-punchline">
+          <div class="tag">Game 1 · Dirty jokes · On stage</div>
+          <h3>Dirty Joke Punchline</h3>
+          <p class="rules">Vera shoves you under the spotlight and starts a filthy joke. Pick the real punchline off the tickets. Right: +10 score, +8 Bucks, the bar roars. Wrong: you drink (+8 drunk) while the regulars heckle.</p>
+          <div class="scoreLine">Round <b id="plRound">1</b> · Correct <b id="plCorrect">0</b>/<b id="plPlayed">0</b> · Streak <b id="plStreak">0</b> 🔥</div>
+          <div class="stage">
+            <div class="spot"></div>
+            <div class="micStand" aria-hidden="true"></div>
+            <p id="setup">Press start and Vera will set you up.</p>
+            <div class="choices" id="plChoices"></div>
+            <div id="laughWrap">
+              <div id="laughLabel"><span>Audience reaction</span><span id="laughWord">Waiting…</span></div>
+              <div id="laughBar"><div id="laughFill"></div></div>
+            </div>
+          </div>
+          <div class="feedback" id="plFeedback">The regulars are already grinning.</div>
+          <button class="btn primary" id="plStart">Start / next joke</button>
+          <div class="backBar"><a href="#bar">↑ Back to the bar</a></div>
+        </article>
+
+        <article class="game" id="game-darts">
+          <div class="tag">Game 4 · Aim &amp; throw</div>
+          <h3>Gator Darts</h3>
+          <p class="rules">Drag on the board to aim — the reticle still wanders like a drunk gator, worse the drunker you are. Hold THROW to charge power (land the needle in the green), release and watch your dart fly. Bullseye pays 25 Bucks. Three darts a round, and they stay stuck where they land.</p>
+          <div class="scoreLine">Darts left <b id="dartLeft">3</b> · Round score <b id="dartScore">0</b> · Best round <b id="dartBest">0</b> · Last hit <b id="dartLast">—</b></div>
+          <div class="dartStage" id="dartStage">
+            <div id="dartBoard" role="application" aria-label="Gator dart board — drag to aim">
+              <div class="dartRings"></div>
+              <div id="crosshair"></div>
+              <div class="dartPlate">GATOR · EST 1974</div>
+            </div>
+          </div>
+          <div id="powerWrap">
+            <div id="powerLabel"><span>Throw power — hold, then release</span><span id="powerWord">Ready</span></div>
+            <div id="powerBar"><div id="powerFill"></div><div id="powerNeedle"></div></div>
+          </div>
+          <div class="feedback" id="dartFeedback">Earl holds the board steady. Mostly.</div>
+          <button class="btn primary" id="dartThrow">Hold to charge — release to throw</button>
+          <div class="backBar"><a href="#bar">↑ Back to the bar</a></div>
+        </article>
+
+        <article class="game wide" id="game-tod">
+          <div class="tag">Game 3 · Adult cards</div>
+          <h3>Truth or Dare: Bog Edition</h3>
+          <p class="rules">Two cards face up — pick your poison. Do it (or honestly answer it) for +12 score and +10 Bucks. Skip your turn and you drink (+10 drunk) <em>and</em> wear the LOSER sticker beside your name for the rest of the night. Tap the deck below for the next pair.</p>
+          <div class="todNameRow"><span id="todName">You</span><span class="loserSticker" id="todSticker">LOSER</span>
+            <span class="scoreLine" style="margin:0">Cards done <b id="todDone">0</b> · Skipped <b id="todChicken">0</b></span></div>
+          <div class="todPair">
+            <button class="playCard truth" id="truthCard" aria-label="Pick the Truth card">
+              <span class="corner">TRUTH</span><span class="suit">♣</span>
+              <span class="cardText" id="truthText">Tap the deck below to deal a pair.</span>
+            </button>
+            <button class="playCard dare" id="dareCard" aria-label="Pick the Dare card">
+              <span class="corner">DARE</span><span class="suit">♦</span>
+              <span class="cardText" id="dareText">The bog deck is mud-caked and merciless.</span>
+            </button>
+          </div>
+          <div class="deckRow">
+            <button class="deck" id="todDeck" aria-label="Draw the next pair of cards from the deck">
+              <span class="layer"></span><span class="layer"></span><span class="layer top">✦</span>
+            </button>
+            <div class="deckHint"><strong>The bog deck.</strong><br>Tap the stack to deal the next Truth + Dare pair.</div>
+          </div>
+          <div class="rowBtns">
+            <button class="btn primary" id="todDoneBtn" disabled>Done it</button>
+            <button class="btn ghost" id="todSkipBtn" disabled>Skip my turn</button>
+          </div>
+          <div class="feedback" id="todFeedback">Vera shuffles like she knows your secrets. She does. Tap the deck to deal.</div>
+          <div class="backBar"><a href="#bar">↑ Back to the bar</a></div>
+        </article>
+
+        <article class="game wide" id="game-chug">
+          <div class="tag">Game 2 · Two-player VC chug-off</div>
+          <h3>Swamp Chug</h3>
+          <p class="rules">Two people only — no solo mode, house rules. Both names go in before it starts. Turn your cams on here, or run this beside your Discord VC cams while screen-sharing so the whole channel watches. When the clock runs, mark off every mug you finish: it drains and refills itself. Most mugs when time's up takes the crown.</p>
+          <div class="chugSetup">
+            <label>Player 1 name<input id="chugName1" maxlength="18" placeholder="e.g. Lucky" autocomplete="off"></label>
+            <label>Player 2 name<input id="chugName2" maxlength="18" placeholder="e.g. KB" autocomplete="off"></label>
+            <label>Round length
+              <select id="chugLength">
+                <option value="60">60 seconds</option>
+                <option value="90" selected>90 seconds</option>
+                <option value="120">120 seconds</option>
+              </select>
+            </label>
+          </div>
+          <div id="chugClockWrap">
+            <div id="chugPhase">Waiting on two names</div>
+            <div id="chugClock">1:30</div>
+            <div id="countOverlay">3</div>
+          </div>
+          <div class="vcGrid" id="vcGrid"></div>
+          <div id="chugWinner"><h4 id="winnerTitle"></h4><div id="winnerText"></div></div>
+          <div class="feedback" id="chugFeedback">Two names, two cams (or Discord VC), two big mugs of Mire Brew. Then we count down.</div>
+          <div class="rowBtns">
+            <button class="btn primary" id="chugStart" disabled>Start the chug-off</button>
+            <button class="btn ghost" id="chugReset">Reset / rematch</button>
+          </div>
+          <div class="backBar"><a href="#bar">↑ Back to the bar</a></div>
+        </article>
+
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    The Drowned Gator is a fictional pub and the drinks are imaginary — but if you're drinking for real tonight, pace yourself, eat something, and don't drive. Vera will call you a cab and judge you lovingly.
+  </footer>
+</div>
+
+<div id="blackout">
+  <div>
+    <h2>You blacked out.</h2>
+    <p id="blackoutText">You wake up on the dock at dawn with a traffic cone, somebody else's shirt, and no memory of the last three hours. Vera charges you 20 Bucks for the dock.</p>
+    <button class="btn primary" id="wakeBtn">Crawl back inside</button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var state={bucks:100,score:0,drunk:0,drinks:0,current:null,level:1};
+var toastTimer=null;
+function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("show")},2600)}
+function drunkState(d){return d<10?"Stone sober":d<30?"Warm & flirty":d<50?"Loose lips":d<70?"Properly pissed":d<88?"Seeing double":"One sip from the floor"}
+function render(){
+  $("bucks").textContent=state.bucks; $("score").textContent=state.score; $("drinkCount").textContent=state.drinks;
+  $("drunkFill").style.width=Math.min(100,state.drunk)+"%";
+  $("drunkState").textContent=drunkState(state.drunk)+" · "+Math.round(state.drunk)+"%";
+  $("dishesBtn").style.display=state.bucks<8?"":"none";
+  $("mainWrap").classList.toggle("sway",state.drunk>=65);
+  if(state.current){
+    $("currentDrink").style.display="block";
+    $("curName").textContent=state.current.name;
+    $("curInfo").textContent=state.current.type+" · "+Math.round(state.level*100)+"% left in the glass";
+    $("glassFill").style.height=(state.level*100)+"%";
+    $("glassFill").style.background=state.current.color;
+  } else $("currentDrink").style.display="none";
+}
+function say(who,text){$("speaker").textContent=who;$("speech").textContent=text}
+function addDrunk(n){
+  state.drunk=Math.max(0,Math.min(100,state.drunk+n)); render();
+  if(state.drunk>=100){$("blackout").style.display="flex"}
+}
+function earn(bucks,score){state.bucks+=bucks;state.score+=score;render()}
+
+/* ---------- gate ---------- */
+$("enterBtn").onclick=function(){$("gate").style.display="none";$("pub").style.display="block";render();startDarts()};
+$("leaveBtn").onclick=function(){$("gateDenied").style.display="block";$("enterBtn").disabled=true};
+$("wakeBtn").onclick=function(){
+  $("blackout").style.display="none";state.drunk=25;state.bucks=Math.max(0,state.bucks-20);state.current=null;render();
+  say("Vera “Velvet” Voss, 42 — bartender & owner","Morning, sunshine. You owe the dock 20 Bucks and Earl an apology. Water first. Then we talk about what you did with that traffic cone.");
+  window.scrollTo({top:0,behavior:"smooth"});
+};
+
+/* ---------- drinks ---------- */
+var DRINKS=[
+ {name:"Gator Gold",type:"Aged rum",price:14,strength:16,color:"linear-gradient(180deg,#e8a83e,#8a5410)",desc:"Barrel-aged and bitey. Two of these and you'll be texting your ex things that start with “remember when we…”"},
+ {name:"Purple Marsh",type:"Cider",price:9,strength:8,color:"linear-gradient(180deg,#9b4d8f,#5c2753)",desc:"Sweet, purple, and a liar. Goes down like juice, kicks like a jealous lover at 2 a.m."},
+ {name:"Bayou Reserve",type:"Whiskey",price:16,strength:18,color:"linear-gradient(180deg,#d98a2b,#7c4a0d)",desc:"Vera's good bottle. Sip it slow, like foreplay — rush it and you'll miss the best part."},
+ {name:"Midnight Bayou",type:"Dark lager",price:8,strength:9,color:"linear-gradient(180deg,#4a2c17,#1d1007)",desc:"Black as the water at midnight. Tastes like coffee, chocolate, and bad decisions."},
+ {name:"Moss Crown",type:"Vodka",price:12,strength:17,color:"linear-gradient(180deg,#dfe8d8,#8fa382)",desc:"Clean, cold, and absolutely not to be trusted. The drink equivalent of “just the tip.”"},
+ {name:"Swamp Shine",type:"Moonshine",price:11,strength:26,color:"linear-gradient(180deg,#f2ead2,#c9b995)",desc:"Earl's cousin makes it in a still behind the bait shop. One jar and your clothes start negotiating their own removal."},
+ {name:"Mire Brew",type:"Lager",price:7,strength:7,color:"linear-gradient(180deg,#f0b84a,#b97a1c)",desc:"The house lager. Honest, cold, and the official fuel of the Swamp Chug."},
+ {name:"Crimson Marsh",type:"Red wine",price:13,strength:12,color:"linear-gradient(180deg,#8e2434,#4d0f1a)",desc:"Big, red, and romantic. Half a bottle and everybody in here starts looking like a yes."},
+ {name:"Cypress Chill",type:"Hard seltzer",price:8,strength:6,color:"linear-gradient(180deg,#cfe6dd,#7fae9c)",desc:"Light and fizzy. For pacing yourself between the drinks that ruin you."},
+ {name:"Fogwater Punch",type:"Canned cocktail",price:10,strength:11,color:"linear-gradient(180deg,#e07a4a,#9c4520)",desc:"Tropical, canned, and sneakier than it looks. The fog rolls in, your standards roll out."}
+];
+var menuGrid=$("menuGrid");
+DRINKS.forEach(function(d){
+  var el=document.createElement("article");el.className="drink";
+  el.innerHTML="<div><div class='type'></div><h3></h3><p></p><div class='meta'></div></div>";
+  el.querySelector(".type").textContent=d.type;
+  el.querySelector("h3").textContent=d.name;
+  el.querySelector("p").textContent=d.desc;
+  el.querySelector(".meta").textContent="Kick "+d.strength+" · "+d.price+" Bucks";
+  var b=document.createElement("button");b.className="orderBtn";
+  b.innerHTML="Order<small>"+d.price+" Bucks</small>";
+  b.onclick=function(){order(d)};
+  el.appendChild(b);menuGrid.appendChild(el);
+});
+var pourLines=[
+ "There you go, sugar. Drink it like you mean it — I don't pour for cowards.",
+ "One {d}. And before you ask: no, I won't marry you. Buy me dinner first, like a gentleman.",
+ "Poured heavy, because you look like someone with a story I don't want to hear sober.",
+ "Careful. Last fella who chugged that woke up engaged to a woman named after a boat.",
+ "That's the good stuff. If you spill it on my bar, you're licking it up. Those are the rules and yes, Earl enforces them."
+];
+function order(d){
+  if(state.current){toast("Finish your "+state.current.name+" first — Vera doesn't run a tasting flight for drunks.");return}
+  if(state.bucks<d.price){toast("Not enough Bucks. Win a game — or wash dishes like the rest of us sinners.");render();return}
+  state.bucks-=d.price;state.current=d;state.level=1;render();
+  say("Vera “Velvet” Voss, 42 — bartender & owner",pourLines[Math.floor(Math.random()*pourLines.length)].replace("{d}",d.name));
+  toast(d.name+" is on the bar. Sip it or chug it below.");
+  document.querySelector("#bar").scrollIntoView({behavior:"smooth"});
+}
+function drink(amount,label){
+  if(!state.current)return;
+  var d=state.current, taken=Math.min(amount,state.level);
+  state.level-=taken;
+  addDrunk(d.strength*taken*(label==="chug"?1.25:1));
+  if(state.level<=0.01){
+    state.drinks++;state.current=null;render();
+    var lines=[
+      "Glass empty. Look at you, finishing something for once. Your last partner could never.",
+      "Down it goes. That's the spirit — literally, and it's about to possess you.",
+      "Empty. Vera's impressed, and Vera has seen a man drink out of a boot for a dare.",
+      "Gone. Somewhere out there, your dignity just felt a disturbance."
+    ];
+    say("Vera “Velvet” Voss, 42 — bartender & owner",lines[Math.floor(Math.random()*lines.length)]);
+    toast("Finished your "+d.name+". Drunk meter: "+Math.round(state.drunk)+"%");
+  } else {
+    render();
+    say("Vera “Velvet” Voss, 42 — bartender & owner",label==="chug"?"Slow down, stallion. That's not how you treat something you want to last.":"Mm. Sipping. Foreplay drinker. I respect it.");
+  }
+}
+$("sipBtn").onclick=function(){drink(0.34,"sip")};
+$("chugBtn").onclick=function(){drink(1,"chug")};
+$("waterBtn").onclick=function(){
+  if(state.bucks<6){toast("Can't even afford water? Dishes. Now.");render();return}
+  state.bucks-=6;addDrunk(-15);render();
+  say("Vera “Velvet” Voss, 42 — bartender & owner","Water and gator bites. Smart. Hydrated drunks last longer — in every sense, and yes, I said what I said.");
+};
+$("dishesBtn").onclick=function(){
+  earn(25,0);
+  say("Vera “Velvet” Voss, 42 — bartender & owner","Apron suits you. 25 Bucks, and if you scrub that pot like you mean it, I might not tell anyone about your tab.");
+  toast("+25 Bucks for dish duty.");
+};
+
+/* ---------- jokes & regulars ---------- */
+var VERA_JOKES=[
+ "My ex said I was “too much” in bed. Baby, I run a bar — too much is how I pour, how I fuck, and how I tip. He knew what he signed up for.",
+ "A fella asked if I do anything special for regulars. I said, “Honey, I remember your drink, your name, and exactly how loud you get after three Swamp Shines. That's special enough.”",
+ "I don't chase men. I pour whiskey and let gravity and poor judgement deliver them to my doorstep.",
+ "My vibrator has three settings and a better work ethic than my last two boyfriends combined. One of them cried during sex — and not in the good way.",
+ "A guy told me he was a “grower, not a shower.” I told him this is a bar, not a garden centre — show me the produce or order a drink.",
+ "Foreplay at my age is him remembering how I take my coffee and not falling asleep during. The bar is low and somehow men still trip over it.",
+ "I told Earl his fly was down. He said, “That's not my fly, that's an invitation.” I charged him double for the rest of the night."
+];
+var jokeIdx=0;
+$("jokeBtn").onclick=function(){
+  say("Vera “Velvet” Voss, 42 — bartender & owner",VERA_JOKES[jokeIdx%VERA_JOKES.length]);jokeIdx++;
+};
+var REGULARS=[
+ {name:"Big Sal",who:"58 · Retired shrimp-boat captain · Divorced twice, undefeated",bio:"Has a story for every scar and a filthy joke for every occasion. His boat is called the Wet Dream and yes, he's proud of that.",jokes:[
+   "My second wife left me for a younger man. I told her, “Darlin', at my age the equipment's vintage — it just needs warming up, like the boat.” She still left. Boat still runs, though.",
+   "Doctor told me to cut back on sex and drinking. I asked which one he'd miss more. He poured us both a shot and changed the subject.",
+   "I dated a woman who liked it rough. First night she bit me so hard I saw the face of God. Second night I brought a helmet. Romance ain't dead, it's just padded."]},
+ {name:"Dixie LaRue",who:"37 · Burlesque dancer (retired-ish) · Owns the jukebox emotionally",bio:"Feathers in her past, fire in her present. She'll out-drink you, out-dance you, and out-talk you — in that order.",jokes:[
+   "Men used to pay to watch me take my clothes off. Now I charge my boyfriend rent. Character development, baby.",
+   "A fella once asked what I wear to bed. I said, “Confidence and whatever's on your floor.” He proposed. I said no, but I kept the shirt.",
+   "I don't do walk-of-shame. I do stride-of-pride, heels in hand, lipstick perfect. Shame is for people who had bad sex."]},
+ {name:"Earl Pruitt",who:"64 · Moonshiner's nephew · Darts champion since 1998",bio:"Makes the Swamp Shine, guards the dartboard, and has been “about to retire” for twenty years. His jokes should be illegal in nine parishes.",jokes:[
+   "My wife asked me to talk dirty to her. I said, “The dishes, the laundry, and that truck of yours.” Slept on the couch, but I slept honest.",
+   "I told the preacher I only drink on days ending in Y. He said that's every day. I said, “Exactly, Father. Consistency is a virtue.”",
+   "Young fella bragged he could go all night. I said, “Son, at my age going all night means not getting up to piss. We are not the same.”"]},
+ {name:"Marla Quinn",who:"45 · Tattoo artist · Vera's best friend & worst influence",bio:"Inked half the parish, including some places only their partners have seen. Ask her about the gator tattoo. Or don't. She'll show you anyway.",jokes:[
+   "I tattooed a man's name on a woman once, then covered it up a year later with a gator. Honestly? The gator has been more faithful.",
+   "A client asked for a tattoo where the sun don't shine. I said, “Sugar, in this parish, that's half my portfolio.”",
+   "My love language is acts of service. His was falling asleep immediately after. We were not compatible, but the man could snore in harmony."]}
+];
+var regGrid=$("regularGrid");
+REGULARS.forEach(function(r){
+  var el=document.createElement("article");el.className="regular";
+  el.innerHTML="<h3></h3><div class='who'></div><p></p>";
+  el.querySelector("h3").textContent=r.name;
+  el.querySelector(".who").textContent=r.who;
+  el.querySelector("p").textContent=r.bio;
+  var b=document.createElement("button");b.className="btn";b.textContent="Talk to "+(r.name==="Big Sal"?"Sal":r.name.split(" ")[0]);
+  var i=0;
+  b.onclick=function(){
+    say(r.name+" — "+r.who.split("·")[0].trim(),r.jokes[i%r.jokes.length]);i++;
+    document.querySelector("#bar").scrollIntoView({behavior:"smooth"});
+  };
+  el.appendChild(b);regGrid.appendChild(el);
+});
+
+/* ---------- player name + LOSER sticker ---------- */
+var loserCount=0;
+function playerName(){return ($("playerName").value||"You").trim()||"You"}
+function syncName(){
+  $("todName").textContent=playerName();
+}
+$("playerName").addEventListener("input",syncName);
+function slapLoserSticker(){
+  loserCount++;
+  var label=loserCount>1?"LOSER ×"+loserCount:"LOSER";
+  ["loserSticker","todSticker"].forEach(function(id){
+    var el=$(id);el.textContent=label;el.classList.remove("show");
+    void el.offsetWidth;el.classList.add("show");
+  });
+  toast("LOSER sticker slapped beside "+playerName()+"'s name"+(loserCount>1?" — that's "+loserCount+" now.":"")+" It stays all night.");
+}
+syncName();
+
+/* ---------- Game 1: Punchline (spotlight stage) ---------- */
+var PUNCHLINES=[
+ {setup:"Vera: “Why did the gator bring a ladder to bed?”",correct:"Because his partner said the sex was on another level — and he intended to climb up and prove it.",wrong:["Because the ceiling fan was broken.","Because he wanted to change a lightbulb first."]},
+ {setup:"Sal: “My wife said I never listen during sex…”",correct:"“…which is strange, because she moans my name loud enough for the whole dock to hear.”",wrong:["“…so I bought her a megaphone.”","“…so now we use hand signals.”"]},
+ {setup:"Dixie: “What's the difference between a boyfriend and a vibrator?”",correct:"“The vibrator never rolls over, snores, and asks if you finished.”",wrong:["“One of them needs batteries.”","“The boyfriend is cheaper.”"]},
+ {setup:"Earl: “Why don't swamp boys use condoms made of gator hide?”",correct:"“Because the last fella who tried said it had too much bite — and his partner agreed, loudly.”",wrong:["“They're too expensive.”","“They don't come in his size.”"]},
+ {setup:"Marla: “What's a tattoo artist's favourite position?”",correct:"“Bent over the chair, asking ‘does that hurt?’ — and meaning it professionally. Mostly.”",wrong:["“Standing up, for the posture.”","“Whatever the client picks.”"]},
+ {setup:"Vera: “A man walks in and says, ‘I want something that'll make me irresistible to women.’”",correct:"“So I poured him a Swamp Shine and said, ‘It won't make you irresistible, sugar, but it'll make you think you are.’”",wrong:["“So I gave him a breath mint.”","“So I pointed him to the jukebox.”"]},
+ {setup:"Sal: “Why did the shrimp boat captain get kicked out of the strip club?”",correct:"“He kept trying to tip with shrimp and yelling ‘haul it in, darlin', haul it in!’”",wrong:["“He fell asleep.”","“He lost his wallet.”"]},
+ {setup:"Dixie: “How do you know a swamp girl really likes you?”",correct:"“She lets you hold her drink AND her hair. In that order of trust.”",wrong:["“She shares her fries.”","“She texts back the same day.”"]},
+ {setup:"Earl: “What's long, hard, and full of seamen?”",correct:"“A submarine, you filthy animals. This is a respectable establishment.”",wrong:["“A fishing rod.”","“The dock at dawn.”"]},
+ {setup:"Vera: “My ex called me a tease…”",correct:"“…because I made him beg for the good whiskey AND everything after. A girl has standards.”",wrong:["“…because I hid his keys.”","“…because I never text back.”"]}
+];
+var pl={played:0,correct:0,idx:-1,open:false,streak:0};
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+function laugh(pct,word){$("laughFill").style.width=pct+"%";$("laughWord").textContent=word}
+$("plStart").onclick=function(){
+  pl.idx=(pl.idx+1)%PUNCHLINES.length;
+  var q=PUNCHLINES[pl.idx];pl.open=true;
+  $("setup").textContent=q.setup;
+  $("plFeedback").textContent="Pick the real punchline. The bar is watching.";
+  $("plFeedback").className="feedback";
+  laugh(14,"Hushed…");
+  var opts=shuffle([{t:q.correct,ok:true},{t:q.wrong[0],ok:false},{t:q.wrong[1],ok:false}]);
+  var box=$("plChoices");box.innerHTML="";
+  opts.forEach(function(o){
+    var b=document.createElement("button");b.className="ticket";b.textContent=o.t;
+    b.onclick=function(){
+      if(!pl.open)return;pl.open=false;pl.played++;
+      Array.prototype.forEach.call(box.children,function(c){c.disabled=true});
+      b.classList.add("flip");
+      if(o.ok){
+        b.classList.add("correct");pl.correct++;pl.streak++;earn(8,10);
+        laugh(Math.min(100,72+pl.streak*9),pl.streak>=3?"The bar is HOWLING":"Roar of laughter");
+        $("plFeedback").textContent="The whole bar howls. Vera slides you 8 Bucks: “Filthy AND correct. My favourite combination.” +10 score"+(pl.streak>=2?", streak of "+pl.streak+"!":".");
+        $("plFeedback").className="feedback good";
+      }else{
+        b.classList.add("wrong");pl.streak=0;
+        Array.prototype.forEach.call(box.children,function(c){if(c.textContent===q.correct)c.classList.add("correct")});
+        laugh(6,"Groans & heckling");
+        $("plFeedback").textContent="Groans all round — Sal's heckling, Dixie's booing. The real punchline is lit green. Drink up: +8 drunk, house rules.";
+        $("plFeedback").className="feedback bad";
+        addDrunk(8);
+      }
+      $("plCorrect").textContent=pl.correct;$("plPlayed").textContent=pl.played;
+      $("plRound").textContent=pl.played+1;$("plStreak").textContent=pl.streak;
+    };
+    box.appendChild(b);
+  });
+};
+
+/* ---------- Game 3: Truth or Dare — two cards + deck ---------- */
+var TRUTHS=[
+ "What's the filthiest thing you've ever texted a consenting adult partner — and did it work?",
+ "Where's the riskiest place you've ever had sex, and who almost caught you?",
+ "What's your biggest turn-on that you'd never say on a first date?",
+ "Have you ever faked an orgasm? What gave it away — or didn't?",
+ "What's the best sex you've ever had, in one sentence, no names?",
+ "What's in your bedside drawer right now? Full inventory, no lying.",
+ "Who in your life would you sleep with if there were zero consequences?",
+ "What's the dirtiest dream you've ever had about someone you actually know?"
+];
+var DARES=[
+ "Text a consenting adult partner (or your group chat) the filthiest one-liner you can invent. Screenshot or it didn't happen.",
+ "Do your best slow, sexy striptease of ONE item of clothing for the room — keep it legal, keep it confident.",
+ "Whisper your dirtiest fantasy into the ear of a willing adult, or say it out loud to the whole bar.",
+ "Lap-dance an empty chair for 30 seconds like it owes you money. Dixie is judging your technique.",
+ "Call a consenting adult ex or partner and tell them one thing they did in bed that you still think about.",
+ "Eat a cherry (or any snack) as seductively as humanly possible. Eye contact. No laughing. You'll fail.",
+ "Demonstrate your best fake orgasm sound — full volume, full commitment, like a swamp opera.",
+ "Let the table pick your next drink, and you have to order it from Vera in your sexiest voice."
+];
+var tod={done:0,skipped:0,dealt:false,picked:null,settled:true,lastT:-1,lastD:-1};
+function pickIdx(len,last){var i;do{i=Math.floor(Math.random()*len)}while(len>1&&i===last);return i}
+function dealPair(){
+  tod.lastT=pickIdx(TRUTHS.length,tod.lastT);
+  tod.lastD=pickIdx(DARES.length,tod.lastD);
+  $("truthText").textContent=TRUTHS[tod.lastT];
+  $("dareText").textContent=DARES[tod.lastD];
+  tod.dealt=true;tod.picked=null;tod.settled=false;
+  ["truthCard","dareCard"].forEach(function(id){
+    var c=$(id);c.classList.remove("picked","dim","deal");void c.offsetWidth;c.classList.add("deal");
+  });
+  $("todDoneBtn").disabled=true;$("todSkipBtn").disabled=false;
+  $("todFeedback").textContent="Truth on the left, Dare on the right. Tap the card you're taking — or skip and wear the sticker.";
+  $("todFeedback").className="feedback";
+}
+function pickCard(kind){
+  if(!tod.dealt||tod.settled)return;
+  tod.picked=kind;
+  $("truthCard").classList.toggle("picked",kind==="Truth");
+  $("truthCard").classList.toggle("dim",kind!=="Truth");
+  $("dareCard").classList.toggle("picked",kind==="Dare");
+  $("dareCard").classList.toggle("dim",kind!=="Dare");
+  $("todDoneBtn").disabled=false;
+  $("todFeedback").textContent=kind+" it is. Do it properly, then hit Done — the table can smell a lie.";
+  $("todFeedback").className="feedback";
+}
+$("truthCard").onclick=function(){pickCard("Truth")};
+$("dareCard").onclick=function(){pickCard("Dare")};
+$("todDeck").onclick=function(){
+  if(tod.dealt&&!tod.settled){toast("Settle this pair first — do it or skip it. Vera's watching.");return}
+  dealPair();
+};
+$("todDoneBtn").onclick=function(){
+  if(!tod.picked||tod.settled)return;
+  tod.settled=true;tod.done++;
+  this.disabled=true;$("todSkipBtn").disabled=true;
+  earn(10,12);
+  $("todDone").textContent=tod.done;
+  $("todFeedback").textContent="DONE. The bar erupts. Vera: “Brave, filthy, and still standing. That's the holy trinity.” +12 score, +10 Bucks. Tap the deck for the next pair.";
+  $("todFeedback").className="feedback good";
+};
+$("todSkipBtn").onclick=function(){
+  if(!tod.dealt||tod.settled)return;
+  tod.settled=true;tod.skipped++;
+  this.disabled=true;$("todDoneBtn").disabled=true;
+  addDrunk(10);
+  slapLoserSticker();
+  $("todChicken").textContent=tod.skipped;
+  $("todFeedback").textContent="SKIPPED. Down a shot of Swamp Shine (+10 drunk) — and there's your LOSER sticker beside your name, "+playerName()+". It follows you back to the bar. Tap the deck to redeem yourself.";
+  $("todFeedback").className="feedback bad";
+};
+
+/* ---------- Game 2: Swamp Chug — two-player VC chug-off ---------- */
+var chugPlayers=[0,1].map(function(i){
+  return {i:i,name:"",tally:0,stream:null,busy:false};
+});
+var chug={phase:"setup",remain:90,length:90,timer:null,countTimer:null};
+function tallyMarks(n){
+  if(!n)return "—";
+  var groups=[],left=n;
+  while(left>0){var g=Math.min(5,left);groups.push(g===5?"卌":Array(g+1).join("|"));left-=g}
+  return groups.join(" ");
+}
+function buildVcTiles(){
+  var grid=$("vcGrid");grid.innerHTML="";
+  chugPlayers.forEach(function(p){
+    var tile=document.createElement("div");tile.className="vcTile";
+    tile.innerHTML=
+      '<div class="camBox">'+
+        '<video autoplay playsinline muted aria-label="Player camera preview"></video>'+
+        '<div class="camOff"><div class="camName">Player '+(p.i+1)+'</div>'+
+        '<div class="camNote">Cam off. Turn it on here, or keep your Discord VC cam on and screen-share this game beside it.</div></div>'+
+        '<div class="camTag"><span class="liveDot"></span><span class="tagName">Player '+(p.i+1)+'</span></div>'+
+      '</div>'+
+      '<div class="vcBody">'+
+        '<div class="rowBtns" style="margin:0"><button class="btn camBtn">Turn On Cam</button>'+
+        '<button class="btn ghost camStop" style="display:none">Stop Cam</button></div>'+
+        '<div class="tallyRow"><span class="tallyCount">Mugs down <b>0</b></span><span class="tallyMarks">—</span></div>'+
+        '<div class="mugWrap"><div class="mug"><div class="mugHandle"></div><div class="mugGlass"><div class="mugBeer"><div class="mugFoam"></div></div></div></div></div>'+
+        '<button class="btn primary drankBtn" disabled>Drank One 🍺</button>'+
+      '</div>';
+    grid.appendChild(tile);
+    p.tile=tile;p.video=tile.querySelector("video");p.camOff=tile.querySelector(".camOff");
+    p.camName=tile.querySelector(".camName");p.tagName=tile.querySelector(".tagName");
+    p.dot=tile.querySelector(".liveDot");p.camBtn=tile.querySelector(".camBtn");
+    p.camStop=tile.querySelector(".camStop");p.tallyB=tile.querySelector(".tallyCount b");
+    p.marks=tile.querySelector(".tallyMarks");p.mug=tile.querySelector(".mug");
+    p.beer=tile.querySelector(".mugBeer");p.drankBtn=tile.querySelector(".drankBtn");
+    p.camBtn.onclick=function(){startCam(p)};
+    p.camStop.onclick=function(){stopCam(p)};
+    p.drankBtn.onclick=function(){markDrank(p)};
+  });
+}
+function startCam(p){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    toast("This browser won't hand over a camera here — keep your Discord VC cam on and screen-share the game instead.");
+    return;
+  }
+  p.camBtn.disabled=true;p.camBtn.textContent="Asking for camera…";
+  navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(function(stream){
+    p.stream=stream;p.video.srcObject=stream;p.video.style.display="block";
+    p.camOff.style.display="none";p.dot.classList.add("on");
+    p.camBtn.style.display="none";p.camBtn.disabled=false;p.camBtn.textContent="Turn On Cam";
+    p.camStop.style.display="";
+    toast((p.name||("Player "+(p.i+1)))+"'s cam is live — local preview only, nothing is sent anywhere.");
+  }).catch(function(){
+    p.camBtn.disabled=false;p.camBtn.textContent="Turn On Cam";
+    toast("Camera denied or busy for "+(p.name||("Player "+(p.i+1)))+". No problem — cam-off tile it is; run it beside your Discord VC cams.");
+  });
+}
+function stopCam(p){
+  if(p.stream){p.stream.getTracks().forEach(function(t){t.stop()});p.stream=null}
+  p.video.srcObject=null;p.video.style.display="none";
+  p.camOff.style.display="flex";p.dot.classList.remove("on");
+  p.camBtn.style.display="";p.camStop.style.display="none";
+}
+function chugNames(){
+  return [$("chugName1").value.trim(),$("chugName2").value.trim()];
+}
+function fmtClock(s){
+  s=Math.max(0,Math.ceil(s));
+  return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2);
+}
+function refreshChugSetup(){
+  var names=chugNames();
+  chugPlayers.forEach(function(p,i){
+    p.name=names[i];
+    var label=names[i]||("Player "+(i+1));
+    p.camName.textContent=label;p.tagName.textContent=label;
+    p.drankBtn.textContent=(names[i]?names[i]+" — ":"")+"Drank One 🍺";
+  });
+  var ready=names[0]&&names[1]&&names[0].toLowerCase()!==names[1].toLowerCase();
+  if(chug.phase==="setup"||chug.phase==="done"){
+    $("chugStart").disabled=!ready;
+    $("chugPhase").textContent=ready?"Two players locked in — ready when you are":
+      (names[0]&&names[1]?"Two different names — no playing yourself":"Waiting on two names — two people only");
+    if(chug.phase==="setup"){$("chugClock").textContent=fmtClock(parseInt($("chugLength").value,10))}
+  }
+}
+function setDrankEnabled(on){
+  chugPlayers.forEach(function(p){p.drankBtn.disabled=!on||p.busy});
+}
+function markDrank(p){
+  if(chug.phase!=="running"||p.busy)return;
+  p.busy=true;p.drankBtn.disabled=true;
+  p.tally++;p.tallyB.textContent=p.tally;p.marks.textContent=tallyMarks(p.tally);
+  p.mug.classList.remove("refilling");p.mug.classList.add("draining");
+  toast(p.name+" marks one down — that's "+p.tally+"! Mug refilling…");
+  setTimeout(function(){
+    p.mug.classList.remove("draining");p.mug.classList.add("refilling");
+    setTimeout(function(){
+      p.mug.classList.remove("refilling");p.busy=false;
+      if(chug.phase==="running")p.drankBtn.disabled=false;
+    },950);
+  },800);
+}
+function endChug(){
+  chug.phase="done";clearInterval(chug.timer);
+  setDrankEnabled(false);
+  $("chugClock").textContent="0:00";$("chugClock").classList.remove("urgent");
+  $("chugPhase").textContent="Time! Mugs down, hands up";
+  var a=chugPlayers[0],b=chugPlayers[1];
+  $("chugWinner").style.display="block";
+  if(a.tally===b.tally){
+    $("winnerTitle").textContent="Dead heat — "+a.tally+" mugs each";
+    $("winnerText").textContent="Nobody wins, everybody's drunk. Vera declares you both beautiful disasters. Rematch settles it.";
+    $("chugFeedback").textContent="TIED at "+a.tally+" apiece. The VC goes feral. Hit Reset / rematch and run it back.";
+  }else{
+    var w=a.tally>b.tally?a:b,l=w===a?b:a;
+    $("winnerTitle").textContent="🏆 "+w.name+" wins the Swamp Chug!";
+    $("winnerText").textContent=w.name+" put down "+w.tally+" mugs to "+l.name+"'s "+l.tally+". Crown, bragging rights, and Vera's respect — such as it is.";
+    $("chugFeedback").textContent=w.name+" takes it "+w.tally+"–"+l.tally+". "+l.name+" buys the next round. House rules. Rematch?";
+    earn(0,20);
+  }
+  $("chugFeedback").className="feedback good";
+  $("chugStart").textContent="Rematch — start again";
+  refreshChugSetup();
+}
+$("chugStart").onclick=function(){
+  var names=chugNames();
+  if(!names[0]||!names[1]||names[0].toLowerCase()===names[1].toLowerCase()){
+    toast("Swamp Chug is two people only — both names in first.");return;
+  }
+  clearInterval(chug.timer);clearInterval(chug.countTimer);
+  chug.length=parseInt($("chugLength").value,10);chug.remain=chug.length;
+  chugPlayers.forEach(function(p){
+    p.tally=0;p.busy=false;p.tallyB.textContent="0";p.marks.textContent="—";
+    p.mug.classList.remove("draining","refilling");
+  });
+  $("chugWinner").style.display="none";
+  $("chugStart").disabled=true;$("chugStart").textContent="Chug-off running…";
+  setDrankEnabled(false);
+  chug.phase="countdown";
+  $("chugPhase").textContent=names[0]+" vs "+names[1]+" — get your mugs up";
+  $("chugClock").textContent=fmtClock(chug.length);
+  $("chugFeedback").textContent="Cams on, mugs full. On GO, mark off every mug you finish and it refills itself.";
+  $("chugFeedback").className="feedback";
+  var n=3,overlay=$("countOverlay");
+  overlay.style.display="flex";overlay.textContent=n;
+  chug.countTimer=setInterval(function(){
+    n--;
+    if(n>0){overlay.textContent=n;return}
+    if(n===0){overlay.textContent="GO!";return}
+    clearInterval(chug.countTimer);overlay.style.display="none";
+    chug.phase="running";setDrankEnabled(true);
+    $("chugPhase").textContent="CHUG! Mark off every mug";
+    var endAt=Date.now()+chug.length*1000;
+    chug.timer=setInterval(function(){
+      chug.remain=(endAt-Date.now())/1000;
+      $("chugClock").textContent=fmtClock(chug.remain);
+      $("chugClock").classList.toggle("urgent",chug.remain<=10);
+      if(chug.remain<=0)endChug();
+    },100);
+  },800);
+};
+$("chugReset").onclick=function(){
+  clearInterval(chug.timer);clearInterval(chug.countTimer);
+  chug.phase="setup";
+  $("countOverlay").style.display="none";
+  $("chugWinner").style.display="none";
+  $("chugClock").classList.remove("urgent");
+  chugPlayers.forEach(function(p){
+    p.tally=0;p.busy=false;p.tallyB.textContent="0";p.marks.textContent="—";
+    p.mug.classList.remove("draining","refilling");
+  });
+  setDrankEnabled(false);
+  $("chugStart").textContent="Start the chug-off";
+  $("chugFeedback").textContent="Tallies wiped, mugs full, names and cams kept. Two people, one crown — go again.";
+  $("chugFeedback").className="feedback";
+  refreshChugSetup();
+};
+["chugName1","chugName2"].forEach(function(id){$(id).addEventListener("input",refreshChugSetup)});
+$("chugLength").addEventListener("change",refreshChugSetup);
+buildVcTiles();refreshChugSetup();
+
+/* ---------- Game 4: Gator Darts — aim, charge, flight ---------- */
+var darts={left:3,score:0,best:0,aimX:50,aimY:50,dragging:false,flying:false,
+  charging:false,power:0,powerDir:1,t0:Date.now(),raf:null,started:false};
+function dartTick(){
+  var t=(Date.now()-darts.t0)/1000;
+  var wobble=darts.dragging?0.05:(0.30+state.drunk/200);
+  var x=darts.aimX+Math.sin(t*1.7)*34*wobble+Math.sin(t*4.3)*9*wobble;
+  var y=darts.aimY+Math.cos(t*1.3)*34*wobble+Math.cos(t*3.7)*9*wobble;
+  x=Math.max(3,Math.min(97,x));y=Math.max(3,Math.min(97,y));
+  var c=$("crosshair");c.style.left=x+"%";c.style.top=y+"%";
+  c.dataset.x=x;c.dataset.y=y;
+  if(darts.charging){
+    darts.power+=darts.powerDir*2.1;
+    if(darts.power>=100){darts.power=100;darts.powerDir=-1}
+    if(darts.power<=0){darts.power=0;darts.powerDir=1}
+    $("powerNeedle").style.left="calc("+darts.power+"% - 2px)";
+    $("powerFill").style.width=darts.power+"%";
+    $("powerWord").textContent=darts.power<45?"Too soft…":darts.power<=85?"IN THE GREEN — release!":"TOO HARD!";
+  }
+  darts.raf=requestAnimationFrame(dartTick);
+}
+function startDarts(){if(!darts.started){darts.started=true;dartTick()}}
+(function(){
+  var board=$("dartBoard");
+  function aimFromEvent(e){
+    var r=board.getBoundingClientRect();
+    darts.aimX=Math.max(3,Math.min(97,(e.clientX-r.left)/r.width*100));
+    darts.aimY=Math.max(3,Math.min(97,(e.clientY-r.top)/r.height*100));
+  }
+  board.addEventListener("pointerdown",function(e){
+    darts.dragging=true;aimFromEvent(e);
+    if(board.setPointerCapture)try{board.setPointerCapture(e.pointerId)}catch(err){}
+    e.preventDefault();
+  });
+  board.addEventListener("pointermove",function(e){if(darts.dragging)aimFromEvent(e)});
+  ["pointerup","pointercancel"].forEach(function(ev){
+    board.addEventListener(ev,function(){darts.dragging=false});
+  });
+})();
+function dartHTML(cls){
+  var d=document.createElement("div");d.className=cls;
+  d.innerHTML='<span class="flight"></span><span class="shaft"></span><span class="tip"></span>';
+  return d;
+}
+function throwDart(power){
+  if(darts.flying)return;
+  if(darts.left<=0){
+    darts.left=3;darts.score=0;
+    Array.prototype.slice.call(document.querySelectorAll(".stuckDart")).forEach(function(d){d.remove()});
+    $("dartLeft").textContent=3;$("dartScore").textContent=0;$("dartLast").textContent="—";
+    $("dartFeedback").textContent="Fresh round. Earl chalks your name on the board. Don't embarrass the chalk.";
+    $("dartFeedback").className="feedback";
+    $("dartThrow").textContent="Hold to charge — release to throw";
+    return;
+  }
+  var c=$("crosshair");
+  var x=parseFloat(c.dataset.x||50),y=parseFloat(c.dataset.y||50);
+  /* power bends the flight: soft drops low, hard flies high and wild */
+  if(power<45)y+=(45-power)*0.55;
+  if(power>85){y-=(power-85)*0.7;x+=(Math.random()-0.5)*(power-85)*0.9}
+  x=Math.max(2,Math.min(98,x));y=Math.max(2,Math.min(98,y));
+  darts.flying=true;$("dartThrow").disabled=true;
+  $("dartFeedback").textContent="Dart's away…";
+  $("dartFeedback").className="feedback";
+  var board=$("dartBoard"),stage=$("dartStage");
+  var br=board.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+  var tx=br.left-sr.left+br.width*x/100,ty=br.top-sr.top+br.height*y/100;
+  var sx=sr.width/2,sy=sr.height+30;
+  var fly=dartHTML("flyingDart");
+  fly.style.left=sx+"px";fly.style.top=sy+"px";
+  stage.appendChild(fly);
+  var ang=Math.atan2(ty-sy,tx-sx)*180/Math.PI;
+  var anim=fly.animate([
+    {transform:"translate(0,0) rotate("+ang+"deg) scale(1.7)",opacity:1},
+    {transform:"translate("+((tx-sx)*0.55)+"px,"+((ty-sy)*0.62-46)+"px) rotate("+(ang-7)+"deg) scale(0.95)",opacity:1,offset:0.55},
+    {transform:"translate("+(tx-sx)+"px,"+(ty-sy)+"px) rotate("+(ang+3)+"deg) scale(0.42)",opacity:1}
+  ],{duration:640,easing:"cubic-bezier(.25,.7,.35,1)"});
+  function land(){
+    fly.remove();darts.flying=false;$("dartThrow").disabled=false;
+    var stuck=dartHTML("stuckDart");
+    stuck.style.left=x+"%";stuck.style.top=y+"%";
+    stuck.style.transform="rotate("+(-24+Math.random()*14)+"deg)";
+    board.appendChild(stuck);
+    var dist=Math.sqrt((x-50)*(x-50)+(y-50)*(y-50));
+    var pts,ring,msg,bucks=0;
+    if(dist<=6){pts=50;bucks=25;ring="BULLSEYE";msg="BULLSEYE! Earl drops his beer. Vera pays out 25 Bucks and looks at you differently now."}
+    else if(dist<=14){pts=25;bucks=10;ring="Inner ring";msg="Inner ring! Clean throw, stuck deep. +10 Bucks from the pot."}
+    else if(dist<=26){pts=15;bucks=5;ring="Green ring";msg="Solid hit in the green. The regulars nod like this is a sport. +5 Bucks."}
+    else if(dist<=40){pts=8;ring="Outer board";msg="On the board, barely. Sal: “I've thrown better with my eyes closed and my pants down.”"}
+    else{pts=2;ring="Edge of the board";msg="Nearly the wall. Marla ducks out of habit. The gator plate gleams, unimpressed."}
+    if(power<45)msg+=" Thrown soft — it dropped low.";
+    if(power>85)msg+=" Overcooked the power and it flew wild.";
+    darts.score+=pts;darts.left--;earn(bucks,pts);
+    $("dartLeft").textContent=darts.left;$("dartScore").textContent=darts.score;
+    $("dartLast").textContent=ring+" +"+pts;
+    $("dartFeedback").textContent=msg+" (+"+pts+" score)";
+    $("dartFeedback").className="feedback "+(pts>=15?"good":"bad");
+    if(darts.left===0){
+      if(darts.score>darts.best)darts.best=darts.score;
+      $("dartBest").textContent=darts.best;
+      $("dartFeedback").textContent+=" Round over: "+darts.score+" points. "+(darts.score>=75?"Champion form — Earl wants a rematch and your phone number.":darts.score>=40?"Respectable. The board survives another night.":"The wall took more damage than the board. Drink some water, champ.");
+      $("dartThrow").textContent="New round of darts";
+    }
+  }
+  if(anim&&anim.finished&&anim.finished.then){anim.finished.then(land).catch(land)}
+  else setTimeout(land,660);
+}
+(function(){
+  var btn=$("dartThrow");
+  function begin(e){
+    if(darts.flying)return;
+    if(darts.left<=0){throwDart(70);return}
+    darts.charging=true;darts.power=52;darts.powerDir=1;
+    e.preventDefault();
+  }
+  function release(){
+    if(!darts.charging)return;
+    darts.charging=false;
+    var p=darts.power;
+    $("powerWord").textContent="Thrown at "+Math.round(p)+"%";
+    throwDart(p);
+    setTimeout(function(){
+      $("powerNeedle").style.left="0";$("powerFill").style.width="0%";
+      if(!darts.flying||true)$("powerWord").textContent="Ready";
+    },700);
+  }
+  btn.addEventListener("pointerdown",begin);
+  btn.addEventListener("pointerup",release);
+  btn.addEventListener("pointerleave",release);
+  btn.addEventListener("keydown",function(e){if((e.key===" "||e.key==="Enter")&&!e.repeat)begin(e)});
+  btn.addEventListener("keyup",function(e){if(e.key===" "||e.key==="Enter")release()});
+})();
+
+render();
+</script>
+
+<script>
+/* Crocodile King wallet bridge: this game's money IS your Swamp Bucks
+   in THE SWAMP server. One balance, settled by the bot. */
+(function(){
+  var GAME = "pubgame";
+  var token = new URLSearchParams(location.search).get("token");
+  if(!token) return; // opened outside Discord: local play only
+  var api = location.origin + "/api/games";
+  function banner(msg){
+    var d=document.createElement("div");
+    d.textContent=msg;
+    d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:99999;background:#12351c;color:#c8ff8a;border:1px solid #2e7d32;border-radius:999px;padding:8px 16px;font:600 14px system-ui;box-shadow:0 4px 18px rgba(0,0,0,.5)";
+    document.body.appendChild(d); setTimeout(function(){d.remove()},4200);
+  }
+  var lastSent = null, timer = null;
+  function post(state){
+    var body = JSON.stringify({token:token, game:GAME, state:state});
+    if(body === lastSent) return;
+    lastSent = body;
+    fetch(api+"/save",{method:"POST",headers:{"Content-Type":"application/json"},body:body})
+      .then(function(r){return r.json()})
+      .then(function(out){
+        if(out && out.ok && typeof out.balance === "number"){
+          function(b){ if(window.state && state.bucks !== b){ state.bucks = b; if(window.render) render(); } }(out.balance);
+          if(out.capped) banner("Daily game winnings cap reached - balance synced: "+out.balance+" Swamp Bucks");
+        }
+      }).catch(function(){});
+  }
+  window.__swampSync = function(state){
+    clearTimeout(timer);
+    timer = setTimeout(function(){ post(state); }, 800);
+  };
+  fetch(api+"/state?game="+GAME+"&token="+encodeURIComponent(token))
+    .then(function(r){return r.json()})
+    .then(function(out){
+      if(!out || !out.ok){ banner("Play link expired - run the command again in Discord"); return; }
+      function(out){
+        if(out.state && typeof out.state === "object" && window.state){
+          Object.assign(state, out.state);
+        }
+        if(window.state){ state.bucks = out.balance; if(window.render) render(); }
+        var last = window.state ? state.bucks : null;
+        setInterval(function(){
+          if(window.state && state.bucks !== last){ last = state.bucks; window.__swampSync(state); }
+        }, 2500);
+        window.addEventListener("beforeunload", function(){
+          if(window.state && navigator.sendBeacon){
+            navigator.sendBeacon(location.origin+"/api/games/save",
+              new Blob([JSON.stringify({token:new URLSearchParams(location.search).get("token"),game:"pubgame",state:state})],{type:"application/json"}));
+          }
+        });
+      }(out);
+      banner("🐊 Swamp Bucks synced: "+out.balance+(out.starter?" (+"+out.starter+" starter)":""));
+    }).catch(function(){});
+})();
+</script>
+
+</body>
+</html>
