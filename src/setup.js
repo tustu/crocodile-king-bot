@@ -18,6 +18,7 @@ const {
 } = require('discord.js');
 const { LEVEL_LADDER } = require('./config');
 const { FACTIONS } = require('./factions');
+const { REWARD_ROLES } = require('./rewards');
 
 /* ---------------- stored config shape ---------------- */
 function blankHomeConfig() {
@@ -41,6 +42,11 @@ function blankHomeConfig() {
     swampBingoRoleId: null,   // the Chomp & Daub role, created by /swampbingo start
     swampBingoChannelId: null,// where win announcements go
     swampBingoUrl: null,      // Swamp Bingo page on Swampology.com (null = coming soon, no dead link)
+    // --- Rewards & Drops (src/rewards.js) ---
+    countingChannelId: null,  // counting channel: extra Swamp Bucks + Voodoo VIP role
+    rewardsChannelId: null,   // drops, box spawns + pinned collection showcases post here ONLY
+    vipLoungeChannelId: null, // VIP Swamp Lounge voice channel (temporary VIP access)
+    rewardRoleIds: {},        // { rewardRoleKey: roleId } - the 15 owner-made reward roles
   };
 }
 const CONFIG_KEYS = Object.keys(blankHomeConfig());
@@ -53,6 +59,7 @@ function mergeHomeConfig(cfg, patch) {
   }
   if (!out.levelRoleIds || typeof out.levelRoleIds !== 'object') out.levelRoleIds = {};
   if (!out.factionRoleIds || typeof out.factionRoleIds !== 'object') out.factionRoleIds = {};
+  if (!out.rewardRoleIds || typeof out.rewardRoleIds !== 'object') out.rewardRoleIds = {};
   return out;
 }
 
@@ -63,7 +70,7 @@ function seedHomeConfig(cfg, seed) {
   if (!seed || typeof seed !== 'object') return out;
   for (const k of CONFIG_KEYS) {
     if (seed[k] === undefined || seed[k] === null || seed[k] === '') continue;
-    if (k === 'levelRoleIds' || k === 'factionRoleIds') {
+    if (k === 'levelRoleIds' || k === 'factionRoleIds' || k === 'rewardRoleIds') {
       if (Object.keys(out[k]).length === 0 && Object.keys(seed[k] || {}).length > 0) out[k] = { ...seed[k] };
     } else if (out[k] === null || out[k] === '') {
       out[k] = seed[k];
@@ -88,6 +95,9 @@ const SETUP_FIELDS = [
   { key: 'questChannelId', label: 'Daily-quest channel', kind: 'channel', page: 'more' },
   { key: 'levelUpChannelId', label: 'Level-up channel', kind: 'channel', page: 'more' },
   { key: 'artChannelId', label: 'Swamp Art channel', kind: 'channel', page: 'more' },
+  { key: 'countingChannelId', label: 'Counting channel (Bucks + Voodoo VIP)', kind: 'channel', page: 'rewards' },
+  { key: 'rewardsChannelId', label: 'Rewards + drops channel', kind: 'channel', page: 'rewards' },
+  { key: 'vipLoungeChannelId', label: 'VIP Swamp Lounge voice channel', kind: 'channel', page: 'rewards' },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },
@@ -96,6 +106,11 @@ const PANEL_PAGES = [
   { id: 'levels', label: 'Level roles' },
   { id: 'levels2', label: 'Level roles (top end)' },
   { id: 'factions', label: 'Faction roles' },
+  { id: 'rewards', label: 'Rewards channels' },
+  { id: 'rwd1', label: 'Reward roles 1' },
+  { id: 'rwd2', label: 'Reward roles 2' },
+  { id: 'rwd3', label: 'Reward roles 3' },
+  { id: 'rwd4', label: 'Reward roles 4' },
 ];
 const fieldByKey = (key) => SETUP_FIELDS.find(f => f.key === key) || null;
 
@@ -123,6 +138,12 @@ function setupSummary(cfg) {
   return [
     '🐊 **Crocodile King setup for THE SWAMP**',
     ...rows,
+    '',
+    '**Rewards & Drops**',
+    `• **Counting channel:** ${c.countingChannelId ? `<#${c.countingChannelId}>` : '`not set`'}`,
+    `• **Rewards channel:** ${c.rewardsChannelId ? `<#${c.rewardsChannelId}>` : '`not set`'}`,
+    `• **VIP lounge:** ${c.vipLoungeChannelId ? `<#${c.vipLoungeChannelId}>` : '`not set`'}`,
+    `• **Reward roles wired:** ${REWARD_ROLES.filter(r => c.rewardRoleIds[r.key]).length}/15 (make the roles, then /rewardadmin setup adopts them by name)`,
     '',
     '**Level roles**',
     ...lvlRows,
@@ -161,6 +182,9 @@ function parseSetupCustomId(customId) {
   if (parts[1] === 'fac' && parts.length === 3 && FACTIONS.some(f => f.id === parts[2])) {
     return { type: 'pick', kind: 'faction', factionId: parts[2] };
   }
+  if (parts[1] === 'rwd' && parts.length === 3 && REWARD_ROLES.some(r => r.key === parts[2])) {
+    return { type: 'pick', kind: 'rewardRole', roleKey: parts[2] };
+  }
   return null;
 }
 
@@ -170,6 +194,7 @@ function patchForPick(parsed, pickedId) {
   if (parsed.kind === 'role' || parsed.kind === 'channel') return { [parsed.key]: pickedId };
   if (parsed.kind === 'level') return { levelRoleIds: { [parsed.level]: pickedId } }; // merged by caller (nested)
   if (parsed.kind === 'faction') return { factionRoleIds: { [parsed.factionId]: pickedId } }; // merged by caller (nested)
+  if (parsed.kind === 'rewardRole') return { rewardRoleIds: { [parsed.roleKey]: pickedId } }; // merged by caller (nested)
   return null;
 }
 
@@ -183,9 +208,10 @@ function roleSelect(customId, label, currentId) {
   if (currentId) { try { m.setDefaultRoles([currentId]); } catch { /* stale ID - leave unset */ } }
   return new ActionRowBuilder().addComponents(m);
 }
-function channelSelect(customId, label, currentId) {
+function channelSelect(customId, label, currentId, voice = false) {
   const m = new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(`Pick: ${label}`)
-    .setChannelTypes([ChannelType.GuildText, ChannelType.GuildAnnouncement]).setMinValues(1).setMaxValues(1);
+    .setChannelTypes(voice ? [ChannelType.GuildVoice] : [ChannelType.GuildText, ChannelType.GuildAnnouncement])
+    .setMinValues(1).setMaxValues(1);
   if (currentId) { try { m.setDefaultChannels([currentId]); } catch { /* stale ID - leave unset */ } }
   return new ActionRowBuilder().addComponents(m);
 }
@@ -207,6 +233,12 @@ function buildPanel(cfg, pageId = 'core') {
       lines.push(statusLine(`Level ${r.level} - ${r.name} role`, c.levelRoleIds[String(r.level)], 'role'));
       rows.push(roleSelect(`setup:lvl:${r.level}`, `Level ${r.level} ${r.name} role`, c.levelRoleIds[String(r.level)]));
     }
+  } else if (page.startsWith('rwd')) {
+    const pageIndex = Number(page.slice(3)) - 1;
+    for (const r of REWARD_ROLES.slice(pageIndex * 4, pageIndex * 4 + 4)) {
+      lines.push(statusLine(`${r.emoji} ${r.name} role`, c.rewardRoleIds[r.key], 'role'));
+      rows.push(roleSelect(`setup:rwd:${r.key}`, `${r.name} role`, c.rewardRoleIds[r.key]));
+    }
   } else if (page === 'factions') {
     for (const f of FACTIONS) {
       lines.push(statusLine(`${f.name} role`, c.factionRoleIds[f.id], 'role'));
@@ -217,24 +249,32 @@ function buildPanel(cfg, pageId = 'core') {
       lines.push(statusLine(f.label, c[f.key], f.kind));
       rows.push(f.kind === 'role'
         ? roleSelect(`setup:role:${f.key}`, f.label, c[f.key])
-        : channelSelect(`setup:chan:${f.key}`, f.label, c[f.key]));
+        : channelSelect(`setup:chan:${f.key}`, f.label, c[f.key], f.key === 'vipLoungeChannelId'));
     }
   }
   const missing = missingFields(c);
   const pageDef = PANEL_PAGES.find(p => p.id === page);
+  const pageNum = PANEL_PAGES.findIndex(p => p.id === page) + 1;
+  const wiredHere = lines.filter(l => l.startsWith('✅')).length;
+  const bar = '🟩'.repeat(wiredHere) + '⬛'.repeat(Math.max(0, lines.length - wiredHere));
   const embed = new EmbedBuilder()
-    .setTitle(`🐊 Crocodile King setup - ${pageDef.label}`)
-    .setColor(0x2e7d32)
+    .setAuthor({ name: '👑 THE SWAMP 18+ · Crocodile King' })
+    .setTitle(`🐊 Royal Setup — ${pageDef.label}`)
+    .setColor(0xf1c40f)
     .setDescription([
-      'Pick from what this server ALREADY has - funky names and all. Every pick saves the second you make it. Nothing gets renamed, nothing gets rebuilt.',
+      '✦ ─────────────────────── ✦',
+      'Pick from what this server **already has** — funky names and all. Every pick saves the second you make it. Nothing gets renamed, nothing gets rebuilt.',
+      '',
+      `**This page:** ${bar}  ${wiredHere}/${lines.length} wired`,
       '',
       ...lines,
       '',
+      '✦ ─────────────────────── ✦',
       missing.length
-        ? `**Still missing overall (${missing.length}):** ${missing.slice(0, 8).join(' · ')}${missing.length > 8 ? ' · …' : ''}\nMissing pieces just stay quiet - or run **/setup create** and the King builds only those, with default names.`
-        : '**Everything is wired.** The swamp hums. 👑',
+        ? `⚠️ **Still missing overall (${missing.length}):** ${missing.slice(0, 8).join(' · ')}${missing.length > 8 ? ' · …' : ''}\nMissing pieces just stay quiet — or run **/setup create** and the King builds only those, with default names.`
+        : '👑 **Everything is wired.** The swamp hums.',
     ].join('\n'))
-    .setFooter({ text: 'Setup lives in the bot\'s book - it survives restarts. /setup show lists the whole wiring.' });
+    .setFooter({ text: `Page ${pageNum} of ${PANEL_PAGES.length} · Setup lives in the King's book and survives restarts · /setup show lists the whole wiring` });
   rows.push(pageNavRow(page));
   return { embeds: [embed], components: rows };
 }

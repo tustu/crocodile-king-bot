@@ -69,6 +69,9 @@ const config = {
   // The secret is NEVER written into store.json or printed anywhere.
   swampBingoSecret: env('SWAMPBINGO_WEBHOOK_SECRET'),
   swampBingoUrl: env('SWAMP_BINGO_URL'),
+  // Public web address of this bot process (games play links).
+  // Render provides RENDER_EXTERNAL_URL automatically; PUBLIC_URL overrides.
+  publicUrl: env('PUBLIC_URL', env('RENDER_EXTERNAL_URL')).replace(/\/+$/, ''),
   levelRoleIds: parseLevelRoleIds(),
   factionRoleIds: parseFactionRoleIds(),
 };

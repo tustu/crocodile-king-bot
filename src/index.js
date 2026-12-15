@@ -33,6 +33,9 @@ const petsLib = require('./pets');
 const bucksMod = require('./bucksbridge');
 const bucksBridge = bucksMod.bridge; // Swamp Bucks Bridge (off unless SWAMP_BUCKS_API_BASE + SWAMP_BUCKS_SECRET are set)
 const bingoMod = require('./swampbingo'); // Swamp Bingo link (role + win webhook + /swampbingo)
+const rewardsLib = require('./rewards'); // Rewards & Drops: counting, mystery boxes, collectible cards
+const gamesLib = require('./games');
+const bumpLib = require('./bump'); // DISBOARD bump -> croc throne shout-out only
 
 const store = new Store();
 const tz = config.timezone;
@@ -53,10 +56,27 @@ function applyEffectiveConfig() {
 }
 applyEffectiveConfig();
 
+/* Rewards & Drops context: everything src/rewards.js may touch, and
+ * nothing else. No DMs, posts only in set channels (enforced there). */
+function rewardsCtx(extra = {}) {
+  return {
+    store, config, client, bucksBridge, tz,
+    isBooster: isBoosterMember,
+    applyConfig: applyEffectiveConfig,
+    ...extra,
+  };
+}
+
 /* ---------------- health server (Hugging Face Spaces style) ---------------- */
 const health = http.createServer((req, res) => {
   let pathname = req.url;
-  try { pathname = new URL(req.url, 'http://localhost').pathname; } catch { /* keep the raw url */ }
+  let parsedUrl = null;
+  try { parsedUrl = new URL(req.url, 'http://localhost'); pathname = parsedUrl.pathname; } catch { /* keep the raw url */ }
+  if (pathname.startsWith('/games/') || pathname.startsWith('/api/games/')) {
+    gamesLib.handleGameHttp(rewardsCtx(), req, res, pathname, parsedUrl || new URL(req.url, 'http://localhost'))
+      .catch(e => { console.error('[games] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('game hiccup'); } });
+    return;
+  }
   if (pathname === bingoMod.WEBHOOK_PATH) {
     handleSwampBingoWin(req, res).catch((e) => {
       console.error('[swampbingo] webhook error:', e);
@@ -414,7 +434,11 @@ async function awardXp(userId, baseXp, opts = {}) {
         if (roleId) { try { await member.roles.add(roleId); } catch (e) { console.warn('[crocodile-king] level role add failed:', e.message); } }
       }
     }
-    const chId = config.levelUpChannelId || config.announceChannelId || config.kingChannelId || opts.channelId;
+    // Level-ups post ONLY to the set level-ups channel. No fallback to the
+    // announce/king channels and NEVER to the channel where the XP was
+    // earned: an unset level-ups channel means silent (XP, Bucks, loot and
+    // titles are still awarded), never a ping in a chat channel.
+    const chId = config.levelUpChannelId;
     const ch = chId ? await fetchChannel(chId, 'LEVELUP_CHANNEL_ID') : null;
     if (ch && ch.isTextBased()) {
       for (const l of levelsGained) {
@@ -542,6 +566,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(voiceTick, 60 * 1000);
   setInterval(questAnnouncementSweep, 60 * 1000);
   if (config.autoEvents) setInterval(autoEventSweep, 30 * 60 * 1000);
+  setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
 });
 
 /* ---------------- joined a server: point the admins at /setup ---------------- */
@@ -657,11 +682,15 @@ async function modNudge(stage, rec, guild) {
 
 /* ---------------- messages: XP, quests, mini-game answers ---------------- */
 client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || !message.guild) return;
+  if (!message.guild) return;
+  if (message.author.bot) { await bumpLib.handleBumpMessage({ config, fetchChannel }, message).catch(() => {}); return; }
   const rec = store.user(message.author.id);
   if (!rec.joinedAt) rec.joinedAt = message.member && message.member.joinedAt ? message.member.joinedAt.getTime() : Date.now();
   if (!rec.verified && isVerifiedMember(message.member)) { rec.verified = true; }
   rec.totalMessages++;
+  // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ✅ only.
+  // A count is not chat XP and never triggers a bot message per count.
+  if (await rewardsLib.handleCountingMessage(rewardsCtx(), message)) { store.save(); return; }
   // Pet levels up as its owner chats (+1 XP per message while a pet exists)
   if (rec.profile && rec.profile.pet) rec.profile.pet.xp = (rec.profile.pet.xp || 0) + 1;
   const quest = resetQuestIfNewDay(rec);
@@ -1051,7 +1080,9 @@ async function handleSetupComponent(interaction, parsed) {
   const page = parsed.kind === 'level'
     ? (['1', '5', '10', '20'].includes(parsed.level) ? 'levels' : 'levels2')
     : parsed.kind === 'faction' ? 'factions'
-      : ((setupLib.fieldByKey(parsed.key) || {}).page || 'core');
+      : parsed.kind === 'rewardRole'
+        ? `rwd${Math.floor(rewardsLib.REWARD_ROLES.findIndex(r => r.key === parsed.roleKey) / 4) + 1}`
+        : ((setupLib.fieldByKey(parsed.key) || {}).page || 'core');
   const view = setupLib.buildPanel(store.getConfig(), page);
   await interaction.update({ embeds: view.embeds, components: view.components });
 }
@@ -1152,6 +1183,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
   }
+  if (interaction.isButton()) {
+    if ((interaction.customId || '').startsWith('rewards:')) {
+      try {
+        const isModBtn = (interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild))
+          || (config.modRoleId && interaction.member && interaction.member.roles.cache.has(config.modRoleId));
+        await rewardsLib.handleComponent(rewardsCtx({ isMod: !!isModBtn }), interaction);
+      } catch (e) {
+        console.error('[crocodile-king] rewards button error:', e);
+        if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The reward hiccuped on that tap. Nothing was lost - try again.', ephemeral: true }).catch(() => {});
+      }
+      return;
+    }
+  }
   if (interaction.isButton() || interaction.isStringSelectMenu()) {
     const parsed = storefrontLib.parseCustomId(interaction.customId);
     if (parsed) {
@@ -1205,7 +1249,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'setup') {
+    if (cmd === 'highlifeplay' || cmd === 'pubgameplay') {
+      await gamesLib.handleGameCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+
+    else if (rewardsLib.REWARD_COMMANDS.has(cmd)) {
+      await rewardsLib.handleRewardsCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+
+    else if (cmd === 'setup') {
       const sub = interaction.options.getSubcommand();
       if (!isMod) { await interaction.reply({ content: 'Server setup is crown business: admins, Manage Server holders, or the configured mod role only.', ephemeral: true }); return; }
       if (sub === 'panel') {
@@ -1430,6 +1482,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     else if (cmd === 'daily') {
+      if (interaction.options.getSubcommand(false) === 'streak') {
+        const todayKey = xpLib.dateKeyInHalifax(new Date(), tz);
+        await interaction.reply({ content: `🔥 Daily streak: **${rec.streak || 0} day(s)**${rec.lastDailyKey === todayKey ? ' - today already claimed, resets midnight Atlantic.' : ' - /daily claim to keep it burning.'}`, ephemeral: true });
+        return;
+      }
       const today = xpLib.dateKeyInHalifax(new Date(), tz);
       if (rec.lastDailyKey === today) {
         await interaction.reply({ content: 'Already collected today. The King pays once a day. Come back tomorrow and keep that streak burnin\'.', ephemeral: true });
@@ -1799,7 +1856,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     else if (cmd === 'event') {
       const sub = interaction.options.getSubcommand();
-      if (sub === 'start') {
+      if (!['start', 'stop', 'lure'].includes(sub)) {
+        await rewardsLib.handleEventRewards(rewardsCtx({ isMod, isAdmin }), interaction);
+      } else if (sub === 'start') {
         if (!isAdmin) { await interaction.reply({ content: 'Admins ring the event bell. Not you. Not today.', ephemeral: true }); return; }
         if (activeEvents.has(interaction.channelId)) { await interaction.reply({ content: 'There\'s already an event live in this channel. Finish that one first.', ephemeral: true }); return; }
         const kind = interaction.options.getString('kind') || 'swamp boss';

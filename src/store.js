@@ -131,6 +131,9 @@ class Store {
       if (patch.factionRoleIds && typeof patch.factionRoleIds === 'object') {
         merged.factionRoleIds = { ...cur.factionRoleIds, ...patch.factionRoleIds };
       }
+      if (patch.rewardRoleIds && typeof patch.rewardRoleIds === 'object') {
+        merged.rewardRoleIds = { ...(cur.rewardRoleIds || {}), ...patch.rewardRoleIds };
+      }
     }
     this.data.config = merged;
     return this.data.config;

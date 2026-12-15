@@ -14,6 +14,7 @@ const { FRAMES } = require('./avatarframe');
 const { BACKGROUNDS } = require('./backgrounds');
 const { MOODS } = require('./profilecard');
 const { PET_SPECIES, HABITAT_THEMES } = require('./pets');
+const { buildRewardsCommands } = require('./rewards-commands');
 
 const admin = (c) => c.setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const setupPerms = (c) => c.setDefaultMemberPermissions(PermissionFlagsBits.Administrator | PermissionFlagsBits.ManageGuild);
@@ -74,7 +75,9 @@ function buildCommands() {
   new SlashCommandBuilder().setName('leaderboard').setDescription('Top 10 members of THE SWAMP by XP'),
   new SlashCommandBuilder().setName('bonus').setDescription('Show a member\'s current XP bonus breakdown')
     .addUserOption(o => o.setName('member').setDescription('Whose bonuses (default: you)')),
-  new SlashCommandBuilder().setName('daily').setDescription('Claim your daily XP + Swamp Bucks and build your streak'),
+  new SlashCommandBuilder().setName('daily').setDescription('Claim your daily XP + Swamp Bucks and build your streak')
+    .addSubcommand(s => s.setName('claim').setDescription('Claim your free daily reward (resets midnight Atlantic)'))
+    .addSubcommand(s => s.setName('streak').setDescription('View your consecutive daily claims')),
   new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your Swampology profile so your Swamp Bucks match on both'),
   // NOTE: no builder-level admin gate on /swampbingo - start/status check
   // Administrator / mod in the handler, because /swampbingo play is a
@@ -131,7 +134,25 @@ function buildCommands() {
     .addSubcommand(s => s.setName('start').setDescription('Admin: spawn a chest/boss event in this channel')
       .addStringOption(o => o.setName('kind').setDescription('Event kind, e.g. swamp boss, treasure chest')))
     .addSubcommand(s => s.setName('stop').setDescription('Admin: end the live event in this channel'))
-    .addSubcommand(s => s.setName('lure').setDescription('Spend an Event Lure (from /store) to call a random event into this channel')),
+    .addSubcommand(s => s.setName('lure').setDescription('Spend an Event Lure (from /store) to call a random event into this channel'))
+    .addSubcommand(s => s.setName('calendar').setDescription('Display the weekly event calendar (Atlantic)'))
+    .addSubcommand(s => s.setName('today').setDescription("Display today's event"))
+    .addSubcommand(s => s.setName('upcoming').setDescription('Display upcoming events'))
+    .addSubcommand(s => s.setName('join').setDescription('Register for an event')
+      .addStringOption(o => o.setName('event').setDescription('Event name (default: today)')))
+    .addSubcommand(s => s.setName('leave').setDescription('Withdraw from an event')
+      .addStringOption(o => o.setName('event').setDescription('Event name (default: today)')))
+    .addSubcommand(s => s.setName('checkin').setDescription('Record participation in an active event')
+      .addStringOption(o => o.setName('event').setDescription('Event name (default: today)')))
+    .addSubcommand(s => s.setName('rewards').setDescription('Display event rewards'))
+    .addSubcommand(s => s.setName('claim').setDescription('Claim an earned event reward')
+      .addStringOption(o => o.setName('event').setDescription('Event name (default: today)')))
+    .addSubcommand(s => s.setName('leaderboard').setDescription('Display event participation rankings'))
+    .addSubcommand(s => s.setName('hosts').setDescription('Display assigned event hosts'))
+    .addSubcommand(s => s.setName('suggest').setDescription('Suggest a new community event')
+      .addStringOption(o => o.setName('idea').setDescription('Your event idea').setRequired(true)))
+    .addSubcommand(s => s.setName('vote').setDescription('Vote on upcoming activities')
+      .addStringOption(o => o.setName('suggestion').setDescription('Suggestion ID (blank = latest)'))),
   admin(new SlashCommandBuilder().setName('sponsorquest').setDescription('Admin: Sponsored quests - always labelled Sponsored')
     .addSubcommand(s => s.setName('create').setDescription('Create and announce a Sponsored quest')
       .addStringOption(o => o.setName('title').setDescription('Quest title').setRequired(true))
@@ -160,6 +181,9 @@ function buildCommands() {
   admin(new SlashCommandBuilder().setName('hostsay').setDescription('Admin: Crocodile King posts a message in character')
     .addStringOption(o => o.setName('message').setDescription('What he says').setRequired(true))),
   admin(new SlashCommandBuilder().setName('welcomepost').setDescription('Admin: Crocodile King posts the big welcome message in the welcome channel and pins it')),
+  new SlashCommandBuilder().setName('highlifeplay').setDescription('Play THE SWAMP: HIGH LIFE - your Bayou Bucks are your Swamp Bucks'),
+  new SlashCommandBuilder().setName('pubgameplay').setDescription('Play The Drowned Gator swamp pub game (18+) - your pub Bucks are your Swamp Bucks'),
+  ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }
 
