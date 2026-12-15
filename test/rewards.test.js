@@ -1,0 +1,363 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const rewards = require('../src/rewards');
+const setupLib = require('../src/setup');
+const { buildCommands } = require('../src/deploy-commands');
+
+/* ---------- fakes ---------- */
+function fakeMember(id, extra = {}) {
+  const roles = new Set();
+  return {
+    id, premiumSince: null, ...extra,
+    roles: {
+      cache: { has: (r) => roles.has(r) },
+      add: async (r) => { roles.add(r); },
+      remove: async (r) => { roles.delete(r); },
+      _set: roles,
+    },
+  };
+}
+function fakeCtx() {
+  const users = {};
+  const ctx = {
+    tz: 'America/Halifax', isMod: true, isAdmin: true,
+    config: {
+      guildId: 'guild1', countingChannelId: 'count1', rewardsChannelId: 'rewards1',
+      modChannelId: 'mod1', vipLoungeChannelId: 'vip1',
+      rewardRoleIds: { 'voodoo-vip': 'role-vip', 'mystery-box': 'role-box', 'vip-access': 'role-vipaccess' },
+    },
+    store: {
+      data: { users },
+      user(id) {
+        if (!users[id]) users[id] = { swampBucks: 0, xp: 0, unlockedTitles: [] };
+        return users[id];
+      },
+      save() {},
+      setConfig(patch) {
+        for (const [k, v] of Object.entries(patch)) {
+          if (k === 'rewardRoleIds') ctx.config.rewardRoleIds = { ...ctx.config.rewardRoleIds, ...v };
+          else ctx.config[k] = v;
+        }
+      },
+    },
+    bucksBridge: { adjust: async (rec, amount) => { rec.swampBucks += amount; } },
+    isBooster: (m) => !!m.premiumSince,
+    applyConfig() {},
+    client: null,
+  };
+  return ctx;
+}
+function fakeGuild(members = {}) {
+  const sent = [];
+  const channel = {
+    id: 'rewards1', name: 'rewards',
+    isTextBased: () => true, isVoiceBased: () => false,
+    send: async (payload) => { sent.push(payload); return { id: `msg${sent.length}`, pin: async () => {} }; },
+  };
+  return {
+    id: 'guild1', sent, channel,
+    members: { fetch: async (id) => members[id] || fakeMember(id), cache: new Map() },
+    channels: {
+      fetch: async () => channel,
+      cache: { find: () => null, filter: () => ({ first: () => null }) },
+    },
+    roles: { cache: { find: () => null } },
+  };
+}
+function fakeInteraction(ctx, guild, { command, sub, userId = 'u1', member, options = {} }) {
+  const replies = [];
+  return {
+    commandName: command, guild, member: member || fakeMember(userId),
+    user: { id: userId, username: `user-${userId}` },
+    channelId: 'rewards1', replies, replied: false, deferred: false,
+    options: {
+      getSubcommand: () => sub,
+      getString: (n) => options[n] ?? null,
+      getInteger: (n) => options[n] ?? null,
+      getBoolean: (n) => options[n] ?? null,
+      getUser: (n) => options[n] ?? null,
+      getChannel: (n) => options[n] ?? null,
+      getRole: (n) => options[n] ?? null,
+      getAttachment: (n) => options[n] ?? null,
+    },
+    reply: async function (p) { this.replied = true; replies.push(p); return p; },
+    followUp: async function (p) { replies.push(p); return p; },
+  };
+}
+const textOf = (replies) => JSON.stringify(replies);
+
+/* ---------- catalogue ---------- */
+test('26 cards: 13 queens + 13 dolls, owner names and rarities', () => {
+  assert.equal(rewards.QUEENS.length, 13);
+  assert.equal(rewards.DOLLS.length, 13);
+  assert.deepEqual(rewards.QUEENS.map(c => c.name),
+    ['Aria', 'Ivy', 'Merf', 'Raven', 'Nyx', 'Ember', 'Venom', 'Yuki', 'Vexx', 'Hexx', 'Lilith', 'KB', 'Voodoll']);
+  assert.equal(rewards.findCard('queen', 'kb').rarity, 'legendary');
+  assert.equal(rewards.findCard('doll', 'voodoll').rarity, 'mythical');
+  assert.equal(rewards.findCard('queen', 'aria').rarity, 'common');
+  for (const card of rewards.ALL_CARDS) {
+    assert.ok(rewards.assetExists(card.file), `card art on disk: ${card.file}`);
+    assert.ok(card.assetId.length > 3);
+  }
+});
+test('box art + animated reveal GIFs exist', () => {
+  for (const b of rewards.BOX_DESIGNS) assert.ok(rewards.assetExists(b.file), b.file);
+  for (const gif of ['boxes/mystery-box-stirring.gif', 'boxes/reveal.gif',
+    'boxes/reveal-legendary.gif', 'boxes/reveal-mythical.gif']) {
+    assert.ok(rewards.assetExists(gif), gif);
+  }
+});
+test('rarity odds are the spec odds and sum to 100', () => {
+  const odds = rewards.oddsFor(null);
+  assert.deepEqual(odds.map(o => o.chance), [50, 30, 15, 4, 1]);
+  assert.equal(odds.reduce((a, o) => a + o.chance, 0), 100);
+  assert.equal(rewards.rollRarity(null, () => 0), 'common');
+  assert.equal(rewards.rollRarity(null, () => 0.999), 'mythical');
+  const card = rewards.rollCard('queen', null, () => 0.999);
+  assert.equal(card.name, 'Voodoll');
+});
+test('the 15 roles to make, exact names', () => {
+  assert.deepEqual(rewards.REWARD_ROLES.map(r => r.name), [
+    'Voodoo VIP', 'Bayou Legend', 'Midnight Legend', 'Midnight Royalty',
+    'Cursed Collector', 'Golden Gingerbread', 'Event Champion',
+    'Frostbite Gator', 'Swamp Host', 'Swamp Royalty', 'Mystery Box Holder',
+    'Master Collector', 'Voodoo Master', 'Mythical Collector', 'VIP Access',
+  ]);
+});
+
+/* ---------- command surface vs spec ---------- */
+test('every spec command group + subcommand is registered', () => {
+  const cmds = Object.fromEntries(buildCommands().map(c => [c.name, c]));
+  const subs = (name) => (cmds[name].options || []).filter(o => o.type === 1).map(o => o.name);
+  const expect = {
+    mysterybox: ['claim', 'reveal', 'collection', 'showcase', 'rarity', 'history', 'winners', 'remaining', 'inspect'],
+    queens: ['showcase', 'collection', 'missing', 'inspect', 'rare', 'download', 'favourite', 'progress'],
+    voodoodolls: ['showcase', 'collection', 'missing', 'inspect', 'rare', 'download', 'favourite', 'progress'],
+    collection: ['view', 'member', 'complete', 'missing', 'duplicates', 'rare', 'stats', 'leaderboard', 'inventory', 'privacy'],
+    trade: ['offer', 'accept', 'decline', 'cancel', 'browse', 'wishlist', 'history'],
+    gift: ['card', 'box'],
+    wishlist: ['add', 'remove', 'view'],
+    daily: ['claim', 'streak'],
+    weekly: ['claim'],
+    drop: ['claim', 'active', 'countdown', 'history', 'winners'],
+    reward: ['redeem', 'history', 'showcase', 'download'],
+    booster: ['vault', 'claim', 'perks', 'collection', 'mysterybox', 'status', 'voicechannel', 'permissions', 'customise', 'walloffame', 'anniversary'],
+    artwork: ['showcase', 'collection', 'download'],
+    pfp: ['claim', 'animated'],
+    banner: ['claim', 'animated'],
+    sticker: ['collection', 'download', 'claim'],
+    emoji: ['collection', 'download', 'claim'],
+    customdoll: ['claim', 'status'],
+    roles: ['showcase', 'owned', 'redeem', 'colour'],
+    titles: ['showcase', 'owned', 'equip', 'unequip'],
+    achievements: ['view', 'missing', 'leaderboard'],
+    vip: ['claim', 'status', 'perks', 'lounge', 'history'],
+    host: ['apply', 'schedule', 'volunteer', 'cancel', 'profile', 'rewards', 'claim', 'leaderboard', 'history', 'walloffame', 'start', 'finish'],
+    event: ['calendar', 'today', 'upcoming', 'join', 'leave', 'checkin', 'rewards', 'claim', 'leaderboard', 'hosts', 'suggest', 'vote'],
+    season: ['showcase', 'claim', 'collection', 'countdown', 'limited', 'archive'],
+    christmas: ['showcase', 'collection', 'mysterybox'],
+    gingerbread: ['collection'],
+    bunny: ['collection'],
+    counting: ['stats', 'leaderboard', 'next', 'rewards', 'record', 'history', 'rules'],
+    rewardadmin: ['grant', 'revoke', 'create', 'edit', 'stock', 'rarity', 'upload', 'audit', 'backup', 'restore', 'setup', 'counting'],
+    dropadmin: ['start', 'schedule', 'end', 'cancel'],
+    boxadmin: ['spawn', 'schedule', 'odds', 'test', 'role'],
+    hostadmin: ['approve', 'remove', 'reward'],
+    eventadmin: ['create', 'assign', 'cancel'],
+    showcase: ['publish', 'refresh', 'configure'],
+  };
+  for (const [name, wanted] of Object.entries(expect)) {
+    assert.ok(cmds[name], `/${name} registered`);
+    for (const s of wanted) assert.ok(subs(name).includes(s), `/${name} ${s}`);
+    assert.ok(subs(name).length <= 25, `/${name} within Discord subcommand limit`);
+  }
+  for (const name of ['swamphelp', 'swamprewards', 'swampprofile', 'swampstats', 'swampnotifications', 'swampsupport']) {
+    assert.ok(cmds[name], `/${name} registered`);
+  }
+  assert.ok(buildCommands().length <= 100, 'within Discord guild command limit');
+});
+test('no DM path anywhere in the rewards engine', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'rewards.js'), 'utf8');
+  assert.ok(!/createDM|\.user\.send|member\.send\(/.test(src));
+});
+
+/* ---------- counting ---------- */
+test('counting: correct number pays Bucks + Voodoo VIP, wrong number never resets', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const member = fakeMember('u1');
+  const msg = (content, authorId = 'u1', m = member) => ({
+    content, channelId: 'count1', guild, member: m,
+    author: { id: authorId, bot: false },
+    reactions: [], react: async function (e) { this.reactions.push(e); },
+    channel: { send: async () => {} },
+  });
+  assert.equal(await rewards.handleCountingMessage(ctx, msg('hello')), false);
+  assert.equal(await rewards.handleCountingMessage(ctx, msg('5')), true); // wrong, no reset
+  const first = msg('1');
+  assert.equal(await rewards.handleCountingMessage(ctx, first), true);
+  assert.deepEqual(first.reactions, ['✅']);
+  const rec = ctx.store.user('u1');
+  assert.equal(rec.swampBucks, 2);
+  assert.ok(member.roles._set.has('role-vip'), 'Voodoo VIP granted on first count');
+  assert.ok(rewards.ensureUserRewards(rec).rolesOwned.includes('voodoo-vip'));
+  // other channel: untouched
+  const other = msg('2'); other.channelId = 'chat1';
+  assert.equal(await rewards.handleCountingMessage(ctx, other), false);
+});
+
+/* ---------- mystery box win ---------- */
+test('winning a box grants Holder role + one queen + one doll, sealed box kept', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const member = fakeMember('u1');
+  const rec = ctx.store.user('u1');
+  const result = await rewards.winBox(ctx, guild, member, rec, 'royal', 'test');
+  const u = rewards.ensureUserRewards(rec);
+  assert.equal(u.boxes.royal, 1);
+  assert.equal(u.boxesWon, 1);
+  assert.equal(rewards.ownedCount(u, result.queen), 1);
+  assert.equal(rewards.ownedCount(u, result.doll), 1);
+  assert.ok(member.roles._set.has('role-box'), 'Mystery Box Holder role on win');
+  assert.ok(rec.unlockedTitles.includes('Mystery Box Holder'));
+  const stats = rewards.collectionStats(u);
+  assert.equal(stats.total, 2);
+});
+test('spawned box claim reveals animated cards and cannot double-claim', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const spawn = await rewards.spawnBox(ctx, guild, 'stirring', 1, { createdBy: 'staff' });
+  assert.equal(guild.sent.length, 1, 'spawn announced in rewards channel only');
+  const member = fakeMember('u1');
+  const ix = fakeInteraction(ctx, guild, { command: 'mysterybox', sub: 'claim', member });
+  await rewards.handleRewardsCommand(ctx, ix);
+  assert.match(textOf(ix.replies), /Mystery Box won/);
+  assert.match(textOf(ix.replies), /Cards revealed/);
+  assert.ok(member.roles._set.has('role-box'));
+  const again = fakeInteraction(ctx, guild, { command: 'mysterybox', sub: 'claim', member });
+  await rewards.handleRewardsCommand(ctx, again);
+  assert.match(textOf(again.replies), /No Mystery Box is up/);
+  assert.equal(spawn.stock, 0);
+});
+
+/* ---------- trade / gift / wishlist ---------- */
+test('trade needs both sides + verified ownership; gift moves the card', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const a = ctx.store.user('u1'); const b = ctx.store.user('u2');
+  rewards.grantCard(rewards.ensureUserRewards(a), rewards.findCard('queen', 'kb'));
+  rewards.grantCard(rewards.ensureUserRewards(b), rewards.findCard('doll', 'nyx'));
+  const offer = fakeInteraction(ctx, guild, {
+    command: 'trade', sub: 'offer',
+    options: { user: { id: 'u2', username: 'user-u2' }, item: 'queen:kb', want: 'doll:nyx' },
+  });
+  await rewards.handleRewardsCommand(ctx, offer);
+  const accept = fakeInteraction(ctx, guild, { command: 'trade', sub: 'accept', userId: 'u2' });
+  await rewards.handleRewardsCommand(ctx, accept);
+  assert.match(textOf(accept.replies), /Trade complete/);
+  assert.equal(rewards.ownedCount(rewards.ensureUserRewards(a), rewards.findCard('doll', 'nyx')), 1);
+  assert.equal(rewards.ownedCount(rewards.ensureUserRewards(b), rewards.findCard('queen', 'kb')), 1);
+  // offering what you do not own is refused
+  const bad = fakeInteraction(ctx, guild, {
+    command: 'trade', sub: 'offer',
+    options: { user: { id: 'u2', username: 'x' }, item: 'queen:voodoll' },
+  });
+  await rewards.handleRewardsCommand(ctx, bad);
+  assert.match(textOf(bad.replies), /don't own/);
+  // gift
+  const gift = fakeInteraction(ctx, guild, {
+    command: 'gift', sub: 'card', userId: 'u2',
+    options: { user: { id: 'u1', username: 'user-u1' }, item: 'queen:kb' },
+  });
+  await rewards.handleRewardsCommand(ctx, gift);
+  assert.equal(rewards.ownedCount(rewards.ensureUserRewards(a), rewards.findCard('queen', 'kb')), 1);
+  // wishlist
+  const wish = fakeInteraction(ctx, guild, {
+    command: 'wishlist', sub: 'add', options: { item: 'queen:voodoll' },
+  });
+  await rewards.handleRewardsCommand(ctx, wish);
+  assert.match(textOf(wish.replies), /Voodoll.*wishlist/);
+});
+
+/* ---------- weekly / VIP / achievements ---------- */
+test('weekly pays once per week', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const ix1 = fakeInteraction(ctx, guild, { command: 'weekly', sub: 'claim' });
+  await rewards.handleRewardsCommand(ctx, ix1);
+  assert.equal(ctx.store.user('u1').swampBucks, 100);
+  const ix2 = fakeInteraction(ctx, guild, { command: 'weekly', sub: 'claim' });
+  await rewards.handleRewardsCommand(ctx, ix2);
+  assert.match(textOf(ix2.replies), /already claimed/);
+  assert.equal(ctx.store.user('u1').swampBucks, 100);
+});
+test('VIP redeem grants role + pass, sweep expires it', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const member = fakeMember('u1');
+  const rec = ctx.store.user('u1');
+  const u = rewards.ensureUserRewards(rec);
+  u.items['vip-24h'] = 1;
+  const ix = fakeInteraction(ctx, guild, { command: 'vip', sub: 'claim', member });
+  await rewards.handleRewardsCommand(ctx, ix);
+  assert.ok(member.roles._set.has('role-vipaccess'));
+  assert.ok(u.vipUntil > Date.now());
+  assert.ok(rec.passUntil > Date.now());
+  // expire + sweep
+  u.vipUntil = Date.now() - 1000;
+  ctx.client = { guilds: { fetch: async () => ({ ...guild, members: { fetch: async () => member } }) } };
+  await rewards.rewardsSweep(ctx);
+  assert.equal(u.vipUntil, 0);
+  assert.ok(!member.roles._set.has('role-vipaccess'), 'VIP role auto-removed on expiry');
+});
+test('achievements unlock titles + roles from real stats', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const member = fakeMember('u1');
+  const rec = ctx.store.user('u1');
+  const u = rewards.ensureUserRewards(rec);
+  for (const c of rewards.QUEENS) rewards.grantCard(u, c);
+  const fresh = await rewards.checkAchievements(ctx, guild, member, rec);
+  const titles = fresh.map(f => f.title);
+  assert.ok(titles.includes('Master Collector'));
+  assert.ok(titles.includes('Cursed Collector'));
+  assert.ok(titles.includes('Mythical Collector'));
+});
+
+/* ---------- admin setup adoption + panel ---------- */
+test('/rewardadmin setup adopts roles by exact name, reports missing', async () => {
+  const ctx = fakeCtx();
+  ctx.config.rewardRoleIds = {};
+  const guild = fakeGuild();
+  const roleMap = new Map(rewards.REWARD_ROLES.slice(0, 8).map(r => [r.name, { id: `id-${r.key}`, name: r.name }]));
+  guild.roles.cache = { find: (fn) => [...roleMap.values()].find(fn) || null };
+  guild.channels.cache = { find: () => null };
+  const ix = fakeInteraction(ctx, guild, { command: 'rewardadmin', sub: 'setup' });
+  await rewards.handleRewardsCommand(ctx, ix);
+  assert.equal(Object.keys(ctx.config.rewardRoleIds).length, 8);
+  assert.match(textOf(ix.replies), /Still missing/);
+  assert.match(textOf(ix.replies), /Mystery Box Holder/);
+});
+test('setup panel rewards pages stay within 5 component rows', () => {
+  for (const page of ['rewards', 'rwd1', 'rwd2', 'rwd3', 'rwd4']) {
+    const view = setupLib.buildPanel(setupLib.blankHomeConfig(), page);
+    assert.ok(view.components.length <= 5, `${page}: ${view.components.length} rows`);
+  }
+  const parsed = setupLib.parseSetupCustomId('setup:rwd:voodoo-vip');
+  assert.deepEqual(setupLib.patchForPick(parsed, '123'), { rewardRoleIds: { 'voodoo-vip': '123' } });
+  const summary = setupLib.setupSummary(setupLib.blankHomeConfig());
+  assert.match(summary, /Reward roles wired/);
+});
+test('backup export carries collections + audit', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const rec = ctx.store.user('u1');
+  rewards.grantCard(rewards.ensureUserRewards(rec), rewards.findCard('queen', 'kb'));
+  const ix = fakeInteraction(ctx, guild, { command: 'rewardadmin', sub: 'backup' });
+  await rewards.handleRewardsCommand(ctx, ix);
+  assert.equal(ix.replies[0].files.length, 1);
+  assert.equal(ix.replies[0].ephemeral, true);
+});
