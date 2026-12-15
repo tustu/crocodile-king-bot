@@ -405,7 +405,19 @@ async function grantRewardRole(ctx, guild, member, key) {
   const rec = recOf(ctx, member.id);
   const u = ensureUserRewards(rec);
   if (!u.rolesOwned.includes(key)) u.rolesOwned.push(key);
-  const roleId = rewardRoleId(ctx, key);
+  let roleId = rewardRoleId(ctx, key);
+  if (!roleId && guild.roles && guild.roles.cache) {
+    // Role exists in the server by exact name but was never wired:
+    // adopt it on the spot so the grant actually lands.
+    const found = guild.roles.cache.find(r => r.name === def.name);
+    if (found) {
+      roleId = found.id;
+      if (ctx.config) {
+        ctx.config.rewardRoleIds = { ...(ctx.config.rewardRoleIds || {}), [key]: roleId };
+        if (ctx.store && ctx.store.setConfig) ctx.store.setConfig({ rewardRoleIds: ctx.config.rewardRoleIds });
+      }
+    }
+  }
   if (!roleId) return false; // earned + recorded; role not wired yet
   try {
     if (!member.roles.cache.has(roleId)) await member.roles.add(roleId, `THE SWAMP reward: ${def.name}`);
@@ -2431,14 +2443,17 @@ async function handleAdmin(ctx, interaction) {
  * natively. Milestones announce in the counting channel only. */
 async function handleCountingMessage(ctx, message) {
   if (!ctx.config.countingChannelId || message.channelId !== ctx.config.countingChannelId) return false;
-  const text = (message.content || '').trim();
+  const text = (message.content || '').trim().replace(/,/g, '');
   if (!/^\d+$/.test(text)) return false;
   const state = stateOf(ctx);
   const c = state.counting;
   const n = parseInt(text, 10);
   const rec = recOf(ctx, message.author.id);
   const u = ensureUserRewards(rec);
-  if (n !== c.current + 1) {
+  // First count the bot ever sees: the server was already counting
+  // before he arrived, so that number IS the count - never mark it wrong.
+  const baseline = c.current === 0 && c.totalCorrect === 0;
+  if (!baseline && n !== c.current + 1) {
     try { await message.react('❌'); } catch { /* reactions are best effort */ }
     return true; // wrong number never resets the count
   }
@@ -2449,7 +2464,9 @@ async function handleCountingMessage(ctx, message) {
   if (n > c.highest) c.highest = n;
   u.counts += 1;
   if (n > u.highestCount) u.highestCount = n;
-  const firstCount = u.counts === 1;
+  const vipRoleId = rewardRoleId(ctx, 'voodoo-vip');
+  const hasVip = vipRoleId && message.member && message.member.roles && message.member.roles.cache.has(vipRoleId);
+  const firstCount = u.counts === 1 || !hasVip; // backfill anyone whose grant missed
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   try { await message.react('✅'); } catch { /* best effort */ }
