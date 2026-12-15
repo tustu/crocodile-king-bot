@@ -87,6 +87,84 @@ Built with Node.js + discord.js v14, same family as Swamp Tunes. No Firebase, no
 - `/sponsorquest complete` (admin, picks the member) awards a participant: XP, Bucks, **+4 Rep**, the configured winner role (best-effort), the "first sponsor quest" cosmetic title, and the next unused key, held on the winner's record to view with /prize (an ephemeral reply only they see). Keys are never DM'd and never posted in a channel.
 - `/sponsorquest report` (admin): monthly counts - quests run and number of participant awards. Counts only. **No member private info, no keys, no role internals are stored in the report or shown, ever** (awards log only a user ID + timestamp + grant flags inside your own data file).
 
+## Rewards & Drops - collectible system (v2.5.0)
+
+Everything stays inside THE SWAMP Discord. No Swampology integration, no DMs
+ever, and the bot posts only in its set channels (counting / rewards /
+announce / mod) or replies to a command. Level-up announcements go only to
+the set level-ups channel and nowhere if none is set.
+
+**Counting channel** - correct next number earns extra Swamp Bucks silently
+(a ✅ reaction only, never a message per count) and the first correct count
+grants the **Voodoo VIP** role; whatever channels that role can see open
+natively. Wrong numbers never reset the count. Every 100 counts pays a
+milestone bonus and spawns a claimable Mystery Box in the counting channel.
+Amounts are staff-tunable with `/rewardadmin counting`. Members check
+`/counting stats|leaderboard|next|rewards|record|history|rules`.
+
+**Mystery Boxes + collectible cards** - every box won grants the
+**Mystery Box Holder** role the second it is won, one random Swamp Queen
+card and one independently rolled Voodoo Doll card (13 + 13 cards, rarities
+Common 50% / Rare 30% / Epic 15% / Legendary 4% / Mythical 1%). The sealed
+box joins the collection; `/mysterybox reveal` plays the shaking +
+firecracker animation (golden for Legendary, crimson/purple/gold for
+Mythical) without opening it. Personal showcases (`/collection view`) are
+generated from each member's real inventory, with the button row: Swamp
+Queens, Voodoo Dolls, Mystery Boxes, Missing Cards, Rare Collectibles,
+Trade Cards, Collection Leaderboard, Save Individual Cards. Staff pin the
+two collection showcases with `/showcase publish`.
+
+**Trading, gifting, wishlists** - both members confirm a trade and ownership
+is verified before anything moves. **Daily/weekly/drops** - `/daily claim`
++ `/daily streak` (midnight Atlantic reset), `/weekly claim`, scheduled and
+staff-started community drops. **Lucky & KB's Royal Booster Vault** -
+weekly claim, monthly mystery box, personal voice channel, wall of fame.
+**Custom rewards** - artwork, PFPs/banners (animated too), stickers, emojis
+and custom voodoo dolls redeem as staff-fulfilled requests posted to the mod
+channel. **Roles/titles/achievements** - 15 exclusive roles (below), custom
+role colours, achievement titles that equip onto the profile card.
+**Temporary VIP** - 24h/72h/7d/30d VIP Access role + pass, auto-removed on
+expiry. **Swamp Hosts + events** - volunteer applications, approvals grant
+the Swamp Host role, the weekly Atlantic calendar (Munchies Monday through
+Sunday Smoke & Social, Daily Smoke & Social hosted by SwampVoodoo),
+check-ins and attendance rewards. **Seasonal** - Christmas/gingerbread/bunny
+collections and seasonal boxes. **Staff admin** - grant/revoke/create/edit/
+stock/rarity/upload/audit/backup/restore, drop and box spawns + schedules,
+host and event admin. Every award lands in the audit log; collections are
+stored per Discord user ID and survive restarts in `data/store.json`.
+
+**The 15 roles to make in the server** (exact names; the bot adopts them by
+name with `/rewardadmin setup`, or pick them in `/setup panel` Reward roles
+pages - the bot never creates reward roles itself, and the King's role must
+sit above them): Voodoo VIP, Bayou Legend, Midnight Legend, Midnight
+Royalty, Cursed Collector, Golden Gingerbread, Event Champion, Frostbite
+Gator, Swamp Host, Swamp Royalty, Mystery Box Holder, Master Collector,
+Voodoo Master, Mythical Collector, VIP Access.
+
+Art lives in `assets/rewards/` (owner artwork as sent; individual cards
+cropped from the showcase sheets where a full card was not sent yet; reveal
+GIFs built from the sent stirring-box art). Code: `src/rewards.js` +
+`src/rewards-commands.js`, tested in `test/rewards.test.js`.
+
+
+## Server games (v2.6.0)
+
+`/highlifeplay` plays **THE SWAMP: HIGH LIFE** and `/pubgameplay` plays **The
+Drowned Gator** swamp pub game. Discord cannot run a full HTML game inside
+a slash command, so the King hosts both games on his own web server (same
+process, no extra hosting, no extra cost) and each command hands the member
+a private 2-hour play link. The money is ONE balance: Bayou Bucks in HIGH
+LIFE and Bucks in the pub are the member's Swamp Bucks in the server - win
+in a game, spend it in `/store`; spend in the server, the game sees it on
+next load. First link to each game grants its 500 Bucks starter once (500 a
+game, both games). The bot settles every save against its own book: gains
+capped per Halifax day (HIGH LIFE 2000, pub 1000) so a tampered client
+cannot print money, losses settle in full, never below zero. Game saves
+live per Discord user ID in `data/store.json`. Play links need the bot's
+public address: `PUBLIC_URL` env, or Render's `RENDER_EXTERNAL_URL` which
+is picked up automatically. Code: `src/games.js`, game files in `games/`,
+tested in `test/games.test.js`.
+
 ## Final command list (exactly what the code registers)
 
 ```
@@ -211,7 +289,10 @@ src/setup.js           in-server setup: stored config shape, /setup panel builde
 assets/frames/         the 5 frame ring artworks (PNG, generated in the swamp style)
 assets/backgrounds/    the 3 profile background artworks (downscaled banner art)
 src/legal.js           Terms of Service + Privacy Policy HTML served at /terms and /privacy
-src/deploy-commands.js slash command registration (24 commands)
+src/deploy-commands.js slash command registration (69 commands)
+src/rewards.js         Rewards & Drops: counting, mystery boxes, 26 collectible cards, trading, drops, booster vault, VIP, hosts, events, seasonal, admin (unit-tested)
+src/rewards-commands.js slash definitions for the 38 Rewards & Drops command groups
+assets/rewards/        owner artwork: box designs, posters, showcase sheets, 26 cards, reveal GIFs
 TERMS.md / PRIVACY.md  the same legal texts in markdown, at the repo root
 test/xp.test.js        node:test unit tests for multiplier + level curve
 test/v2.test.js        node:test unit tests for v2 systems (pass, factions, loot, titles, questgen, booster gate)

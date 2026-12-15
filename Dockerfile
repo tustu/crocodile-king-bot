@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY src ./src
 COPY assets ./assets
+COPY games ./games
 RUN mkdir -p data
 ENV PORT=7860
 EXPOSE 7860
