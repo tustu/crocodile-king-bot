@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,">
+<title>THE SWAMP: HIGH LIFE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Rye&family=Special+Elite&family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:Nunito,system-ui,sans-serif;color:#f3ecd8;background:#0a120b;background-image:radial-gradient(900px 500px at 80% -5%,rgba(120,255,90,.16),transparent 60%),radial-gradient(800px 500px at 0% 20%,rgba(168,85,247,.18),transparent 60%),linear-gradient(#0a120b,#101a0e 40%,#0a0f14);min-height:100vh;padding-bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+button{font:inherit;cursor:pointer;min-height:40px}
+img{max-width:100%;display:block}
+.top{position:sticky;top:0;z-index:40;background:rgba(8,14,8,.92);backdrop-filter:blur(10px);border-bottom:2px solid #3a2a16}
+.topin{max-width:1180px;margin:auto;display:flex;gap:10px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+.logo{font-family:Rye,serif;font-size:clamp(18px,3.4vw,30px);letter-spacing:.5px;color:#b6ff5e;text-shadow:0 0 14px rgba(120,255,60,.55),2px 2px 0 #2b1a08}
+.logo span{color:#e9c46a}
+.pill{display:inline-flex;align-items:center;gap:6px;background:#1c2a16;border:1px solid #587a35;border-radius:999px;padding:5px 12px;font-weight:900;font-size:14px}
+.pill img{width:34px;height:20px;object-fit:cover;border-radius:3px}
+.pill.bucks{color:#c8ff8a}.pill.xp{color:#ffd98a}
+.spacer{flex:1}
+.wrap{max-width:1180px;margin:auto;padding:14px 12px 30px}
+.hero{position:relative;border-radius:18px;overflow:hidden;border:2px solid #4a3517;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.hero img{width:100%;height:clamp(220px,42vw,430px);object-fit:cover}
+.hero .cap{position:absolute;inset:auto 0 0 0;padding:38px 16px 14px;background:linear-gradient(transparent,rgba(0,0,0,.88));}
+.hero h1{font-family:Rye,serif;margin:0;font-size:clamp(26px,5.5vw,52px);color:#c6ff7a;text-shadow:0 0 18px rgba(110,255,60,.6),2px 2px 0 #000}
+.hero p{margin:4px 0 0;font-weight:700;color:#f3ecd8;max-width:720px}
+.event{margin:14px 0;background:linear-gradient(90deg,#243312,#3a2a08);border:1px solid #8aa844;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.event b{color:#d8ff9a}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.g3{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.g4{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.card{background:linear-gradient(180deg,#1a2413,#121a0e);border:1px solid #42582a;border-radius:16px;padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.card h3{margin:0 0 6px;font-size:18px}.muted{color:#c9c2a8;font-size:14px;line-height:1.45}
+h2.sec{font-family:Rye,serif;color:#e9c46a;font-size:clamp(22px,4vw,34px);margin:22px 0 4px;text-shadow:2px 2px 0 #000}
+.sub{color:#d8d0b4;margin:0 0 14px;font-weight:600}
+.btn{background:linear-gradient(180deg,#7ed321,#4c8a12);color:#0d1a05;border:0;border-radius:12px;padding:10px 16px;font-weight:900;box-shadow:0 4px 0 #2c5208}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #2c5208}
+.btn.gold{background:linear-gradient(180deg,#ffd166,#d99a1f);box-shadow:0 4px 0 #8a5c08;color:#2b1a02}
+.btn.purple{background:linear-gradient(180deg,#c084fc,#7c3aed);color:#fff;box-shadow:0 4px 0 #4c1d95}
+.btn.ghost{background:#24301a;color:#eaf5d2;border:1px solid #587a35;box-shadow:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:7px 11px;font-size:13px;min-height:36px;border-radius:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bed{padding:0;overflow:hidden;cursor:pointer;text-align:left;color:inherit;width:100%}
+.bed img{width:100%;aspect-ratio:4/4.4;object-fit:cover}
+.bed .bd{padding:11px 12px 13px}
+.bed:hover{border-color:#9be15d}
+.tag{display:inline-block;background:#2c4218;color:#d8ff9a;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:900}
+.tag.purp{background:#3b1d5e;color:#e3c8ff}.tag.gold{background:#4a3505;color:#ffd98a}.tag.red{background:#5e1d1d;color:#ffc8c8}
+.meter{height:10px;background:#0b1207;border-radius:99px;overflow:hidden;border:1px solid #3a4d24;margin:3px 0 8px}
+.meter i{display:block;height:100%;border-radius:99px;transition:width .5s}
+.mlab{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#d8d0b4}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(8,14,8,.96);border-top:2px solid #3a2a16;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+nav.tabs .in{max-width:1180px;margin:auto;display:grid;grid-template-columns:repeat(7,1fr)}
+nav.tabs button{background:none;border:0;color:#cfc7a8;font-weight:900;font-size:11px;padding:8px 2px 7px;min-height:56px}
+nav.tabs button .ic{display:block;font-size:21px;line-height:1.15}
+nav.tabs button.on{color:#b6ff5e;background:rgba(120,255,90,.09);box-shadow:inset 0 3px 0 #7ed321}
+@media(max-width:560px){nav.tabs button{font-size:9.5px}nav.tabs button .ic{font-size:19px}}
+.modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.72);display:none;align-items:flex-end;justify-content:center}
+.modal.open{display:flex}
+.sheet{background:#16200f;border:2px solid #587a35;border-radius:20px 20px 0 0;width:min(760px,100%);max-height:92vh;overflow:auto;padding:16px}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:20px}}
+.sheet img.big{width:100%;border-radius:14px;aspect-ratio:16/10;object-fit:cover}
+.x{float:right;background:#2c4218;color:#fff;border:0;border-radius:50%;width:40px;height:40px;font-size:18px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:99;background:#1e2f10;border:2px solid #9be15d;color:#eaffd0;border-radius:14px;padding:12px 18px;font-weight:900;box-shadow:0 14px 40px rgba(0,0,0,.6);max-width:92vw;text-align:center;display:none}
+.strain{padding:0;overflow:hidden}.strain img{width:100%;aspect-ratio:4/3.1;object-fit:cover;object-position:top}
+.strain .bd{padding:12px}
+.price{font-weight:900;color:#c8ff8a}
+select,input[type=text]{background:#0f180a;color:#f3ecd8;border:1px solid #587a35;border-radius:10px;padding:10px;font:inherit;min-height:42px}
+.log{background:#0b1207;border:1px solid #33481f;border-radius:12px;padding:10px 12px;font-size:13px;max-height:180px;overflow:auto;line-height:1.55}
+.decorbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.decorbar span{background:#24301a;border:1px solid #587a35;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px}
+canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#12081f;border:2px solid #7c3aed;border-radius:16px;touch-action:none}
+.mem{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:440px;margin:auto}
+.mem button{aspect-ratio:1;font-size:34px;border-radius:14px;border:2px solid #587a35;background:linear-gradient(180deg,#2c4218,#1a2a10);color:#fff}
+.mem button.open{background:#f3ecd8}.mem button.done{background:#4c8a12;opacity:.75}
+.bub{position:relative;height:360px;background:radial-gradient(circle at 50% 120%,#1d4d2b,#0a1420);border-radius:16px;overflow:hidden;border:2px solid #2f6b3a}
+.bub button{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.9),rgba(140,255,170,.35) 55%,rgba(60,180,255,.35));min-height:0}
+.maze{display:grid;gap:2px;max-width:420px;margin:auto}
+.maze div{aspect-ratio:1;border-radius:4px;background:#22331a;display:flex;align-items:center;justify-content:center;font-size:18px}
+.maze .wall{background:#3a2a16}.maze .goal{background:#4c8a12}
+.dpad{display:grid;grid-template-columns:repeat(3,58px);gap:6px;justify-content:center;margin-top:12px}
+.dpad button{height:52px;border-radius:12px;background:#24301a;color:#eaffd0;border:1px solid #587a35;font-size:20px}
+.critter{font-size:74px;text-align:center;line-height:1.15;filter:drop-shadow(0 10px 14px rgba(0,0,0,.5))}
+.critter .outfit{font-size:34px;display:block;margin-top:-26px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed #33481f;font-size:14px}
+.banner{width:100%;border-radius:16px;border:2px solid #4a3517;aspect-ratio:16/7;object-fit:cover}
+.hidden{display:none!important}
+.react{width:100%;height:240px;border-radius:16px;border:0;font-size:24px;font-weight:900;color:#fff;background:#7a2a2a}
+.react.go{background:#3f9e12}
+.hotspot{position:relative}.hotspot button{position:absolute;width:44px;height:44px;min-height:44px;border-radius:50%;background:transparent;border:0}
+@media(orientation:landscape) and (max-height:520px){.hero img{height:200px}}
+</style></head><body>
+<header class="top"><div class="topin">
+<div class="logo">THE SWAMP <span>: HIGH LIFE</span></div><div class="spacer"></div>
+<span class="pill bucks"><img src="assets/bayou-bucks.jpg" alt="Bayou Bucks bills"><span id="bucks">500</span>&nbsp;Bayou Bucks</span>
+<span class="pill xp">⭐ Lv <span id="lvl">1</span> · <span id="xp">0</span> XP</span>
+<span class="pill">🔥 <span id="streak">0</span>-day streak</span>
+</div></header>
+<main class="wrap" id="app"></main>
+<nav class="tabs"><div class="in" id="tabs"></div></nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const STAGES=["Seed","Germination / Sprout","Seedling","Early Vegetative","Mid Vegetative","Late Vegetative","Pre Flower","Early Flower","Mid Flower","Late Flower","Harvest Ready","Post Harvest"];
+const STRAINS=[
+{id:"swamp",name:"Swamp Skunk",type:"Hybrid",rarity:"Common",flavor:"Earthy · Skunky · Pine",smell:"Pine swamp funk",thc:"18–22%",speed:1.1,yield:1,bag:3,chill:"Mellow couch drift",seed:25,bag35:35,jar:160,img:"assets/strain-swamp-skunk.jpg",purple:false},
+{id:"bayou",name:"Bayou Kush",type:"Indica Dominant",rarity:"Common",flavor:"Dank · Gassy · Sweet",smell:"OG Kush × Purple Kush",thc:"20–26%",speed:1,yield:1.1,bag:4,chill:"Heavy eyelid sink",seed:35,bag35:45,jar:200,img:"assets/strain-bayou-kush.jpg",purple:true},
+{id:"frog",name:"Frog Breath",type:"Sativa",rarity:"Rare",flavor:"Funky · Citrus · Diesel",smell:"Lily-pad diesel",thc:"20–24%",speed:1.15,yield:.9,bag:4,chill:"Giggle-and-hop energy",seed:45,bag35:55,jar:240,img:"assets/strain-frog-breath.jpg",purple:false},
+{id:"purple",name:"Purple Marsh",type:"Hybrid Indica Dominant",rarity:"Rare",flavor:"Grape · Berry · Earthy",smell:"Marsh grape soda",thc:"24–28%",speed:.95,yield:1.05,bag:5,chill:"Velvet purple float",seed:55,bag35:65,jar:290,img:"assets/strain-purple-marsh.jpg",purple:true},
+{id:"gator",name:"Gator Gas",type:"Hybrid · Gas × OG Kush",rarity:"Epic",flavor:"Gas · Kush · Spice",smell:"Swamp fuel station",thc:"26–30%",speed:.9,yield:1.2,bag:5,chill:"Full-body gator roll",seed:70,bag35:75,jar:340,img:"assets/strain-gator-gas.jpg",purple:false},
+{id:"mango",name:"Moonlit Mango",type:"Hybrid Indica Dominant",rarity:"Exotic",flavor:"Tropical · Mango · Sweet",smell:"Midnight mango grove",thc:"22–27%",speed:1,yield:1,bag:5,chill:"Moonlit hammock sway",seed:85,bag35:85,jar:390,img:"assets/strain-moonlit-mango.jpg",purple:false},
+{id:"voodoo",name:"Voodoo Haze",type:"Sativa Dominant",rarity:"Exotic",flavor:"Citrus · Herbal · Hazy",smell:"Candlelit herb shop",thc:"23–28%",speed:.92,yield:.95,bag:5,chill:"Dreamy bayou trance",seed:100,bag35:95,jar:440,img:"assets/strain-voodoo-haze.jpg",purple:true,unlock:3},
+{id:"glow",name:"Glowshroom OG",type:"Hybrid",rarity:"Legendary",flavor:"Mushroom · Earthy · Creamy",smell:"Glowing forest floor",thc:"25–31%",speed:.85,yield:1.3,bag:5,chill:"Bioluminescent bliss",seed:120,bag35:110,jar:520,img:"assets/strain-glowshroom-og.jpg",purple:false,unlock:5}];
+const strain=id=>STRAINS.find(s=>s.id===id);
+const TIERS=[{name:"1 Small Raised Bed",beds:1,cost:0},{name:"Backyard Grow (4 beds)",beds:4,cost:150},{name:"Fenced Swamp Garden (6 beds)",beds:6,cost:400},{name:"Greenhouse (8 beds)",beds:8,cost:900},{name:"Deluxe Grow Shack (10 beds)",beds:10,cost:1800},{name:"Premium Estate Grow Plot (12 beds)",beds:12,cost:3500}];
+const DECOR=[["🏮","Swamp Lanterns",60],["🪧","Hand-Painted Sign",40],["🪑","Porch Bench",80],["🪣","Rain Buckets",35],["🌀","Grow Fans",90],["🫙","Curing Jar Shelf",70],["🖼️","Strain Posters",55],["💡","String Lights",75],["🐊","Gator Statue",220],["🕯️","Voodoo Candles",95],["⛲","Frog Fountain",260],["🌿","Moss Archway",180]];
+const GLASS=[["🫧","Bayou Bubble Pipe",120],["🐸","Frog Prince Bong",240],["🍄","Glowshroom Rig",380],["🐊","Gator King Recycler",650],["🌙","Moonlit Mango Bubbler",300],["🕯️","Voodoo Skull Pipe",420]];
+const TRAYS=[["🪵","Cypress Rolling Tray",45],["🐊","Gator Hide Tray",110],["🌌","Galaxy Resin Tray",190]];
+const EVENTS=[["🌧️ Heavy Rain","Rain soaks the beds — water topped up for free.",p=>p.beds.forEach(b=>{if(b&&b.stage<12)b.water=Math.min(100,b.water+35)})],
+["☀️ Heat Wave","Hot sun stresses the plants. Keep them watered today.",p=>p.beds.forEach(b=>{if(b&&b.stage<12)b.water=Math.max(0,b.water-20)})],
+["🌫️ Foggy Night","Thick swamp fog. Everything feels extra chill. +25 XP.",p=>addXP(25)],
+["🧙 Rare Seed Vendor","A cloaked vendor left you a mystery seed!",p=>{const s=STRAINS[Math.floor(Math.random()*STRAINS.length)];p.seeds[s.id]=(p.seeds[s.id]||0)+1;p._evNote="Got a "+s.name+" seed!"}],
+["🍄 Fungus Outbreak","Watch for mold — inspect your plants today.",p=>p.beds.forEach(b=>{if(b&&b.stage>=7&&b.stage<12&&Math.random()<.5)b.issue="Mold"})],
+["🦝 Critter Raid","A raccoon stole some supplies. −15 Bayou Bucks.",p=>p.bucks=Math.max(0,p.bucks-15)],
+["🌕 Full Moon","Mutation boost! Critters gain bonus happiness.",p=>Object.values(p.critters).forEach(c=>c.happy=Math.min(100,c.happy+25))],
+["🎉 Community Trim Party","The whole swamp trims together. +40 Bayou Bucks.",p=>p.bucks+=40],
+["🌙 Nightly Market","Night market pop-up: seed prices 25% off today.",null],
+["🏆 Double Harvest Day","Harvests weigh double today!",null]];
+</script>
+<script>
+let S;
+function fresh(){return{bucks:500,xp:0,tier:0,beds:[null],seeds:{swamp:3,bayou:2,frog:1},drying:[],curing:[],stash:[],decor:{},glass:{},trays:{},critters:{},menu:[],best:0,harvests:0,streak:0,lastDay:"",lastClaim:"",eventDay:"",eventIdx:0,notes:[],friendWaterDay:"",arcade:{},lastTick:Date.now(),served:0,hunts:0}}
+function save(){S.lastTick=Date.now();try{localStorage.setItem("swamp-high-life",JSON.stringify(S))}catch(e){}}
+function load(){try{S=JSON.parse(localStorage.getItem("swamp-high-life"))||fresh()}catch(e){S=fresh()} const f=fresh();for(const k in f)if(S[k]===undefined)S[k]=f[k];
+ const today=new Date().toDateString();
+ if(S.lastDay!==today){const y=new Date(Date.now()-864e5).toDateString();S.streak=(S.lastDay===y)?S.streak+1:1;S.lastDay=today;
+   if(S.eventDay!==today){S.eventDay=today;S.eventIdx=Math.floor(Math.random()*EVENTS.length);const ev=EVENTS[S.eventIdx];if(ev[2])setTimeout(()=>{ev[2](S);save();render()},50)}}
+ offline();save();}
+function lvl(){return Math.floor(Math.sqrt(S.xp/100))+1}
+function addXP(n){S.xp+=n}
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function grade(score){return score>=92?"Legendary":score>=82?"Exotic":score>=70?"Fire":score>=55?"Good":score>=40?"Decent":"Poor"}
+function stageOf(p){return Math.min(11,Math.floor(p.growth)+1)}
+function growTick(dtH){S.beds.forEach(p=>{if(!p||p.stage===12)return;const st=strain(p.strain);
+ p.water=Math.max(0,p.water-dtH*7);p.nutrients=Math.max(0,p.nutrients-dtH*5);
+ const comfort=(p.water>25&&p.water<95?1:.45)*(p.nutrients>20?1:.6)*(p.issue?.55:1);
+ p.health=Math.max(5,Math.min(100,p.health+dtH*(comfort>.8?2.2:-3.5)));
+ const before=stageOf(p);
+ p.growth=Math.min(10.99,p.growth+dtH*(11/0.85)*st.speed*comfort*(0.7+p.health/200));
+ p.stage=stageOf(p);
+ if(p.stage>before){p.log.push("🌱 Reached Stage "+p.stage+": "+STAGES[p.stage-1]);if(p.stage===11)p.log.push("✂️ Harvest ready! Trichomes are milky and frosty.")}
+ if(!p.issue&&p.stage>=4&&Math.random()<dtH*0.06){p.issue=Math.random()<.5?"Pests":"Mold";p.log.push("⚠️ Something looks off — inspect the plant.")}
+ });}
+function offline(){const dtH=Math.min(72,(Date.now()-(S.lastTick||Date.now()))/36e5);if(dtH>0.01)growTick(dtH);
+ const now=Date.now();S.drying.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});S.curing.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});}
+setInterval(()=>{growTick(5/3600);offline();save();hud();if(tab==="grow"&&!$("#modal").classList.contains("open"))renderGrow(false)},5000);
+function hud(){$("#bucks").textContent=S.bucks;$("#lvl").textContent=lvl();$("#xp").textContent=S.xp;$("#streak").textContent=S.streak}
+let tab="grow";
+const TABS=[["grow","🌱","Grow"],["shop","🏪","Dispensary"],["munchies","🍔","Munchies"],["critters","🐸","Critters"],["arcade","🕹️","Arcade"],["stash","🫙","Stash"],["lounge","🛋️","Lounge"]];
+function renderTabs(){$("#tabs").innerHTML=TABS.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="go('${t[0]}')"><span class="ic">${t[1]}</span>${t[2]}</button>`).join("")}
+function go(t){tab=t;render();window.scrollTo(0,0)}
+function render(){hud();renderTabs();({grow:renderGrow,shop:renderShop,munchies:renderMunchies,critters:renderCritters,arcade:renderArcade,stash:renderStash,lounge:renderLounge})[tab]()}
+function meter(label,val,color){return `<div class="mlab"><span>${label}</span><span>${Math.round(val)}%</span></div><div class="meter"><i style="width:${Math.max(0,Math.min(100,val))}%;background:${color}"></i></div>`}
+function dailyCard(){const today=new Date().toDateString(),can=S.lastClaim!==today;
+ return `<div class="event"><div style="font-size:34px">🎁</div><div style="flex:1;min-width:200px"><b>Daily Swamp Drop</b><div class="muted">Come back every day — no competition, just chill rewards. Streak: ${S.streak} day(s).</div></div>
+ <button class="btn gold" ${can?"":"disabled"} onclick="claimDaily()">${can?"Claim 75 Bucks + seed":"Claimed today ✓"}</button></div>`}
+window.claimDaily=function(){S.lastClaim=new Date().toDateString();S.bucks+=75;const pool=STRAINS.filter(s=>!s.unlock||lvl()>=s.unlock);const s=pool[Math.floor(Math.random()*pool.length)];S.seeds[s.id]=(S.seeds[s.id]||0)+1;addXP(20);save();toast("🎁 +75 Bayou Bucks and a "+s.name+" seed!");render()};
+function renderGrow(scroll=true){const ev=EVENTS[S.eventIdx];const ownedDecor=DECOR.filter(d=>S.decor[d[1]]);
+ $("#app").innerHTML=`
+ <div class="hero"><img src="assets/dispensary.jpg" alt="THE SWAMP dispensary — strain jars, 3.5g baggies, joints and blunts for 5 Bayou Bucks, and Bayou Bucks bills">
+ <div class="cap"><h1>THE SWAMP: HIGH LIFE</h1><p>Grow realistic cannabis in square planter beds, run the dispensary, feed hungry critters, and chill. Everyone starts with <b>500 Bayou Bucks</b>. Joints &amp; blunts are <b>5 Bayou Bucks</b>.</p></div></div>
+ <div class="event"><div style="font-size:32px">${ev[0].split(" ")[0]}</div><div style="flex:1;min-width:200px"><b>Today in the swamp: ${ev[0]}</b><div class="muted">${ev[1]}${S._evNote?" "+esc(S._evNote):""}</div></div><span class="tag gold">${TIERS[S.tier].name}</span></div>
+ ${dailyCard()}
+ <h2 class="sec">🌱 Your Grow</h2><p class="sub">Tap a square planter bed to inspect, water, feed, train, trim, check health, harvest, rename, or read its growth log. Plants keep growing in real time — even while you're away.</p>
+ ${ownedDecor.length?`<div class="decorbar">${ownedDecor.map(d=>`<span>${d[0]} ${d[1]}</span>`).join("")}</div>`:""}
+ <div class="grid g3">${S.beds.map((p,i)=>bedCard(p,i)).join("")}</div>
+ <h2 class="sec">🏡 Grow Area Upgrades &amp; Decor</h2><p class="sub">Build from one raised bed up to a premium estate grow plot.</p>
+ <div class="grid g2"><div class="card"><h3>${TIERS[S.tier].name}</h3>
+ ${S.tier<TIERS.length-1?`<p class="muted">Next: <b>${TIERS[S.tier+1].name}</b></p><button class="btn gold" onclick="upgradeTier()">Upgrade for ${TIERS[S.tier+1].cost} Bayou Bucks</button>`:`<p class="muted">Top tier reached. Estate living. 🐊👑</p>`}
+ <div class="kv"><span>Harvests completed</span><b>${S.harvests}</b></div><div class="kv"><span>Best harvest</span><b>${S.best}g</b></div>
+ <div class="kv"><span>Beds</span><b>${S.beds.length}</b></div></div>
+ <div class="card"><h3>🎨 Decorate the grow</h3><div class="row">${DECOR.map(d=>S.decor[d[1]]?`<span class="tag">${d[0]} ${d[1]} ✓</span>`:`<button class="btn ghost sm" onclick="buyDecor('${d[1]}',${d[2]})">${d[0]} ${d[1]} · ${d[2]}</button>`).join("")}</div></div></div>
+ <h2 class="sec">🌿 The 12 Growth Stages</h2><p class="sub">Seed to post-harvest — your beds change through every stage.</p>
+ <div class="grid g4">${STAGES.map((s,i)=>`<div class="card" style="padding:0;overflow:hidden"><img src="assets/stage-${String(i+1).padStart(2,"0")}.jpg" alt="Stage ${i+1}: ${s} — square wooden planter bed in a swamp garden" style="aspect-ratio:1;object-fit:cover;width:100%"><div style="padding:9px 11px"><b>Stage ${i+1}</b><div class="muted">${s}</div></div></div>`).join("")}</div>`;
+}
+function bedCard(p,i){if(!p)return `<button class="card bed" onclick="openBed(${i})"><img src="assets/stage-01.jpg" alt="Empty square raised wooden planter bed with dark soil"><div class="bd"><span class="tag">Empty bed</span><h3 style="margin-top:6px">Bed ${i+1} — ready to plant</h3><div class="muted">Add soil, pick a seed or clone, and start a grow.</div><div style="margin-top:8px"><span class="btn sm">🌰 Plant a seed</span></div></div></button>`;
+ const st=strain(p.strain),stage=p.stage;
+ return `<button class="card bed" onclick="openBed(${i})"><img src="assets/stage-${String(stage).padStart(2,"0")}.jpg" alt="${esc(p.name)} at stage ${stage}, ${STAGES[stage-1]}, in a square wooden planter bed">
+ <div class="bd"><span class="tag ${stage===11?"gold":stage===12?"red":""}">Stage ${stage} · ${STAGES[stage-1]}</span> ${p.issue?`<span class="tag red">⚠️ ${p.issue}?</span>`:""}
+ <h3 style="margin-top:6px">${esc(p.name)}</h3><div class="muted">${st.name} · ${st.rarity}</div>
+ ${stage<12?meter("💧 Water",p.water,"#38bdf8")+meter("🧪 Nutrients",p.nutrients,"#a3e635")+meter("❤️ Health",p.health,"#f472b6"):`<p class="muted">Cut stems and stubble. Clean the bed to plant again.</p>`}
+ ${stage===11?`<span class="btn gold sm">✂️ Harvest ready!</span>`:""}</div></button>`}
+window.upgradeTier=function(){const n=TIERS[S.tier+1];if(S.bucks<n.cost)return toast("Need "+n.cost+" Bayou Bucks — sell a harvest or play the arcade.");S.bucks-=n.cost;S.tier++;while(S.beds.length<n.beds)S.beds.push(null);addXP(60);save();toast("🏡 Upgraded: "+n.name);render()};
+window.buyDecor=function(name,cost){if(S.bucks<cost)return toast("Not enough Bayou Bucks.");S.bucks-=cost;S.decor[name]=true;addXP(15);save();toast("🎨 Decor added: "+name);render()};
+function openModal(html){$("#sheet").innerHTML=html;$("#modal").classList.add("open")}
+function closeModal(){$("#modal").classList.remove("open");render()}
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
+window.openBed=function(i){const p=S.beds[i];
+ if(!p){const opts=STRAINS.map(s=>{const n=S.seeds[s.id]||0,locked=s.unlock&&lvl()<s.unlock;
+  return `<div class="kv"><span><b>${s.name}</b> <span class="muted">(${s.rarity}) · seeds: ${n}${locked?" · 🔒 Lv "+s.unlock:""}</span></span>
+  <span class="row"><button class="btn sm" ${n&&!locked?"":"disabled"} onclick="plant(${i},'${s.id}',false)">🌰 Seed</button>
+  <button class="btn ghost sm" ${n>=2&&!locked?"":"disabled"} onclick="plant(${i},'${s.id}',true)">🌿 Clone (2)</button></span></div>`}).join("");
+  openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">Bed ${i+1} — Plant</h2>
+  <img class="big" src="assets/stage-01.jpg" alt="Square raised wooden planter bed filled with rich dark soil">
+  <p class="muted">Soil is in, drainage is set, strain marker is ready. Choose a seed (starts at Stage 1) or a clone (skips to seedling, costs 2 seeds). No seeds? Grab some at the Dispensary.</p>${opts}
+  <p><button class="btn gold" onclick="closeModal();go('shop')">🏪 Buy seeds at the Dispensary</button></p>`);return}
+ const st=strain(p.strain),stage=p.stage;
+ const yieldEst=Math.round(28*st.yield*p.traits.yieldQ*(0.6+p.health/130));
+ const eta=stage>=11?"Ready now":stage===12?"—":"≈ "+Math.max(1,Math.round((11-p.growth)*5))+" min of good care";
+ openModal(`<button class="x" onclick="closeModal()">✕</button>
+ <h2 class="sec" style="margin-top:0">${esc(p.name)}</h2>
+ <img class="big" src="assets/stage-${String(stage).padStart(2,"0")}.jpg" alt="${esc(p.name)} stage ${stage} ${STAGES[stage-1]}">
+ <p><span class="tag">Stage ${stage} · ${STAGES[stage-1]}</span> <span class="tag purp">${st.name} · ${st.rarity}</span> ${p.issue?`<span class="tag red">⚠️ Issue: ${p.issue}</span>`:`<span class="tag">Issues: None</span>`}</p>
+ ${meter("❤️ Health",p.health,"#f472b6")}${meter("💧 Water / moisture",p.water,"#38bdf8")}${meter("🧪 Nutrients",p.nutrients,"#a3e635")}${meter("☀️ Light exposure",p.light,"#facc15")}
+ <div class="kv"><span>Yield estimate</span><b>~${yieldEst}g (${yieldEst>45?"High":yieldEst>30?"Medium-High":"Medium"})</b></div>
+ <div class="kv"><span>Time to harvest</span><b>${eta}</b></div>
+ <div class="kv"><span>Care score</span><b>${Math.round(p.care)} → ${grade(p.care*0.7+p.health*0.3)}</b></div>
+ <h3>🧬 Plant traits</h3><p class="muted">Height ${p.traits.height} · Leaf width ${p.traits.leaf} · Tint ${p.traits.tint} · Bud density ${p.traits.density} · Branch spread ${p.traits.spread} · Trichomes ${p.traits.trich} · Purple highlights ${p.traits.purple} · Orange hairs ${p.traits.hairs}</p>
+ <div class="row" style="margin:12px 0">
+ ${stage<12?`
+ <button class="btn" onclick="bedAct(${i},'water')">💧 Water</button>
+ <button class="btn" onclick="bedAct(${i},'feed')">🧪 Feed</button>
+ <button class="btn ghost" onclick="bedAct(${i},'train')">🪢 Train Plant</button>
+ <button class="btn ghost" onclick="bedAct(${i},'trim')">✂️ Trim</button>
+ <button class="btn ghost" onclick="bedAct(${i},'inspect')">🔍 Inspect Plant</button>
+ <button class="btn ghost" onclick="bedAct(${i},'health')">🩺 Check Health</button>
+ <button class="btn ghost" onclick="bedAct(${i},'light')">☀️ Adjust Light</button>
+ <button class="btn gold" ${stage>=10?"":"disabled"} onclick="harvest(${i})">🌾 Harvest${stage<11?" (early)":""}</button>`
+ :`<button class="btn gold" onclick="cleanup(${i})">🧹 Clean bed &amp; reuse</button>`}
+ <button class="btn purple" onclick="renamePlant(${i})">🏷️ Rename Strain</button>
+ </div>
+ <div id="bedmsg"></div>
+ <h3>📓 Growth Log</h3><div class="log">${p.log.slice().reverse().map(esc).join("<br>")}</div>`);
+};
+window.plant=function(i,id,clone){const st=strain(id);S.seeds[id]-=clone?2:1;
+ const pick=a=>a[Math.floor(Math.random()*a.length)];
+ S.beds[i]={strain:id,name:st.name,growth:clone?2.1:0.05,stage:clone?3:1,water:72,nutrients:60,health:92,light:75,care:55,issue:null,trained:false,trimmed:0,
+ traits:{height:pick(["Short & stocky","Medium","Tall & stretchy"]),leaf:pick(["Narrow sativa","Broad indica","Balanced"]),tint:pick(["Deep green","Lime green","Blue-green","Purple-kissed"]),density:pick(["Airy","Chunky","Rock-hard"]),spread:pick(["Tight","Wide bush","Wild sprawl"]),trich:pick(["Light frost","Frosty","Sugar-coated"]),purple:pick(["None","Hints","Deep purple"]),hairs:pick(["Few","Orange fuzz","Bright orange"]),yieldQ:0.8+Math.random()*0.55},
+ log:["🌰 "+(clone?"Clone":"Seed")+" planted in Bed "+(i+1)+" — "+st.name+". Soil watered, marker tag in."]};
+ addXP(15);save();toast("🌱 "+st.name+" planted in Bed "+(i+1)+"!");openBed(i)};
+window.bedAct=function(i,act){const p=S.beds[i];let msg="";
+ if(act==="water"){p.water=Math.min(100,p.water+38);p.care=Math.min(100,p.care+3);msg="💧 Soil darkens and drinks it in. Moisture is healthy.";p.log.push("💧 Watered.")}
+ if(act==="feed"){p.nutrients=Math.min(100,p.nutrients+36);p.care=Math.min(100,p.care+3);msg="🧪 Fed a gentle nutrient mix. Leaves perk up.";p.log.push("🧪 Fed nutrients.")}
+ if(act==="train"){if(p.stage<4||p.stage>7)msg="🪢 Training works best in veg (Stages 4–7).";else{p.trained=true;p.care=Math.min(100,p.care+6);p.traits.spread="Trained flat canopy";msg="🪢 Branches tied down into a flat, even canopy. More bud sites!";p.log.push("🪢 Trained / topped.")}}
+ if(act==="trim"){p.trimmed++;p.care=Math.min(100,p.care+4);if(p.issue==="Mold"&&Math.random()<.7){p.issue=null;msg="✂️ Trimmed away the moldy leaves. Clean again!"}else msg="✂️ Fan leaves trimmed — light reaches the lower buds.";p.log.push("✂️ Trimmed leaves.")}
+ if(act==="inspect"){const bud=p.stage>=8;msg=bud?`🔍 Trichome check: ${p.stage>=11?"milky-white with amber heads — harvest window is open!":p.stage>=10?"mostly milky, some clear — almost there.":"clear and glassy — still building frost."}`:(p.issue?`🔍 Found it: ${p.issue==="Pests"?"tiny critters under the leaves":"fuzzy mold spots"}. Trim to treat it.`:"🔍 No mold, no pests. Roots, stems and leaves look clean.");
+  p.log.push("🔍 Inspected — "+(p.issue?p.issue+" found":"all clean")+".");
+  if(bud)$("#bedmsg").innerHTML=`<img class="big" src="assets/${strain(p.strain).purple?"bud-purple":"bud-green"}.jpg" alt="Frosty bud close-up showing trichomes"><p class="muted">${msg}</p>`;}
+ if(act==="health"){msg=`🩺 Health ${Math.round(p.health)}% · Water ${Math.round(p.water)}% · Nutrients ${Math.round(p.nutrients)}% · ${p.issue?"Issue: "+p.issue:"No issues."} ${p.water<25?"Thirsty!":p.water>95?"Over-watered — let it dry.":"Moisture is in the sweet spot."}`}
+ if(act==="light"){p.light=p.light>=90?55:p.light+18;p.care=Math.min(100,p.care+2);msg="☀️ Light adjusted to "+p.light+"%.";p.log.push("☀️ Light set to "+p.light+"%.")}
+ addXP(4);save();const keep=$("#bedmsg").innerHTML;openBed(i);if(act==="inspect"&&p.stage>=8)$("#bedmsg").innerHTML=keep;else $("#bedmsg").innerHTML=`<p class="muted"><b>${msg}</b></p>`;hud()};
+window.renamePlant=function(i){const p=S.beds[i];openModal(`<button class="x" onclick="openBed(${i})">✕</button><h2 class="sec" style="margin-top:0">🏷️ Rename your plant</h2>
+ <p class="muted">Give this ${strain(p.strain).name} its own name on the marker tag.</p>
+ <div class="row"><input type="text" id="newname" maxlength="32" value="${esc(p.name)}" style="flex:1;min-width:200px"><button class="btn" onclick="doRename(${i})">Save name</button></div>`)};
+window.doRename=function(i){const v=$("#newname").value.trim();if(v){S.beds[i].name=v;S.beds[i].log.push("🏷️ Renamed to "+v+".");save();toast("🏷️ Marker tag updated: "+v)}openBed(i)};
+window.harvest=function(i){const p=S.beds[i],st=strain(p.strain);
+ let grams=Math.round(28*st.yield*p.traits.yieldQ*(0.6+p.health/130)*(p.trained?1.15:1)*(p.stage>=11?1:0.72));
+ if(EVENTS[S.eventIdx][0].includes("Double Harvest"))grams*=2;
+ const score=Math.round(p.care*0.65+p.health*0.35+(p.stage>=11?6:-8));const g=grade(score);
+ S.drying.push({strain:p.strain,name:p.name,grams,grade:g,score,until:Date.now()+90000,ready:false});
+ S.harvests++;S.best=Math.max(S.best,grams);addXP(50);
+ p.stage=12;p.growth=11;p.log.push("🌾 Harvested "+grams+"g ("+g+") — branches hung on the drying rack.");
+ save();openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🌾 Harvest!</h2>
+ <img class="big" src="assets/${st.purple?"bud-purple":"bud-green"}.jpg" alt="Frosty harvested bud close-up">
+ <p><span class="tag gold">${g}</span> <span class="tag">${grams}g wet weight</span> <span class="tag purp">${st.name}</span></p>
+ <p class="muted">Branches cut, buds collected and weighed, then hung on the <b>drying rack</b>. Check the Stash tab in about 90 seconds to move them into <b>curing jars</b>, then package, sell, or trade them.</p>
+ <button class="btn gold" onclick="closeModal();go('stash')">🫙 Go to drying rack</button>`)};
+window.cleanup=function(i){S.beds[i]=null;addXP(8);save();toast("🧹 Bed "+(i+1)+" cleaned and ready.");openBed(i)};
+</script>
+<script>
+function seedPrice(s){return EVENTS[S.eventIdx][0].includes("Nightly Market")?Math.round(s.seed*.75):s.seed}
+function renderShop(){$("#app").innerHTML=`
+ <img class="banner" src="assets/dispensary.jpg" alt="THE SWAMP DISPENSARY — all 8 strain jars and 3.5g baggies, Bayou Bucks bills, joint or blunt 5 Bayou Bucks">
+ <h2 class="sec">🏪 The Swamp Dispensary</h2>
+ <p class="sub">Strain jars, 3.5g baggies, seeds — and joints or blunts for <b>5 Bayou Bucks</b> each. You have <b class="price">${S.bucks} Bayou Bucks</b>.</p>
+ <div class="grid g2">
+  <div class="card"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with strain jars, baggies and blunts labeled 5 Bayou Bucks" style="border-radius:12px;aspect-ratio:16/9;object-fit:cover;width:100%">
+  <h3 style="margin-top:10px">🚬 Joint or Blunt — 5 Bayou Bucks</h3><p class="muted">Pick your strain, pick your roll. A chill boost: +15 XP and critters get the munchies (happier, hungrier).</p>
+  <div class="row"><select id="rollstrain">${STRAINS.map(s=>`<option value="${s.id}">${s.name}</option>`).join("")}</select>
+  <button class="btn gold" onclick="buyRoll('Joint')">Buy Joint · 5</button><button class="btn gold" onclick="buyRoll('Blunt')">Buy Blunt · 5</button></div></div>
+  <div class="card"><img src="assets/bayou-bucks.jpg" alt="Bayou Bucks bills with the crowned gator" style="border-radius:12px;aspect-ratio:16/9;object-fit:cover;width:100%">
+  <h3 style="margin-top:10px">💵 Bayou Bucks</h3><p class="muted">Everyone starts with <b>500</b>. Earn more from harvests, the snack shop, critter treasure hunts, and the Blazed Arcade. No real money, ever — just swamp money.</p>
+  <div class="kv"><span>Your balance</span><b class="price">${S.bucks} Bayou Bucks</b></div>
+  <div class="kv"><span>Seeds in pocket</span><b>${Object.values(S.seeds).reduce((a,b)=>a+b,0)}</b></div></div>
+ </div>
+ <h2 class="sec">🌿 Strain Collection</h2><p class="sub">All 8 swamp strains. Buy seeds to grow them, a 3.5g baggie for the stash, or a full jar for the shelf.</p>
+ <div class="grid g3">${STRAINS.map(s=>{const locked=s.unlock&&lvl()<s.unlock;return `<div class="card strain">
+  <img src="${s.img}" alt="${s.name} strain card art">
+  <div class="bd"><span class="tag ${s.rarity==="Legendary"||s.rarity==="Exotic"?"purp":s.rarity==="Epic"?"gold":""}">${s.rarity}</span> <span class="tag">${s.type}</span>
+  <h3 style="margin-top:6px">${s.name}</h3>
+  <div class="muted">🍬 ${s.flavor}<br>👃 ${s.smell}<br>🧪 THC ${s.thc} · 🌱 Grow ${s.speed>=1.05?"Fast":s.speed>=.95?"Medium":"Slow"} · ⚖️ Yield ${s.yield>=1.15?"XL":s.yield>=1?"Large":"Medium"}<br>✨ Bag appeal ${"★".repeat(s.bag)}${"☆".repeat(5-s.bag)} · 😌 ${s.chill}</div>
+  <div class="kv"><span>Seeds owned</span><b>${S.seeds[s.id]||0}</b></div>
+  ${locked?`<p class="muted">🔒 Unlocks at Level ${s.unlock} (you're Lv ${lvl()}). Keep growing!</p>`:`<div class="row" style="margin-top:8px">
+  <button class="btn sm" onclick="buySeed('${s.id}')">🌰 Seed · ${seedPrice(s)}</button>
+  <button class="btn ghost sm" onclick="buyProduct('${s.id}','3.5g Baggie',${s.bag35})">🛍️ 3.5g Baggie · ${s.bag35}</button>
+  <button class="btn ghost sm" onclick="buyProduct('${s.id}','Full Jar',${s.jar})">🫙 Jar · ${s.jar}</button></div>`}
+  </div></div>`}).join("")}</div>
+ <h2 class="sec">🫧 Glass &amp; Rolling Trays</h2><p class="sub">Collect glass pieces and trays for the lounge shelf.</p>
+ <div class="grid g2"><div class="card"><h3>Glass collection</h3>${GLASS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.glass[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('glass','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}</div>
+ <div class="card"><h3>Rolling trays</h3>${TRAYS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.trays[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('trays','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ <img src="assets/baggies.jpg" alt="Row of THE SWAMP 3.5g strain baggies" style="border-radius:12px;margin-top:10px;width:100%"></div></div>`}
+window.buySeed=function(id){const s=strain(id),p=seedPrice(s);if(S.bucks<p)return toast("Not enough Bayou Bucks for that seed.");S.bucks-=p;S.seeds[id]=(S.seeds[id]||0)+1;save();toast("🌰 "+s.name+" seed added. Plant it in a bed!");render()};
+window.buyProduct=function(id,kind,price){if(S.bucks<price)return toast("Not enough Bayou Bucks.");S.bucks-=price;const s=strain(id);
+ S.stash.push({kind:kind,strain:id,name:s.name+" "+kind,grams:kind==="Full Jar"?28:3.5,grade:"Fire",score:75,bought:true});addXP(10);save();toast("🫙 "+s.name+" "+kind+" added to your stash.");render()};
+window.buyRoll=function(kind){if(S.bucks<5)return toast("A "+kind.toLowerCase()+" is 5 Bayou Bucks — you're short!");S.bucks-=5;const s=strain($("#rollstrain").value);
+ addXP(15);Object.values(S.critters).forEach(c=>{c.happy=Math.min(100,c.happy+12);c.hunger=Math.max(0,c.hunger-18)});save();
+ toast("🚬 "+s.name+" "+kind+" for 5 Bayou Bucks. "+s.chill+". Critters got the munchies!");render()};
+window.buyCollect=function(bucket,name,price){if(S.bucks<price)return toast("Not enough Bayou Bucks.");S.bucks-=price;S[bucket][name]=true;addXP(20);save();toast("✨ Collected: "+name);render()};
+
+function timerText(until){const s=Math.max(0,Math.ceil((until-Date.now())/1000));return s>60?Math.ceil(s/60)+" min":s+"s"}
+function renderStash(){offline();
+ $("#app").innerHTML=`
+ <img class="banner" src="assets/strain-inventory.jpg" alt="THE SWAMP strain inventory — 8 strain jars, baggies, joints and blunts at 5 Bayou Bucks, and Bayou Bucks bills">
+ <h2 class="sec">🫙 Stash, Drying Rack &amp; Curing Jars</h2>
+ <p class="sub">Harvest → drying rack → curing jars → packaged stash. Sell it back to the dispensary or trade with swamp friends.</p>
+ <div class="grid g2">
+ <div class="card"><h3>🌬️ Drying Rack</h3>${S.drying.length?S.drying.map((d,i)=>`<div class="kv"><span><b>${esc(d.name)}</b> · ${d.grams}g · ${d.grade}</span>
+   ${d.ready?`<button class="btn sm" onclick="toCure(${i})">🫙 Move to curing jar</button>`:`<span class="tag">Drying… ${timerText(d.until)}</span>`}</div>`).join(""):`<p class="muted">Empty. Harvest a Stage 11 plant and hang the branches here.</p>`}
+ <h3 style="margin-top:16px">🫙 Curing Jars</h3>${S.curing.length?S.curing.map((d,i)=>`<div class="kv"><span><b>${esc(d.name)}</b> · ${d.grams}g · ${d.grade} · 👃 smell ${"●".repeat(Math.min(5,1+Math.floor(d.score/22)))}${"○".repeat(5-Math.min(5,1+Math.floor(d.score/22)))}</span>
+   ${d.ready?`<button class="btn gold sm" onclick="packageJar(${i})">🏷️ Label &amp; package</button>`:`<span class="tag purp">Curing… ${timerText(d.until)}</span>`}</div>`).join(""):`<p class="muted">No jars curing. Dried buds go here to get smooth and loud.</p>`}</div>
+ <div class="card"><h3>🎒 Packaged Stash</h3>${S.stash.length?S.stash.map((d,i)=>{const val=Math.round(d.grams*(2+d.score/14));return `<div class="kv"><span><b>${esc(d.name)}</b><br><span class="muted">${d.kind||"Packaged harvest"} · ${d.grams}g · ${d.grade}</span></span>
+   <span class="row"><button class="btn sm" onclick="sellStash(${i})">Sell · ${val}</button><button class="btn purple sm" onclick="tradeStash(${i})">🔁 Trade</button></span></div>`}).join(""):`<p class="muted">Nothing packaged yet. Your finished jars and baggies land here.</p>`}
+ <div class="kv"><span>Seeds</span><b>${STRAINS.filter(s=>S.seeds[s.id]).map(s=>s.name+" ×"+S.seeds[s.id]).join(", ")||"none"}</b></div>
+ <div class="kv"><span>Glass pieces</span><b>${Object.keys(S.glass).length} / ${GLASS.length}</b></div>
+ <div class="kv"><span>Rolling trays</span><b>${Object.keys(S.trays).length} / ${TRAYS.length}</b></div>
+ <div class="kv"><span>Decor</span><b>${Object.keys(S.decor).length} / ${DECOR.length}</b></div></div>
+ </div>
+ <div class="card" style="margin-top:14px"><h3>🔎 Inspect the frost</h3><div class="grid g2">
+ <img src="assets/bud-purple.jpg" alt="Purple frosty bud close-up with orange hairs and trichomes" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%">
+ <img src="assets/bud-green.jpg" alt="Green frosty bud close-up covered in trichomes" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%"></div>
+ <p class="muted">Milky trichomes with a few amber heads = peak harvest. Clear = wait. All amber = sleepy-time bud.</p></div>`}
+window.toCure=function(i){const d=S.drying.splice(i,1)[0];d.until=Date.now()+120000;d.ready=false;d.grams=Math.max(2,Math.round(d.grams*.78));S.curing.push(d);save();toast("🫙 Into the curing jar — about 2 minutes.");render()};
+window.packageJar=function(i){const d=S.curing.splice(i,1)[0];S.stash.push({kind:"Cured Jar",strain:d.strain,name:d.name,grams:d.grams,grade:d.grade,score:d.score});addXP(35);save();toast("🏷️ Labeled & packaged: "+d.name+" ("+d.grade+")");render()};
+window.sellStash=function(i){const d=S.stash.splice(i,1)[0];const val=Math.round(d.grams*(2+d.score/14));S.bucks+=val;addXP(20);save();toast("💵 Sold "+d.name+" for "+val+" Bayou Bucks!");render()};
+window.tradeStash=function(i){const d=S.stash[i];const friend=["Merf","Lucky","Tab","Old Man Cypress"][Math.floor(Math.random()*4)];
+ const offer=STRAINS[Math.floor(Math.random()*STRAINS.length)];const n=1+Math.floor(Math.random()*3);
+ openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🔁 Trade offer</h2>
+ <p class="muted"><b>${friend}</b> wants your <b>${esc(d.name)}</b> (${d.grams}g, ${d.grade}) and offers <b>${n}× ${offer.name} seeds</b> plus a handful of snacks for the critters.</p>
+ <div class="row"><button class="btn gold" onclick="doTrade(${i},'${offer.id}',${n})">🤝 Accept trade</button><button class="btn ghost" onclick="closeModal()">Keep it</button></div>`)};
+window.doTrade=function(i,id,n){S.stash.splice(i,1);S.seeds[id]=(S.seeds[id]||0)+n;Object.values(S.critters).forEach(c=>c.hunger=Math.min(100,c.hunger+15));addXP(25);save();closeModal();toast("🤝 Traded! +"+n+" "+strain(id).name+" seeds.");go("stash")};
+</script>
+<script>
+/* ---------- MIDNIGHT MUNCHIES ---------- */
+const ING=[["🍔","Swamp Burger","salty"],["🍟","Bayou Fries","salty"],["🧀","Cheese Lava","salty"],["🥓","Gator Bacon","salty"],
+["🍩","Moon Donut","sweet"],["🍫","Mud Chocolate","sweet"],["🍯","Cypress Honey","sweet"],["🍦","Firefly Ice Cream","sweet"],
+["🌶️","Dragon Pepper","spicy"],["🔥","Hot Sauce Falls","spicy"],["🥒","Pickle Lightning","tangy"],["🍋","Lemon Swamp Slush","tangy"],
+["🍕","Pizza Raft","salty"],["🌮","Taco Canoe","spicy"],["🍓","Marsh Berries","sweet"],["🥑","Avocado Bog Dip","fresh"],["🥗","Lily Pad Salad","fresh"],["🍉","Watermelon Moon","fresh"]];
+const CUSTOMERS=[["🐊","Gator Gus","salty"],["🐸","Froggy Fran","sweet"],["🦝","Raccoon Rita","spicy"],["🦉","Owl Oliver","fresh"],["🐢","Turtle Tess","tangy"],["🦦","Otter Otis","sweet"],["🦩","Flamingo Flo","fresh"],["🐗","Boar Boris","salty"]];
+let munchSel=[],customer=null;
+function newCustomer(){customer=CUSTOMERS[Math.floor(Math.random()*CUSTOMERS.length)]}
+function renderMunchies(){if(!customer)newCustomer();
+ $("#app").innerHTML=`<h2 class="sec">🍔 Midnight Munchies</h2>
+ <p class="sub">Create ridiculous food combinations and serve hungry swamp creatures at your virtual snack shop. Match their craving for the biggest tips. Served so far: <b>${S.served}</b></p>
+ <div class="grid g2">
+ <div class="card" style="text-align:center"><div style="font-size:84px">${customer[0]}</div><h3>${customer[1]}</h3>
+ <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>
+ <div class="log" style="text-align:left">🧾 <b>Your creation:</b> ${munchSel.length?munchSel.map(i=>ING[i][0]+" "+ING[i][1]).join(" + "):"pick 3 ingredients →"}</div>
+ <div class="row" style="justify-content:center;margin-top:12px">
+ <button class="btn gold" ${munchSel.length===3?"":"disabled"} onclick="serveMunch()">🍽️ Serve it!</button>
+ <button class="btn ghost" onclick="munchSel=[];render()">Clear</button>
+ <button class="btn ghost" onclick="newCustomer();render()">Next creature</button></div><div id="munchmsg"></div></div>
+ <div class="card"><h3>🧺 Ingredient shelf <span class="muted">(pick 3)</span></h3><div class="row">
+ ${ING.map((g,i)=>`<button class="btn ${munchSel.includes(i)?"gold":"ghost"} sm" onclick="pickIng(${i})">${g[0]} ${g[1]} <span class="muted">${g[2]}</span></button>`).join("")}</div>
+ <h3 style="margin-top:16px">📋 Shop menu — your famous combos</h3>
+ ${S.menu.length?S.menu.map(m=>`<div class="kv"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.combo)}</span></span><span class="tag gold">sold ×${m.sold}</span></div>`).join(""):`<p class="muted">Serve a combo the creatures love and it joins the menu.</p>`}
+ </div></div>`}
+window.pickIng=function(i){if(munchSel.includes(i))munchSel=munchSel.filter(x=>x!==i);else if(munchSel.length<3)munchSel.push(i);render()};
+window.serveMunch=function(){const tags=munchSel.map(i=>ING[i][2]);const match=tags.filter(t=>t===customer[2]).length;
+ const weird=new Set(tags).size;const name=["Swamp","Midnight","Bayou","Moonlit","Gator","Voodoo"][Math.floor(Math.random()*6)]+" "+["Tower","Meltdown","Surprise","Stack","Dream","Avalanche"][Math.floor(Math.random()*6)];
+ const combo=munchSel.map(i=>ING[i][1]).join(" + ");
+ const pay=12+match*14+weird*5+Math.floor(Math.random()*8);
+ S.bucks+=pay;S.served++;addXP(12+match*6);
+ const ex=S.menu.find(m=>m.combo===combo);if(ex)ex.sold++;else{S.menu.unshift({name,combo,sold:1});S.menu=S.menu.slice(0,8)}
+ const who=customer;munchSel=[];newCustomer();save();render();
+ $("#munchmsg").innerHTML=`<p><span class="tag gold">+${pay} Bayou Bucks</span></p><p class="muted">${who[0]} ${who[1]} devoured the <b>${name}</b> (${esc(combo)}). ${match>=2?"“PERFECT. Exactly what I craved!”":match===1?"“Pretty tasty, friend.”":"“Weird… but somehow it works?”"}</p>`;hud()};
+
+/* ---------- STONER CRITTERS ---------- */
+const CRITTERS=[["frog","🐸","Frog","Bubbles",60],["gator","🐊","Baby Gator","Chomp",150],["raccoon","🦝","Raccoon","Bandit",90],["owl","🦉","Owl","Professor Hoot",110],["turtle","🐢","Turtle","Slowpoke",70],["otter","🦦","Otter","Splash",130]];
+const OUTFITS=["None","🎩 Top Hat","🕶️ Shades","👑 Tiny Crown","🧢 Swamp Cap","🎀 Bow","🧣 Scarf","🌸 Flower Crown"];
+const MUTATIONS=["Glow spots","Extra-long tail","Rainbow shimmer","Tiny wings","Crystal shell","Firefly glow"];
+function renderCritters(){$("#app").innerHTML=`<h2 class="sec">🐸 Stoner Critters</h2>
+ <p class="sub">Adopt swamp animals, feed them snacks, dress them up, unlock mutations, and send them on treasure-hunting adventures.</p>
+ <div class="grid g3">${CRITTERS.map(c=>{const p=S.critters[c[0]];
+  if(!p)return `<div class="card" style="text-align:center"><div class="critter">${c[1]}</div><h3>${c[3]} the ${c[2]}</h3>
+   <p class="muted">Looking for a chill home and unlimited snacks.</p>
+   <button class="btn gold" onclick="adopt('${c[0]}',${c[4]})">Adopt · ${c[4]} Bucks</button></div>`;
+  const away=p.huntUntil&&Date.now()<p.huntUntil;
+  return `<div class="card"><div class="critter" style="${p.mutation?"filter:drop-shadow(0 0 16px #a3e635)":""}">${c[1]}<span class="outfit">${p.outfit&&p.outfit!=="None"?p.outfit.split(" ")[0]:""}</span></div>
+  <h3 style="text-align:center">${esc(p.name)} the ${c[2]}</h3>
+  ${p.mutation?`<p style="text-align:center"><span class="tag purp">🧬 Mutation: ${p.mutation}</span></p>`:""}
+  ${meter("🍔 Fullness",p.hunger,"#f59e0b")}${meter("😌 Happiness",p.happy,"#a3e635")}${meter("⭐ Bond Lv "+p.bond,p.bondXp,"#c084fc")}
+  ${away?`<p class="muted">🗺️ Treasure hunting… back in ${timerText(p.huntUntil)}</p><button class="btn ghost sm" onclick="render()">Check again</button>`
+  :`<div class="row"><button class="btn sm" onclick="feedCritter('${c[0]}')">🍔 Feed snack · 5</button>
+   <button class="btn gold sm" onclick="hunt('${c[0]}')">🗺️ Treasure hunt</button>
+   ${p.huntUntil?`<button class="btn purple sm" onclick="collectHunt('${c[0]}')">🎁 Collect loot</button>`:""}</div>
+   <div class="row" style="margin-top:8px"><select onchange="setOutfit('${c[0]}',this.value)">${OUTFITS.map(o=>`<option ${p.outfit===o?"selected":""}>${o}</option>`).join("")}</select>
+   <button class="btn ghost sm" onclick="renameCritter('${c[0]}')">🏷️ Rename</button></div>`}
+  </div>`}).join("")}</div>`}
+window.adopt=function(id,cost){if(S.bucks<cost)return toast("Need "+cost+" Bayou Bucks to adopt.");S.bucks-=cost;const c=CRITTERS.find(x=>x[0]===id);
+ S.critters[id]={name:c[3],hunger:70,happy:80,bond:1,bondXp:10,outfit:"None",mutation:null,huntUntil:0};addXP(30);save();toast(c[1]+" "+c[3]+" adopted!");render()};
+window.feedCritter=function(id){if(S.bucks<5)return toast("Snacks are 5 Bayou Bucks.");S.bucks-=5;const p=S.critters[id];
+ p.hunger=Math.min(100,p.hunger+30);p.happy=Math.min(100,p.happy+10);bondUp(p,12);save();toast("🍔 Munch munch. Very happy critter.");render()};
+function bondUp(p,n){p.bondXp+=n;if(p.bondXp>=100){p.bondXp-=100;p.bond++;if(p.bond>=3&&!p.mutation){p.mutation=MUTATIONS[Math.floor(Math.random()*MUTATIONS.length)];toast("🧬 Mutation unlocked: "+p.mutation+"!")}}}
+window.setOutfit=function(id,v){S.critters[id].outfit=v;S.critters[id].happy=Math.min(100,S.critters[id].happy+6);save();render()};
+window.renameCritter=function(id){const p=S.critters[id];openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🏷️ Rename critter</h2>
+ <div class="row"><input type="text" id="cname" maxlength="24" value="${esc(p.name)}" style="flex:1"><button class="btn" onclick="S.critters['${id}'].name=document.getElementById('cname').value.trim()||S.critters['${id}'].name;save();closeModal();go('critters')">Save</button></div>`)};
+window.hunt=function(id){const p=S.critters[id];if(p.hunger<25)return toast("Too hungry to hunt — feed a snack first.");p.hunger-=20;p.huntUntil=Date.now()+45000;save();toast("🗺️ Off treasure hunting in the deep swamp…");render()};
+window.collectHunt=function(id){const p=S.critters[id];p.huntUntil=0;S.hunts++;bondUp(p,25);
+ const roll=Math.random();let msg;
+ if(roll<.45){const n=25+Math.floor(Math.random()*70);S.bucks+=n;msg="💵 Found "+n+" Bayou Bucks in a hollow log!"}
+ else if(roll<.75){const s=STRAINS[Math.floor(Math.random()*STRAINS.length)];S.seeds[s.id]=(S.seeds[s.id]||0)+1;msg="🌰 Found a "+s.name+" seed!"}
+ else if(roll<.9){p.happy=100;msg="✨ Found a glowing firefly grove. Pure bliss."}
+ else{const d=DECOR[Math.floor(Math.random()*DECOR.length)];S.decor[d[1]]=true;msg="🎨 Dragged home decor: "+d[0]+" "+d[1]+"!"}
+ addXP(25);save();toast("🎁 "+msg);render()};
+</script>
+<script>
+/* ---------- THE BLAZED ARCADE ---------- */
+let arcadeGame="menu";
+function arcadeReward(game,score,bucks){S.bucks+=bucks;addXP(Math.min(40,5+Math.floor(score/10)));
+ if(!S.arcade[game]||score>S.arcade[game])S.arcade[game]=score;save();hud();
+ toast("🕹️ Score "+score+" — +"+bucks+" Bayou Bucks!")}
+function renderArcade(){const best=g=>S.arcade[g]?`<span class="tag gold">Best ${S.arcade[g]}</span>`:"";
+ if(arcadeGame!=="menu")return ({pinball:gamePinball,memory:gameMemory,bubble:gameBubble,match:gameMatch,maze:gameMaze,reaction:gameReaction})[arcadeGame]();
+ $("#app").innerHTML=`<h2 class="sec">🕹️ The Blazed Arcade</h2>
+ <p class="sub">Psychedelic pinball, memory, bubble popping, matching, maze and reaction games. Every game pays Bayou Bucks — chill, never punishing.</p>
+ <div class="grid g3">
+ ${[["pinball","🌌","Psychedelic Pinball","Launch the glowing orb, flip with ◀ ▶ or tap, smash the mushroom bumpers."],
+ ["memory","🧠","Stoner Memory","Flip the cards and find the matching pairs. Fewer flips, bigger payout."],
+ ["bubble","🫧","Bubble Pop","Pop as many swamp bubbles as you can in 30 seconds."],
+ ["match","🍔","Munchie Match","Tap matching snack pairs before the munchies fade."],
+ ["maze","🌿","Bayou Maze","Guide the frog through the hedge maze to the pond."],
+ ["reaction","⚡","Reaction Trip","Wait for green… then tap as fast as you can."]].map(g=>`
+ <div class="card" style="text-align:center"><div style="font-size:56px">${g[1]}</div><h3>${g[2]}</h3><p class="muted">${g[3]}</p>${best(g[0])}
+ <p><button class="btn gold" onclick="arcadeGame='${g[0]}';render()">▶ Play</button></p></div>`).join("")}
+ </div>`}
+function arcadeHead(title){return `<div class="row"><button class="btn ghost sm" onclick="arcadeGame='menu';stopArcade();render()">← Arcade</button><h2 class="sec" style="margin:0">${title}</h2></div><p></p>`}
+let arcadeTimers=[];function stopArcade(){arcadeTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});arcadeTimers=[]}
+/* Pinball */
+function gamePinball(){$("#app").innerHTML=arcadeHead("🌌 Psychedelic Pinball")+`
+ <div class="row" style="justify-content:center"><span class="pill">Score <b id="pbScore">0</b></span><span class="pill">Balls <b id="pbBalls">3</b></span>
+ <button class="btn gold sm" id="pbLaunch">🚀 Launch</button></div><p></p>
+ <canvas class="game" id="pb" width="420" height="560"></canvas>
+ <div class="row" style="justify-content:center;margin-top:10px"><button class="btn purple" id="fl">◀ Left flipper</button><button class="btn purple" id="fr">Right flipper ▶</button></div>
+ <p class="muted" style="text-align:center">Keyboard: ← → or A / D. Tap the left/right half of the table too.</p>`;
+ const cv=$("#pb"),ctx=cv.getContext("2d");let score=0,balls=3,ball=null,fl=0,fr=0;
+ const bumpers=[{x:110,y:150,r:30,c:"#f472b6"},{x:310,y:150,r:30,c:"#38bdf8"},{x:210,y:250,r:34,c:"#a3e635"},{x:90,y:330,r:24,c:"#facc15"},{x:330,y:330,r:24,c:"#c084fc"}];
+ function launch(){if(ball||balls<=0)return;balls--;$("#pbBalls").textContent=balls;ball={x:392,y:520,vx:-1.5,vy:-13.5}}
+ $("#pbLaunch").onclick=launch;
+ const flipL=()=>fl=1,flipR=()=>fr=1;
+ $("#fl").onpointerdown=flipL;$("#fr").onpointerdown=flipR;
+ cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();(e.clientX-r.left<r.width/2?flipL:flipR)()};
+ document.onkeydown=e=>{if(arcadeGame!=="pinball")return;if(e.key==="ArrowLeft"||e.key==="a")flipL();if(e.key==="ArrowRight"||e.key==="d")flipR();if(e.key===" ")launch()};
+ function step(){ctx.fillStyle="#160a2e";ctx.fillRect(0,0,420,560);
+  const grd=ctx.createRadialGradient(210,240,40,210,240,380);grd.addColorStop(0,"rgba(168,85,247,.35)");grd.addColorStop(1,"transparent");ctx.fillStyle=grd;ctx.fillRect(0,0,420,560);
+  ctx.strokeStyle="#7c3aed";ctx.lineWidth=5;ctx.strokeRect(8,8,404,544);
+  ctx.strokeStyle="#a3e635";ctx.beginPath();ctx.moveTo(370,560);ctx.lineTo(370,90);ctx.stroke();
+  bumpers.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fillStyle=b.c;ctx.shadowColor=b.c;ctx.shadowBlur=18;ctx.fill();ctx.shadowBlur=0;
+   ctx.font="22px serif";ctx.textAlign="center";ctx.fillText("🍄",b.x,b.y+8)});
+  const fa=fl>0?-0.55:0.45,fb=fr>0?Math.PI+0.55:Math.PI-0.45;
+  ctx.strokeStyle="#ffd166";ctx.lineWidth=11;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(120,505);ctx.lineTo(120+Math.cos(fa)*62,505+Math.sin(fa)*62);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(290,505);ctx.lineTo(290+Math.cos(fb)*62,505+Math.sin(fb)*62);ctx.stroke();
+  if(fl>0)fl-=0.09;if(fr>0)fr-=0.09;
+  if(ball){ball.vy+=0.32;ball.x+=ball.vx;ball.y+=ball.vy;
+   if(ball.x<22){ball.x=22;ball.vx*=-0.82}if(ball.x>398){ball.x=398;ball.vx*=-0.82}if(ball.y<22){ball.y=22;ball.vy*=-0.82}
+   bumpers.forEach(b=>{const dx=ball.x-b.x,dy=ball.y-b.y,d=Math.hypot(dx,dy);if(d<b.r+12){const nx=dx/d,ny=dy/d;ball.x=b.x+nx*(b.r+12);ball.y=b.y+ny*(b.r+12);const dot=ball.vx*nx+ball.vy*ny;ball.vx=(ball.vx-2*dot*nx)*1.12;ball.vy=(ball.vy-2*dot*ny)*1.12;score+=25;$("#pbScore").textContent=score}});
+   const hitFlip=(px,ang,active)=>{const ex=px+Math.cos(ang)*62,ey=505+Math.sin(ang)*62;const t=Math.max(0,Math.min(1,((ball.x-px)*(ex-px)+(ball.y-505)*(ey-505))/3844));
+    const cx=px+(ex-px)*t,cy=505+(ey-505)*t;if(Math.hypot(ball.x-cx,ball.y-cy)<17&&ball.vy>0){ball.vy=active>0?-11.5:-4.5;ball.vx+=(ball.x-px)/9;ball.y=cy-17;if(active>0)score+=5;$("#pbScore").textContent=score}};
+   hitFlip(120,fa,fl);hitFlip(290,fb,fr);
+   ctx.beginPath();ctx.arc(ball.x,ball.y,12,0,7);ctx.fillStyle="#eaffd0";ctx.shadowColor="#a3e635";ctx.shadowBlur=20;ctx.fill();ctx.shadowBlur=0;
+   if(ball.y>575){ball=null;if(balls<=0){arcadeReward("pinball",score,Math.min(120,10+Math.floor(score/12)));setTimeout(()=>{if(arcadeGame==="pinball")gamePinball()},600)}}}
+  else{ctx.fillStyle="#eaffd0";ctx.font="bold 22px Nunito";ctx.textAlign="center";ctx.fillText(balls>0?"Tap LAUNCH 🚀":"Game over — nice trip!",210,300)}
+  if(arcadeGame==="pinball"&&tab==="arcade")requestAnimationFrame(step)}
+ step()}
+/* Memory */
+function gameMemory(){const icons=["🐊","🐸","🍄","🌙","🍔","🫙","🌿","🦝"];let deck=[...icons,...icons].sort(()=>Math.random()-.5);
+ let open=[],done=0,flips=0,lock=false;
+ $("#app").innerHTML=arcadeHead("🧠 Stoner Memory")+`<p class="muted" style="text-align:center">Flips: <b id="memFlips">0</b> · Pairs: <b id="memPairs">0</b>/8</p><div class="mem" id="mem"></div>`;
+ const el=$("#mem");el.innerHTML=deck.map((c,i)=>`<button data-i="${i}">🌿</button>`).join("");
+ el.onclick=e=>{const b=e.target.closest("button");if(!b||lock||b.classList.contains("open"))return;const i=+b.dataset.i;
+  b.textContent=deck[i];b.classList.add("open");open.push(b);
+  if(open.length===2){flips++;$("#memFlips").textContent=flips;lock=true;
+   if(deck[+open[0].dataset.i]===deck[+open[1].dataset.i]){open.forEach(x=>x.classList.add("done"));done++;$("#memPairs").textContent=done;open=[];lock=false;
+    if(done===8){const score=Math.max(20,320-flips*12);arcadeReward("memory",score,Math.min(110,20+Math.floor(score/4)));setTimeout(()=>{if(arcadeGame==="memory")gameMemory()},900)}}
+   else setTimeout(()=>{open.forEach(x=>{x.textContent="🌿";x.classList.remove("open")});open=[];lock=false},750)}}}
+/* Bubble pop */
+function gameBubble(){$("#app").innerHTML=arcadeHead("🫧 Bubble Pop")+`
+ <p class="muted" style="text-align:center">Score <b id="bubScore">0</b> · Time <b id="bubTime">30</b>s <button class="btn gold sm" id="bubStart">▶ Start</button></p>
+ <div class="bub" id="bub"></div>`;
+ let score=0,time=30,running=false;const box=$("#bub");
+ function spawn(){if(!running)return;const b=document.createElement("button");const sz=38+Math.random()*46;
+  b.style.width=b.style.height=sz+"px";b.style.left=Math.random()*88+"%";b.style.bottom="-70px";
+  b.onclick=()=>{score+=sz<55?3:1;$("#bubScore").textContent=score;b.remove()};
+  box.appendChild(b);let y=-70;const sp=1.4+Math.random()*2.2;
+  const iv=setInterval(()=>{y+=sp;b.style.bottom=y+"px";if(y>380||!running){clearInterval(iv);b.remove()}},24);arcadeTimers.push(iv);
+  arcadeTimers.push(setTimeout(spawn,420+Math.random()*420))}
+ $("#bubStart").onclick=()=>{if(running)return;running=true;score=0;time=30;$("#bubScore").textContent=0;spawn();
+  const iv=setInterval(()=>{time--;$("#bubTime").textContent=time;if(time<=0){clearInterval(iv);running=false;box.innerHTML="";arcadeReward("bubble",score,Math.min(100,8+score*2))}},1000);arcadeTimers.push(iv)}}
+/* Matching */
+function gameMatch(){const icons=["🍔","🍟","🍩","🍕","🌮","🍦","🥓","🍫"];let deck=[...icons,...icons].sort(()=>Math.random()-.5);
+ let first=null,pairs=0,combo=0,score=0,time=45;
+ $("#app").innerHTML=arcadeHead("🍔 Munchie Match")+`<p class="muted" style="text-align:center">Tap two matching snacks. Score <b id="mtScore">0</b> · Time <b id="mtTime">45</b>s</p><div class="mem" id="mt"></div>`;
+ const el=$("#mt");el.innerHTML=deck.map((c,i)=>`<button class="open" data-i="${i}">${c}</button>`).join("");
+ const iv=setInterval(()=>{time--;const t=$("#mtTime");if(!t){clearInterval(iv);return}t.textContent=time;
+  if(time<=0){clearInterval(iv);arcadeReward("match",score,Math.min(100,10+Math.floor(score/3)));setTimeout(()=>{if(arcadeGame==="match")gameMatch()},900)}},1000);arcadeTimers.push(iv);
+ el.onclick=e=>{const b=e.target.closest("button");if(!b||b.classList.contains("done"))return;
+  if(!first){first=b;b.style.outline="3px solid #ffd166";return}
+  if(first===b)return;
+  if(deck[+first.dataset.i]===deck[+b.dataset.i]){combo++;score+=10+combo*2;pairs++;[first,b].forEach(x=>{x.classList.add("done");x.style.outline=""});
+   if(pairs===8){clearInterval(iv);score+=time;arcadeReward("match",score,Math.min(120,15+Math.floor(score/3)));setTimeout(()=>{if(arcadeGame==="match")gameMatch()},900)}}
+  else{combo=0;first.style.outline=""}
+  first=null;$("#mtScore").textContent=score}}
+/* Maze */
+function gameMaze(){const N=11;let grid=Array.from({length:N},()=>Array(N).fill(1));
+ const carve=(x,y)=>{grid[y][x]=0;[[2,0],[-2,0],[0,2],[0,-2]].sort(()=>Math.random()-.5).forEach(d=>{const nx=x+d[0],ny=y+d[1];
+  if(nx>0&&ny>0&&nx<N-1&&ny<N-1&&grid[ny][nx]===1){grid[y+d[1]/2][x+d[0]/2]=0;carve(nx,ny)}})};carve(1,1);
+ let px=1,py=1,moves=0;const gx=N-2,gy=N-2;grid[gy][gx]=0;
+ $("#app").innerHTML=arcadeHead("🌿 Bayou Maze")+`<p class="muted" style="text-align:center">Get 🐸 to the pond 💧 · Moves <b id="mzMoves">0</b></p>
+ <div class="maze" id="mz" style="grid-template-columns:repeat(${N},1fr)"></div>
+ <div class="dpad"><span></span><button data-d="0,-1">▲</button><span></span><button data-d="-1,0">◀</button><button data-d="0,1">▼</button><button data-d="1,0">▶</button></div>`;
+ function draw(){$("#mz").innerHTML=grid.map((row,y)=>row.map((c,x)=>`<div class="${c?"wall":x===gx&&y===gy?"goal":""}">${x===px&&y===py?"🐸":x===gx&&y===gy?"💧":""}</div>`).join("")).join("")}
+ function move(dx,dy){const nx=px+dx,ny=py+dy;if(grid[ny]&&grid[ny][nx]===0){px=nx;py=ny;moves++;$("#mzMoves").textContent=moves;draw();
+  if(px===gx&&py===gy){const score=Math.max(30,300-moves*4);arcadeReward("maze",score,Math.min(110,25+Math.floor(score/4)));setTimeout(()=>{if(arcadeGame==="maze")gameMaze()},1000)}}}
+ draw();$$(".dpad button").forEach(b=>b.onclick=()=>{const d=b.dataset.d.split(",");move(+d[0],+d[1])});
+ document.onkeydown=e=>{if(arcadeGame!=="maze")return;const m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(m){e.preventDefault();move(m[0],m[1])}}}
+/* Reaction */
+function gameReaction(){$("#app").innerHTML=arcadeHead("⚡ Reaction Trip")+`
+ <button class="react" id="react">Tap to start…<br><span style="font-size:16px">Wait for green, then tap FAST</span></button>
+ <p class="muted" style="text-align:center" id="reactMsg"></p>`;
+ let state="idle",t0=0,timer=null;const b=$("#react");
+ b.onclick=()=>{if(state==="idle"||state==="done"){state="wait";b.className="react";b.innerHTML="Wait for green… 🌫️";
+   timer=setTimeout(()=>{state="go";t0=performance.now();b.className="react go";b.innerHTML="TAP! 🐊💨"},900+Math.random()*2600);arcadeTimers.push(timer)}
+  else if(state==="wait"){clearTimeout(timer);state="idle";b.innerHTML="Too soon! The gator saw you move. 😂<br><span style='font-size:16px'>Tap to try again</span>"}
+  else if(state==="go"){const ms=Math.round(performance.now()-t0);state="done";
+   const score=Math.max(10,600-ms);b.className="react";b.style.background="#3b1d5e";
+   b.innerHTML=ms+" ms!<br><span style='font-size:16px'>"+(ms<250?"Lightning gator reflexes! ⚡":ms<400?"Sharp for a stoner. 😎":"The swamp moves slow, and so do you. 🐢")+" Tap to go again</span>";
+   arcadeReward("reaction",score,Math.min(90,8+Math.floor(score/9)))}}}
+</script>
+<script>
+/* ---------- LOUNGE / SOCIAL / SIDE ACTIVITIES ---------- */
+const FRIENDS=[["🦎","Merf","Purple Marsh","Exotic · 62g"],["🐊","Lucky","Gator Gas","Fire · 58g"],["🦉","Tab","Moonlit Mango","Exotic · 55g"],["🐸","Old Man Cypress","Swamp Skunk","Good · 41g"]];
+let audioCtx=null,musicOn=false,musicTimer=null;
+function renderLounge(){const today=new Date().toDateString();
+ $("#app").innerHTML=`<h2 class="sec">🛋️ Smoke Shack Lounge</h2>
+ <p class="sub">Chill with friends, visit grow spots, gift seeds, leave notes, and mess with side activities. Friendly, never forced competition.</p>
+ <div class="grid g2">
+ <div class="card"><h3>👥 Swamp friends</h3>
+ ${FRIENDS.map((f,i)=>`<div class="kv"><span>${f[0]} <b>${f[1]}</b><br><span class="muted">Growing ${f[2]} · Best: ${f[3]}</span></span>
+ <span class="row"><button class="btn ghost sm" onclick="visitFriend('${f[1]}')">👀 Visit</button>
+ <button class="btn ghost sm" onclick="giftSeed('${f[1]}')">🎁 Gift seed</button></span></div>`).join("")}
+ <div class="row" style="margin-top:10px">
+ <button class="btn sm" ${S.friendWaterDay===today?"disabled":""} onclick="friendWater()">${S.friendWaterDay===today?"💧 Friends watered today ✓":"💧 Water a friend's plants (daily)"}</button>
+ <button class="btn purple sm" onclick="enterComp()">🏆 Enter grow competition</button></div>
+ <h3 style="margin-top:16px">🏆 Best harvests (friendly board)</h3>
+ ${[...FRIENDS.map(f=>[f[1],parseInt(f[3].split("·")[1])]),["You",S.best]].sort((a,b)=>b[1]-a[1]).map((r,i)=>`<div class="kv"><span>${i+1}. ${r[0]}</span><b>${r[1]}g</b></div>`).join("")}
+ <h3 style="margin-top:16px">📝 Leave a note on the shack wall</h3>
+ <div class="row"><input type="text" id="note" maxlength="90" placeholder="Say something chill…" style="flex:1;min-width:180px">
+ <button class="btn sm" onclick="leaveNote()">📌 Pin it</button></div>
+ <div class="log" style="margin-top:10px">${S.notes.length?S.notes.slice().reverse().map(n=>"📌 "+esc(n)).join("<br>"):"The wall is blank. Pin the first note."}</div></div>
+ <div>
+ <div class="card"><h3>🎵 Music lounge</h3><p class="muted">A slow swamp groove, generated live. Kick back.</p>
+ <button class="btn purple" onclick="toggleMusic()">${musicOn?"⏸️ Stop the groove":"▶️ Play swamp groove"}</button>
+ <h3 style="margin-top:16px">🎣 Swamp fishing</h3><p class="muted">Cast into the bayou. Something always bites eventually.</p>
+ <button class="btn" onclick="fish()">🎣 Cast a line</button> <span id="fishmsg" class="muted"></span>
+ <h3 style="margin-top:16px">🫧 Glass blowing</h3><p class="muted">Tap BLOW when the heat needle is in the green to shape a piece for the shelf.</p>
+ <div class="meter" style="height:18px;position:relative;background:linear-gradient(90deg,#7a2a2a 0 35%,#4c8a12 35% 65%,#7a2a2a 65%)"><i id="needle" style="width:4px;background:#fff;position:absolute;left:0"></i></div>
+ <button class="btn gold" onclick="blowGlass()">🫧 BLOW!</button> <span id="glassmsg" class="muted"></span></div>
+ <div class="card" style="margin-top:14px"><h3>🔦 Late-night scavenger hunt</h3>
+ <p class="muted">Three hidden treasures are tucked into the dispensary shelf. Tap around the picture to find them.</p>
+ <div class="hotspot"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with jars, baggies and blunts — hidden treasures tucked in" style="border-radius:12px;width:100%">
+ ${[[12,18],[55,62],[86,30]].map((p,i)=>`<button style="left:${p[0]}%;top:${p[1]}%" aria-label="Search spot ${i+1}" onclick="findTreasure(${i},this)"></button>`).join("")}</div>
+ <p class="muted" id="huntmsg">Found: <b id="huntcount">0</b>/3 tonight</p></div>
+ </div></div>
+ <div class="card" style="margin-top:14px"><h3>⚙️ Your save</h3>
+ <p class="muted">Progress saves on this device automatically — plants keep growing between visits, so there's always a reason to swing by tomorrow.</p>
+ <button class="btn ghost sm" onclick="resetGame(this)">↺ Reset game</button></div>`;
+ startNeedle()}
+let needlePos=0,needleDir=1,needleTimer=null;
+function startNeedle(){clearInterval(needleTimer);needleTimer=setInterval(()=>{const n=$("#needle");if(!n){clearInterval(needleTimer);return}
+ needlePos+=needleDir*2.2;if(needlePos>98||needlePos<0)needleDir*=-1;n.style.left=needlePos+"%"},30)}
+window.blowGlass=function(){const good=needlePos>=35&&needlePos<=65;
+ if(good){const g=GLASS[Math.floor(Math.random()*GLASS.length)];const already=S.glass[g[1]];S.glass[g[1]]=true;addXP(30);save();
+  $("#glassmsg").textContent=already?"Beautiful piece! Sold a duplicate for 40 Bucks.":"You shaped: "+g[0]+" "+g[1]+"!";if(already)S.bucks+=40;save();hud()}
+ else $("#glassmsg").textContent="💨 It slumped. Wait for the green zone and blow again."};
+window.fish=function(){const catches=[["🐟 Bayou Bass",18],["🐠 Glow Tetra",35],["🦐 Swamp Shrimp",12],["🥾 Old Boot",2],["🐊 Baby Gator (released!)",50],["💎 Lost Diamond Card",120]];
+ const c=catches[Math.floor(Math.random()*catches.length)];S.bucks+=c[1];addXP(10);save();hud();
+ $("#fishmsg").textContent="Caught "+c[0]+" — +"+c[1]+" Bayou Bucks!"};
+let foundTreasures=new Set();
+window.findTreasure=function(i,btn){if(foundTreasures.has(i))return;foundTreasures.add(i);btn.textContent="✨";btn.style.background="rgba(255,209,102,.85)";
+ const n=20+Math.floor(Math.random()*30);S.bucks+=n;addXP(15);save();hud();
+ $("#huntcount").textContent=foundTreasures.size;$("#huntmsg").innerHTML=`Found: <b>${foundTreasures.size}</b>/3 tonight — +${n} Bayou Bucks! ${foundTreasures.size===3?"🏆 Full sweep, swamp legend.":""}`};
+window.visitFriend=function(name){const f=FRIENDS.find(x=>x[1]===name);
+ openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">${f[0]} ${f[1]}'s grow spot</h2>
+ <img class="big" src="assets/stage-${8+Math.floor(Math.random()*4)}.jpg" alt="${f[1]}'s cannabis plant in a square planter bed">
+ <p class="muted">Growing <b>${f[2]}</b>. String lights, a frog fountain, and the smell of success. Leave a reaction:</p>
+ <div class="row">${["🔥","😍","🐊","🌿","👑"].map(r=>`<button class="btn ghost" onclick="reactFriend('${name}','${r}')">${r}</button>`).join("")}</div>`)};
+window.reactFriend=function(name,r){addXP(8);save();closeModal();toast(r+" Reaction left at "+name+"'s grow. They'll love it.");go("lounge")};
+window.giftSeed=function(name){const owned=STRAINS.filter(s=>S.seeds[s.id]>0);
+ if(!owned.length)return toast("No seeds to gift — grab some at the Dispensary.");const s=owned[0];S.seeds[s.id]--;
+ const back=Math.random()<.6;let msg="🎁 Gifted a "+s.name+" seed to "+name+".";
+ if(back){const o=STRAINS[Math.floor(Math.random()*STRAINS.length)];S.seeds[o.id]=(S.seeds[o.id]||0)+1;msg+=" They gifted back a "+o.name+" seed!"}
+ addXP(15);save();toast(msg);render()};
+window.friendWater=function(){S.friendWaterDay=new Date().toDateString();S.bucks+=30;addXP(20);save();toast("💧 Watered a friend's plants. +30 Bayou Bucks of good karma.");render()};
+window.enterComp=function(){if(S.best<20)return toast("Grow and harvest a plant first (best so far: "+S.best+"g), then enter!");
+ const place=S.best>=62?1:S.best>=55?2:S.best>=45?3:4;const prize=[0,300,180,100,40][place];
+ S.bucks+=prize;addXP(40);save();toast("🏆 Grow competition: your "+S.best+"g harvest placed #"+place+"! +"+prize+" Bayou Bucks.");render()};
+window.leaveNote=function(){const v=$("#note").value.trim();if(!v)return;S.notes.push(v);S.notes=S.notes.slice(-12);addXP(5);save();render()};
+window.toggleMusic=function(){if(musicOn){musicOn=false;clearInterval(musicTimer);render();return}
+ try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume()}catch(e){return toast("Audio not available here.")}
+ musicOn=true;const notes=[110,130.81,164.81,196,220,196,164.81,146.83];let i=0;
+ const play=()=>{if(!musicOn)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type="triangle";o.frequency.value=notes[i++%notes.length];g.gain.setValueAtTime(.12,audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+1.4);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+1.45)};
+ play();musicTimer=setInterval(play,720);render()};
+
+window.resetGame=function(b){if(b.dataset.arm){localStorage.removeItem('swamp-high-life');location.reload()}else{b.dataset.arm=1;b.textContent='⚠️ Tap again to erase everything and restart with 500 Bucks'}};
+load();render();
+</script>
+
+<script>
+/* Crocodile King wallet bridge: this game's money IS your Swamp Bucks
+   in THE SWAMP server. One balance, settled by the bot. */
+(function(){
+  var GAME = "highlife";
+  var token = new URLSearchParams(location.search).get("token");
+  if(!token) return; // opened outside Discord: local play only
+  var api = location.origin + "/api/games";
+  function banner(msg){
+    var d=document.createElement("div");
+    d.textContent=msg;
+    d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:99999;background:#12351c;color:#c8ff8a;border:1px solid #2e7d32;border-radius:999px;padding:8px 16px;font:600 14px system-ui;box-shadow:0 4px 18px rgba(0,0,0,.5)";
+    document.body.appendChild(d); setTimeout(function(){d.remove()},4200);
+  }
+  var lastSent = null, timer = null;
+  function post(state){
+    var body = JSON.stringify({token:token, game:GAME, state:state});
+    if(body === lastSent) return;
+    lastSent = body;
+    fetch(api+"/save",{method:"POST",headers:{"Content-Type":"application/json"},body:body})
+      .then(function(r){return r.json()})
+      .then(function(out){
+        if(out && out.ok && typeof out.balance === "number"){
+          function(b){ if(typeof S!=="undefined" && S && S.bucks !== b){ S.bucks = b; if(typeof hud==="function") hud(); } }(out.balance);
+          if(out.capped) banner("Daily game winnings cap reached - balance synced: "+out.balance+" Swamp Bucks");
+        }
+      }).catch(function(){});
+  }
+  window.__swampSync = function(state){
+    clearTimeout(timer);
+    timer = setTimeout(function(){ post(state); }, 800);
+  };
+  fetch(api+"/state?game="+GAME+"&token="+encodeURIComponent(token))
+    .then(function(r){return r.json()})
+    .then(function(out){
+      if(!out || !out.ok){ banner("Play link expired - run the command again in Discord"); return; }
+      function(out){
+        if(out.state && typeof out.state === "object"){
+          try{ localStorage.setItem("swamp-high-life", JSON.stringify(out.state)); }catch(e){}
+          if(!sessionStorage.getItem("hl-synced")){ sessionStorage.setItem("hl-synced","1"); location.reload(); return; }
+        }
+        if(typeof S!=="undefined" && S){ S.bucks = out.balance; if(typeof hud==="function") hud(); }
+        var origSave = (typeof save==="function") ? save : null;
+        window.save = function(){ if(origSave) origSave(); if(typeof S!=="undefined" && S) window.__swampSync(S); };
+        if(typeof S!=="undefined" && S) window.__swampSync(S);
+      }(out);
+      banner("🐊 Swamp Bucks synced: "+out.balance+(out.starter?" (+"+out.starter+" starter)":""));
+    }).catch(function(){});
+})();
+</script>
+
+</body></html>
