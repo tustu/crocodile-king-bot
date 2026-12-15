@@ -196,12 +196,12 @@ test('counting: correct number pays Bucks + Voodoo VIP, wrong number never reset
     channel: { send: async () => {} },
   });
   assert.equal(await rewards.handleCountingMessage(ctx, msg('hello')), false);
-  assert.equal(await rewards.handleCountingMessage(ctx, msg('5')), true); // wrong, no reset
-  const first = msg('1');
+  assert.equal(await rewards.handleCountingMessage(ctx, msg('5')), true); // baseline: server already counting, never wrong
+  const first = msg('6');
   assert.equal(await rewards.handleCountingMessage(ctx, first), true);
   assert.deepEqual(first.reactions, ['✅']);
   const rec = ctx.store.user('u1');
-  assert.equal(rec.swampBucks, 2);
+  assert.equal(rec.swampBucks, 4);
   assert.ok(member.roles._set.has('role-vip'), 'Voodoo VIP granted on first count');
   assert.ok(rewards.ensureUserRewards(rec).rolesOwned.includes('voodoo-vip'));
   // other channel: untouched
@@ -360,4 +360,19 @@ test('backup export carries collections + audit', async () => {
   await rewards.handleRewardsCommand(ctx, ix);
   assert.equal(ix.replies[0].files.length, 1);
   assert.equal(ix.replies[0].ephemeral, true);
+});
+
+test('counting: first seen count is the baseline, never marked wrong', async () => {
+  const rewards = require('../src/rewards');
+  const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
+  const ctx = { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async () => {} } };
+  const reactions = [];
+  const msg = (content) => ({ channelId: 'count-chan', content, author: { id: 'u1' }, member: null, guild: null,
+    channel: { send: async () => {} }, react: async (e) => reactions.push(e) });
+  await rewards.handleCountingMessage(ctx, msg('4,812'));
+  assert.deepEqual(reactions, ['✅']);
+  await rewards.handleCountingMessage(ctx, msg('4813'));
+  assert.deepEqual(reactions, ['✅', '✅']);
+  await rewards.handleCountingMessage(ctx, msg('4815'));
+  assert.deepEqual(reactions, ['✅', '✅', '❌']);
 });
