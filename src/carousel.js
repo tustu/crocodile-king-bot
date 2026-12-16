@@ -18,11 +18,12 @@ const COLLECTION_KEYS = {
 };
 /* Signature sounds (owner's files). Extend: add file to sounds/,
    entry here, key prefix in DOLL_SOUNDS or a rule in soundFor.
-   DOG RULE (owner 2026-12-15): dog collectibles need an actual dog
-   bark - none sent yet, so they stay on card-flip placeholder.
+   DOG RULE (owner 2026-12-15): dog collectibles get an actual dog
+   bark (CC0 freesound preview 498394, sounds/dog-bark.mp3).
    Never map dog cards to laughs/doll sounds. */
 const SOUNDS = {
   'card-flip': 'sounds/card-flip.wav',
+  'dog-bark': 'sounds/dog-bark.mp3',
   'lucky-laugh': 'sounds/lucky-laugh.wav',
   'dillon-laugh': 'sounds/dillon-laugh.wav',
   'gator-crest-unlock': 'sounds/gator-crest-unlock.wav',
@@ -36,7 +37,7 @@ SOUNDS['dillons-dog-doll'] = 'sounds/dillons-dog-doll.mp3'; // held, not wired t
 const isDogKey = (k) => /dillon.*dog|dog-doll|dog-collar/.test(k);
 function soundFor(card) {
   const k = card.key;
-  if (isDogKey(k)) return 'card-flip'; // placeholder until owner's bark arrives
+  if (isDogKey(k)) return 'dog-bark'; // actual bark, owner rule
   const base = k.replace(/^queen-/, '').replace(/-doll$/, '');
   if (DOLL_SOUNDS.includes(base) && (card.kind === 'doll' || card.kind === 'mendoll' || card.kind === 'queen' || k.endsWith('-doll') || k.startsWith('queen-'))) return `${base}-doll`;
   if (k === 'voodoo-doll') return 'classic-voodoo-doll';
