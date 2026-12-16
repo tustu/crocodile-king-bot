@@ -6,9 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildCommands, commands } = require('../src/deploy-commands');
 
-test('buildCommands returns 70 valid command JSONs', () => {
+test('buildCommands returns 73 valid command JSONs', () => {
   const body = buildCommands();
-  assert.equal(body.length, 70); // 29 core + 38 Rewards & Drops groups + 2 games + boosterwall
+  assert.equal(body.length, 73); // 29 core + 41 Rewards & Drops groups + 2 games + boosterwall
   for (const c of body) {
     assert.equal(typeof c.name, 'string');
     assert.match(c.name, /^[a-z0-9_-]{1,32}$/);

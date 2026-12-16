@@ -191,8 +191,8 @@ test('zero-config: summary + missing list work on a blank config', () => {
 });
 
 /* ---------- registration shape ---------- */
-test('/setup is registered (70 top-level commands) with panel/show/create/reset', () => {
-  assert.equal(commands.length, 70); // 29 core + 38 Rewards & Drops groups + 2 games + boosterwall
+test('/setup is registered (73 top-level commands) with panel/show/create/reset', () => {
+  assert.equal(commands.length, 73); // 29 core + 41 Rewards & Drops groups + 2 games + boosterwall
   const setupCmd = commands.find(c => c.name === 'setup');
   assert.ok(setupCmd, 'setup command exists');
   const subs = setupCmd.options.map(o => o.name).sort();

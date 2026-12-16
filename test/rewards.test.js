@@ -210,7 +210,7 @@ test('counting: correct number pays Bucks + Voodoo VIP, wrong number never reset
 });
 
 /* ---------- mystery box win ---------- */
-test('winning a box grants Holder role + one queen + one doll, sealed box kept', async () => {
+test('winning a box grants Holder role + queen, doll, king, mens doll, relic, sticker, sealed box kept', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const member = fakeMember('u1');
@@ -219,12 +219,13 @@ test('winning a box grants Holder role + one queen + one doll, sealed box kept',
   const u = rewards.ensureUserRewards(rec);
   assert.equal(u.boxes.royal, 1);
   assert.equal(u.boxesWon, 1);
-  assert.equal(rewards.ownedCount(u, result.queen), 1);
-  assert.equal(rewards.ownedCount(u, result.doll), 1);
+  for (const c of result.won) assert.equal(rewards.ownedCount(u, c), 1, c.id);
+  assert.deepEqual(result.won.map(c => c.kind), ['queen', 'doll', 'king', 'mendoll', 'relic', 'sticker']);
   assert.ok(member.roles._set.has('role-box'), 'Mystery Box Holder role on win');
   assert.ok(rec.unlockedTitles.includes('Mystery Box Holder'));
   const stats = rewards.collectionStats(u);
-  assert.equal(stats.total, 2);
+  assert.equal(stats.total, 6);
+  assert.equal(stats.totalPossible, 93);
 });
 test('spawned box claim reveals animated cards and cannot double-claim', async () => {
   const ctx = fakeCtx();
@@ -235,7 +236,7 @@ test('spawned box claim reveals animated cards and cannot double-claim', async (
   const ix = fakeInteraction(ctx, guild, { command: 'mysterybox', sub: 'claim', member });
   await rewards.handleRewardsCommand(ctx, ix);
   assert.match(textOf(ix.replies), /Mystery Box won/);
-  assert.match(textOf(ix.replies), /Cards revealed/);
+  assert.match(textOf(ix.replies), /Collectibles revealed/);
   assert.ok(member.roles._set.has('role-box'));
   const again = fakeInteraction(ctx, guild, { command: 'mysterybox', sub: 'claim', member });
   await rewards.handleRewardsCommand(ctx, again);
