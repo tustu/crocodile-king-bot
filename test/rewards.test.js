@@ -225,7 +225,7 @@ test('winning a box grants Holder role + queen, doll, king, mens doll, relic, st
   assert.ok(rec.unlockedTitles.includes('Mystery Box Holder'));
   const stats = rewards.collectionStats(u);
   assert.equal(stats.total, 6);
-  assert.equal(stats.totalPossible, 93);
+  assert.equal(stats.totalPossible, 102);
 });
 test('spawned box claim reveals animated cards and cannot double-claim', async () => {
   const ctx = fakeCtx();
