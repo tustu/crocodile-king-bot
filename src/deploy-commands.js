@@ -108,7 +108,8 @@ function buildCommands() {
   new SlashCommandBuilder().setName('prize').setDescription('See prize keys waiting for you - the reply shows only to you'),
   new SlashCommandBuilder().setName('quest').setDescription('Daily quest of THE SWAMP')
     .addSubcommand(s => s.setName('show').setDescription('Show today\'s quest and your progress'))
-    .addSubcommand(s => s.setName('claim').setDescription('Claim today\'s quest reward when finished')),
+    .addSubcommand(s => s.setName('claim').setDescription('Claim today\'s quest reward when finished'))
+    .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the quest board in the Quests channel')),
   new SlashCommandBuilder().setName('faction').setDescription('The three banners of THE SWAMP - join one, see the war standings')
     .addSubcommand(s => s.setName('join').setDescription('Join a faction (first join free; switching costs 50 Bucks, 7-day cooldown)')
       .addStringOption(o => o.setName('faction').setDescription('Your banner').setRequired(true)

@@ -40,7 +40,8 @@ const boosterWallLib = require('./boosterwall'); // Royalty Wall plaques, booste
 const carouselLib = require('./carousel'); // 3D card carousel buttons
 const clanLib = require('./clan'); // Clan Rivalries, Clans channel only
 const throneLib = require('./throne'); // Croc Throne royal lounge, throne channel only
-const questCards = require('./questcards'); // owner quest/claim cards on replies
+const questCards = require('./questcards');
+const questBoardLib = require('./questboard'); // pinned quest board, Quests channel only // owner quest/claim cards on replies
 const backupLib = require('./backup'); // authenticated store export/import
 const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
@@ -1509,7 +1510,7 @@ async function runSetupCreate(interaction) {
   ].join('\n'));
 }
 
-client.on(Events.InteractionCreate, async (interaction) => {
+async function handleInteraction(interaction) {
   const isSelect = (interaction.isAnySelectMenu && interaction.isAnySelectMenu())
     || interaction.isStringSelectMenu()
     || (interaction.isRoleSelectMenu && interaction.isRoleSelectMenu())
@@ -1530,6 +1531,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     try { await blackMarketLib.handleMarketComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)),
       grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), interaction); }
     catch (e) { console.error('[crocodile-king] black market error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The market hiccuped. Nothing was charged - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
+      && (interaction.customId || '').startsWith('questboard:')) {
+    try { await questBoardLib.handleQuestBoardComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)), dispatch: (fake) => handleInteraction(fake) }), interaction); }
+    catch (e) { console.error('[crocodile-king] quest board error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quest board hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
@@ -2057,6 +2064,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     else if (cmd === 'quest') {
       const sub = interaction.options.getSubcommand();
+      if (sub === 'panel') { await questBoardLib.handleQuestPanelCommand(rewardsCtx({ isMod, isAdmin }), interaction); return; }
       const quest = resetQuestIfNewDay(rec);
       const progress = Math.min(rec.questProgress[quest.type] || 0, quest.target);
       if (sub === 'show') {
@@ -2452,7 +2460,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     console.error('[crocodile-king] command error:', e);
     if (!interaction.replied) await interaction.reply({ content: 'The Crocodile King tripped on a cypress knee runnin\' that. Try again. He logged it.', ephemeral: true }).catch(() => {});
   }
-});
+}
+client.on(Events.InteractionCreate, handleInteraction);
 
 /* ---------------- boot ----------------
  * Login runs in a retry loop, not a single shot: a transient connect
