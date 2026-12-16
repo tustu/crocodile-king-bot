@@ -17,6 +17,30 @@ function describeError(e) {
     return `invalid payload (Discord ${code || ''} ${msg})`.replace('  ', ' ');
   return code ? `Discord ${code}: ${msg}` : msg;
 }
+/** Every component custom_id in a payload (builders or plain JSON,
+ *  nested rows included). Discord rejects a message whose components
+ *  share a custom_id (50035 COMPONENT_CUSTOM_ID_DUPLICATED) - the
+ *  store panel shipped bm:browse twice that way. Link buttons carry
+ *  no custom_id and are skipped. A modal builder's own id counts too. */
+function collectCustomIds(payload) {
+  const out = [];
+  const walk = (c) => {
+    if (!c || typeof c !== 'object') return;
+    const d = c.data || c;
+    const id = d.custom_id || d.customId;
+    if (id) out.push(String(id));
+    for (const child of c.components || d.components || []) walk(child);
+  };
+  if (payload && payload.data && (payload.data.custom_id || payload.data.customId))
+    out.push(String(payload.data.custom_id || payload.data.customId));
+  for (const row of (payload && payload.components) || []) walk(row);
+  return out;
+}
+function duplicateCustomIds(payload) {
+  const counts = new Map();
+  for (const id of collectCustomIds(payload)) counts.set(id, (counts.get(id) || 0) + 1);
+  return [...counts.entries()].filter(([, n]) => n > 1).map(([id]) => id);
+}
 /** Discord payload limits; returns list of problems (empty = ok). */
 function validatePayload(payload) {
   const problems = [];
@@ -49,6 +73,8 @@ function validatePayload(payload) {
     }
   }
   if ((payload.files || []).length > 10) problems.push(`${payload.files.length}/10 files`);
+  for (const id of duplicateCustomIds(payload))
+    problems.push(`duplicate custom_id "${id}"`);
   return problems;
 }
 /** Fetch-first channel resolve. Returns {channel, error}. */
@@ -101,4 +127,4 @@ async function fetchPanelMessage(guild, channelId, messageId, label = 'panel') {
   try { return { msg: await channel.messages.fetch(messageId), channel, error: null }; }
   catch (e) { return { msg: null, channel, error: describeError(e) }; }
 }
-module.exports = { describeError, validatePayload, resolveChannel, postPanel, fetchPanelMessage };
+module.exports = { describeError, validatePayload, collectCustomIds, duplicateCustomIds, resolveChannel, postPanel, fetchPanelMessage };

@@ -342,7 +342,10 @@ function panelPayload(now = new Date()) {
     new ButtonBuilder().setCustomId('bm:dept:vault').setLabel('🃏 Vault').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:mystery').setLabel('🎁 Mystery').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:throne').setLabel('🪑 Throne').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('bm:browse').setLabel('🛍️ All Departments').setStyle(ButtonStyle.Secondary)));
+    // bm:browse:all, NOT bm:browse - the MENU row already carries
+    // bm:browse and Discord rejects duplicate custom_ids (50035).
+    // Handler routes action 'browse' the same either way.
+    new ButtonBuilder().setCustomId('bm:browse:all').setLabel('🛍️ All Departments').setStyle(ButtonStyle.Secondary)));
   return { embeds, files, components: rows };
 }
 async function postMarketResult(ctx, guild, payload) {
@@ -493,7 +496,8 @@ async function handleMarketComponent(ctx, interaction) {
     }
     return eph('The market hiccuped - try again.');
   }
-  // buttons
+  // buttons (bm:browse from MENU and bm:browse:all from the dept row
+  // both land here - action is parts[1] either way)
   if (action === 'browse') return interaction.reply(browsePayload(rec));
   if (action === 'dept') return interaction.reply(deptPayload(parts[2], rec, Number(parts[3] || 0)));
   if (action === 'deals') {
