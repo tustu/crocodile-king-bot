@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const panelPost = require('./panelpost');
 
 const STYLES = 8;
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'boosterwall');
@@ -44,12 +45,12 @@ async function renderPlaque(username, style) {
 }
 function plaqueAttachment(buf) { return new AttachmentBuilder(buf, { name: 'royalty-plaque.png' }); }
 
-async function wallChannel(ctx, guild) {
+async function wallChannelResult(ctx, guild) {
   const state = stateOf(ctx);
-  if (!state.channelId || !guild) return null;
-  return guild.channels.cache.get(state.channelId)
-    || await guild.channels.fetch(state.channelId).catch(() => null);
+  if (!state.channelId || !guild) return { channel: null, error: 'no booster-wall channel set' };
+  return panelPost.resolveChannel(guild, state.channelId, 'booster-wall');
 }
+async function wallChannel(ctx, guild) { return (await wallChannelResult(ctx, guild)).channel; }
 async function ensureHeader(ctx, channel) {
   const state = stateOf(ctx);
   const embed = new EmbedBuilder().setColor(0xf1c40f).setTitle(HEADER_TITLE).setDescription(HEADER_DESC);
@@ -64,8 +65,8 @@ async function ensureHeader(ctx, channel) {
 /* Sync wall to active boosters: add new, update changed, remove ended. */
 async function syncWall(ctx, guild, { rebuild = false } = {}) {
   const state = stateOf(ctx);
-  const channel = await wallChannel(ctx, guild);
-  if (!channel) return { ok: false, reason: 'no-channel' };
+  const { channel, error } = await wallChannelResult(ctx, guild);
+  if (!channel) return { ok: false, reason: error || 'no-channel' };
   await guild.members.fetch().catch(() => {});
   const boosters = [...guild.members.cache.values()].filter(m => ctx.isBooster(m) && !m.user.bot);
   if (rebuild) {
@@ -75,7 +76,8 @@ async function syncWall(ctx, guild, { rebuild = false } = {}) {
     if (state.headerMessageId) await channel.messages.delete(state.headerMessageId).catch(() => {});
     state.plaques = {}; state.headerMessageId = null;
   }
-  await ensureHeader(ctx, channel);
+  try { await ensureHeader(ctx, channel); }
+  catch (e) { const reason = panelPost.describeError(e); console.warn(`[panelpost] booster-wall header failed: ${reason}`); return { ok: false, reason }; }
   const active = new Set(boosters.map(m => m.id));
   let added = 0; let removed = 0; let updated = 0;
   for (const [userId, p] of Object.entries(state.plaques)) {
@@ -99,7 +101,9 @@ async function syncWall(ctx, guild, { rebuild = false } = {}) {
         continue;
       }
     }
-    const msg = await channel.send({ files: [plaqueAttachment(buf)] });
+    let msg;
+    try { msg = await channel.send({ files: [plaqueAttachment(buf)] }); }
+    catch (e) { const reason = panelPost.describeError(e); console.warn(`[panelpost] booster-wall plaque failed: ${reason}`); save(ctx); return { ok: false, reason, total: boosters.length, added, removed, updated }; }
     state.plaques[member.id] = { style, messageId: msg.id, username: member.user.username };
     added += 1;
   }
@@ -119,13 +123,14 @@ async function handleBoosterWall(ctx, interaction) {
     state.channelId = channel.id; save(ctx);
     await interaction.deferReply({ ephemeral: true });
     const r = await syncWall(ctx, interaction.guild);
+    if (!r.ok) return interaction.editReply(`💎 Royalty Wall channel set to <#${channel.id}>, but posting failed: ${r.reason}`);
     return interaction.editReply(`💎 Royalty Wall set to <#${channel.id}> — ${r.total} active booster plaque${r.total === 1 ? '' : 's'} on the wall.`);
   }
   if (sub === 'refresh' || sub === 'rebuild') {
     if (!state.channelId) return interaction.reply({ content: '💎 No booster-wall channel set yet — run `/boosterwall setup` in it first.', ephemeral: true });
     await interaction.deferReply({ ephemeral: true });
     const r = await syncWall(ctx, interaction.guild, { rebuild: sub === 'rebuild' });
-    if (!r.ok) return interaction.editReply('💎 I cannot reach the booster-wall channel — check my permissions there.');
+    if (!r.ok) return interaction.editReply(`💎 I cannot post on the booster-wall: ${r.reason}`);
     return interaction.editReply(`💎 Royalty Wall ${sub === 'rebuild' ? 'rebuilt' : 'refreshed'}: ${r.total} active boosters (${r.added} added, ${r.updated} updated, ${r.removed} removed).`);
   }
   // style + preview: active boosters only, always private
