@@ -1,0 +1,104 @@
+'use strict';
+/** Panel posting helper. New channels are often missing from
+ *  guild.channels.cache, so ALWAYS fetch by id first and only fall
+ *  back to cache. Never swallow the real Discord error: log it and
+ *  hand back a human reason for the ephemeral reply. */
+function describeError(e) {
+  if (!e) return 'unknown error';
+  const code = e.code;
+  const msg = e.message || String(e);
+  if (code === 50001 || /missing access/i.test(msg))
+    return `missing access (Discord ${code || ''} ${msg}) - the King cannot see that channel; check its permission overwrites for his role`.replace('  ', ' ');
+  if (code === 50013 || /missing permissions/i.test(msg))
+    return `missing permissions (Discord ${code || ''} ${msg}) - give the King Send Messages, Embed Links, Attach Files and Pin Messages in that channel`.replace('  ', ' ');
+  if (code === 10003 || /unknown channel/i.test(msg))
+    return `unknown channel (Discord ${code || ''} ${msg}) - the picked channel was deleted or belongs to another server; re-pick it in /setup panel`.replace('  ', ' ');
+  if (code === 50035 || /invalid form body|invalid.*payload/i.test(msg))
+    return `invalid payload (Discord ${code || ''} ${msg})`.replace('  ', ' ');
+  return code ? `Discord ${code}: ${msg}` : msg;
+}
+/** Discord payload limits; returns list of problems (empty = ok). */
+function validatePayload(payload) {
+  const problems = [];
+  if (!payload || typeof payload !== 'object') return ['payload is not an object'];
+  if (payload.content && String(payload.content).length > 2000) problems.push(`content ${String(payload.content).length}/2000 chars`);
+  const embeds = payload.embeds || [];
+  if (embeds.length > 10) problems.push(`${embeds.length}/10 embeds`);
+  let total = 0;
+  for (const e of embeds) {
+    const d = (e && e.data) || e || {};
+    if (d.title && d.title.length > 256) problems.push(`embed title ${d.title.length}/256`);
+    if (d.description && d.description.length > 4096) problems.push(`embed description ${d.description.length}/4096`);
+    if (d.footer && d.footer.text && d.footer.text.length > 2048) problems.push('embed footer over 2048');
+    if (d.fields && d.fields.length > 25) problems.push(`${d.fields.length}/25 embed fields`);
+    total += (d.title || '').length + (d.description || '').length
+      + ((d.footer && d.footer.text) || '').length
+      + (d.fields || []).reduce((n, f) => n + (f.name || '').length + (f.value || '').length, 0);
+  }
+  if (total > 6000) problems.push(`embeds total ${total}/6000 chars`);
+  const rows = payload.components || [];
+  if (rows.length > 5) problems.push(`${rows.length}/5 component rows`);
+  for (const r of rows) {
+    const comps = (r && r.components) || [];
+    if (comps.length > 5) problems.push(`${comps.length}/5 components in a row`);
+    for (const c of comps) {
+      const d = (c && c.data) || c || {};
+      if (d.label && d.label.length > 80) problems.push(`button label ${d.label.length}/80`);
+      if (d.custom_id && d.custom_id.length > 100) problems.push('custom_id over 100');
+      if (d.options && d.options.length > 25) problems.push(`${d.options.length}/25 select options`);
+    }
+  }
+  if ((payload.files || []).length > 10) problems.push(`${payload.files.length}/10 files`);
+  return problems;
+}
+/** Fetch-first channel resolve. Returns {channel, error}. */
+async function resolveChannel(guild, channelId, label = 'panel') {
+  if (!guild || !channelId) return { channel: null, error: 'no channel set' };
+  let fetchError = null;
+  if (guild.channels && typeof guild.channels.fetch === 'function') {
+    try {
+      const ch = await guild.channels.fetch(channelId);
+      if (ch) return { channel: ch, error: null };
+    } catch (e) { fetchError = e; }
+  }
+  const cached = guild.channels && guild.channels.cache && typeof guild.channels.cache.get === 'function'
+    ? guild.channels.cache.get(channelId) : null;
+  if (cached) {
+    if (fetchError) console.warn(`[panelpost] ${label}: fetch ${channelId} failed (${describeError(fetchError)}), using cache`);
+    return { channel: cached, error: null };
+  }
+  const error = describeError(fetchError || new Error('channel not in cache and fetch unavailable'));
+  console.warn(`[panelpost] ${label}: could not resolve channel ${channelId}: ${error}`);
+  return { channel: null, error };
+}
+/** Post to set channel. Returns {msg, channel, error}. */
+async function postPanel(guild, channelId, payload, label = 'panel') {
+  const problems = validatePayload(payload);
+  if (problems.length) {
+    const error = `invalid payload: ${problems.join('; ')}`;
+    console.warn(`[panelpost] ${label}: ${error}`);
+    return { msg: null, channel: null, error };
+  }
+  const { channel, error } = await resolveChannel(guild, channelId, label);
+  if (!channel) return { msg: null, channel: null, error };
+  if (typeof channel.send !== 'function')
+    return { msg: null, channel, error: 'picked channel is not a text channel the King can post in - re-pick it in /setup panel' };
+  try {
+    const msg = await channel.send(payload);
+    return { msg, channel, error: null };
+  } catch (e) {
+    const reason = describeError(e);
+    console.warn(`[panelpost] ${label}: send to ${channelId} failed: ${reason}`);
+    return { msg: null, channel, error: reason };
+  }
+}
+/** Fetch existing panel message for edit-in-place; {msg,error}. */
+async function fetchPanelMessage(guild, channelId, messageId, label = 'panel') {
+  const { channel, error } = await resolveChannel(guild, channelId, label);
+  if (!channel) return { msg: null, channel: null, error };
+  if (!channel.messages || typeof channel.messages.fetch !== 'function')
+    return { msg: null, channel, error: 'channel has no message history' };
+  try { return { msg: await channel.messages.fetch(messageId), channel, error: null }; }
+  catch (e) { return { msg: null, channel, error: describeError(e) }; }
+}
+module.exports = { describeError, validatePayload, resolveChannel, postPanel, fetchPanelMessage };
