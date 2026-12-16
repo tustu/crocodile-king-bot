@@ -191,10 +191,21 @@ test('zero-config: summary + missing list work on a blank config', () => {
 });
 
 /* ---------- registration shape ---------- */
-test('/setup is registered (74 top-level commands) with panel/show/create/reset', () => {
-  // 74
+test('/setup is registered (75 top-level commands) with panel/show/create/reset', () => {
+  // 75
   const setupCmd = commands.find(c => c.name === 'setup');
   assert.ok(setupCmd, 'setup command exists');
   const subs = setupCmd.options.map(o => o.name).sort();
   assert.deepEqual(subs, ['create', 'panel', 'reset', 'show']);
+});
+
+test('Swamp Profiles channel pick exists on its own panel page', () => {
+  const f = setup.fieldByKey('profileChannelId');
+  assert.ok(f && f.kind === 'channel' && f.label === 'Swamp Profiles channel');
+  assert.ok(setup.PANEL_PAGES.some(p => p.id === f.page && p.label === 'Swamp Profiles'));
+  const cfg = setup.mergeHomeConfig(null, { profileChannelId: 'chan-profiles' });
+  assert.equal(cfg.profileChannelId, 'chan-profiles');
+  assert.ok(setup.setupSummary(cfg).includes('<#chan-profiles>'));
+  const view = setup.buildPanel(cfg, f.page);
+  assert.ok(JSON.stringify(view.components.map(r => r.toJSON())).includes('setup:chan:profileChannelId'));
 });

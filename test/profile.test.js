@@ -179,11 +179,13 @@ test('profile: Save & post button rides the owner card only, never a stranger vi
   const user = { id: 'u-owner', username: 'TestGator' };
   const owner = await pc.buildProfileReply({ user, rec, viewerId: 'u-owner', presence: 'online', voiceChannelName: null, now: new Date() });
   const ownerIds = owner.components.flatMap(r => r.components.map(c => c.data.custom_id));
-  assert.ok(ownerIds.includes(pc.saveId('u-owner')), 'owner card carries Save & post');
+  assert.ok(ownerIds.includes(pc.pageId(2, 'u-owner')), 'owner card pages to Save & post (page 3)');
+  const owner3 = pc.buildProfileButtons('u-owner', true, 3, pc.ensureProfile(rec));
+  assert.ok(owner3.flatMap(r => r.components.map(c => c.data.custom_id)).includes(pc.btnId('save', 'u-owner')), 'Save & post button on page 3');
   assert.ok(owner.components.length <= 5, `owner card stays within Discord's 5-row cap (${owner.components.length})`);
   const stranger = await pc.buildProfileReply({ user, rec, viewerId: 'u-stranger', presence: 'online', voiceChannelName: null, now: new Date() });
   const strangerIds = stranger.components.flatMap(r => r.components.map(c => c.data.custom_id));
-  assert.ok(!strangerIds.includes(pc.saveId('u-owner')), 'stranger view has no Save button');
+  assert.ok(!strangerIds.includes(pc.btnId('save', 'u-owner')), 'stranger view has no Save button');
 });
 
 /* ---------- layout editor ---------- */
@@ -213,9 +215,10 @@ test('profile: layout editor controls are 4 selects with the current picks marke
 });
 
 /* ---------- the generated card ---------- */
-test('profile: renderProfileCard produces a real 800x400 PNG for both styles', async () => {
+test('profile: renderProfileCard produces a real Royal card PNG (animated off)', async () => {
   const rec = fixtureRec();
   const p = pc.ensureProfile(rec);
+  p.animated = false;
   p.bio = 'Mud on my boots, gators in my heart.';
   p.pet = { species: 'frog', name: 'Hopper', xp: 45, fedAt: 0, adoptedAt: Date.now() };
   const user = { id: 'u-owner', username: 'TestGator' };
@@ -258,9 +261,12 @@ test('profile: buildProfileReply pairs image + embed + the right button', async 
   p.wall = [{ by: 'u2', name: 'Friend', text: 'Hello swamp.', stamp: '🐊', at: Date.now() }];
   const user = { id: 'u-owner', username: 'TestGator' };
   const stranger = await pc.buildProfileReply({ user, rec, viewerId: 'u-stranger', presence: 'online', voiceChannelName: null, now: new Date() });
-  assert.equal(stranger.embeds[0].data.image.url, 'attachment://profile.png');
-  assert.equal(stranger.files[0].name, 'profile.png');
-  assert.equal(stranger.components[0].components[0].data.custom_id, 'pf:wall:note:u-owner');
+  assert.equal(stranger.embeds[0].data.image.url, 'attachment://profile.gif');
+  assert.equal(stranger.files[0].name, 'profile.gif');
+  const sIds = stranger.components.flatMap(r => r.components.map(c => c.data.custom_id));
+  assert.ok(sIds.includes('pf:btn:guestbook:u-owner') && sIds.includes('pf:btn:like:u-owner'));
+  assert.ok(!sIds.some(id => id.includes('customize')), 'stranger gets no owner buttons');
   const owner = await pc.buildProfileReply({ user, rec, viewerId: 'u-owner', presence: 'online', voiceChannelName: null, now: new Date() });
-  assert.equal(owner.components[0].components[0].data.custom_id, 'pf:wall:list:u-owner');
+  const oIds = owner.components.flatMap(r => r.components.map(c => c.data.custom_id));
+  assert.ok(oIds.includes('pf:page:2:u-owner'), 'owner can page to customize buttons');
 });
