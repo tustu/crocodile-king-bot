@@ -38,6 +38,7 @@ const gamesLib = require('./games');
 const bumpLib = require('./bump'); // DISBOARD bump -> croc throne shout-out only
 const boosterWallLib = require('./boosterwall'); // Royalty Wall plaques, booster-wall channel only
 const carouselLib = require('./carousel'); // 3D card carousel buttons
+const clanLib = require('./clan'); // Clan Rivalries, Clans channel only
 
 const store = new Store();
 const tz = config.timezone;
@@ -569,6 +570,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(questAnnouncementSweep, 60 * 1000);
   if (config.autoEvents) setInterval(autoEventSweep, 30 * 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
+  setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });
 
 /* ---------------- joined a server: point the admins at /setup ---------------- */
@@ -1199,6 +1201,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       return;
     }
+    if ((interaction.customId || '').startsWith('clan:')) {
+      try { await clanLib.handleClanComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) }), interaction); }
+      catch (e) { console.error('[crocodile-king] clan button error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The clan game hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+      return;
+    }
     if ((interaction.customId || '').startsWith('rewards:')) {
       try {
         const isModBtn = (interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild))
@@ -1264,7 +1271,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'boosterwall') {
+    if (cmd === 'clan') {
+      await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'boosterwall') {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 

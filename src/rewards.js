@@ -121,6 +121,16 @@ const KINGS = mkCards(KING_DEFS, 'king', 'kings', 'SWAMP-KING');
 const MENDOLLS = mkCards(MENDOLL_DEFS, 'mendoll', 'mendolls', 'MEN-DOLL');
 const RELICS = mkCards(RELIC_DEFS, 'relic', 'relics', 'SWAMP-RELIC');
 const STICKERS = mkCards(STICKER_DEFS, 'sticker', 'stickers', 'SWAMP-STICKER');
+/* Exclusive clan collectibles (owner screenshots 2026-12-15). Won via
+ * Clan Rivalries games/boxes only - NOT regular mystery boxes. */
+const CLAN_DEFS = [
+  ['royal-hatchling', 'Royal Hatchling', 'epic'], ['cypress-hatchling', 'Cypress Hatchling', 'epic'],
+  ['glowshroom-hatchling', 'Glowshroom Hatchling', 'epic'], ['royal-curse-doll', 'Royal Curse Doll', 'rare'],
+  ['root-rot-doll', 'Root Rot Doll', 'rare'], ['sporehead-doll', 'Sporehead Doll', 'rare'],
+  ['royal-mystery-box', 'Royal Mystery Box', 'legendary'], ['cypress-mystery-box', 'Cypress Mystery Box', 'legendary'],
+  ['glowshroom-mystery-box', 'Glowshroom Mystery Box', 'legendary'],
+];
+const CLAN_CARDS = mkCards(CLAN_DEFS, 'clan', 'clan', 'SWAMP-CLAN');
 const COLLECTIONS = {
   queen: { cards: QUEENS, bag: 'queens', title: 'Swamp Queens', emoji: '👑', poster: 'posters/swamp-queens-showcase.jpg', opt: 'queen' },
   doll: { cards: DOLLS, bag: 'dolls', title: 'Voodoo Dolls', emoji: '🪡', poster: 'posters/voodoo-dolls-showcase.jpg', opt: 'doll' },
@@ -128,6 +138,7 @@ const COLLECTIONS = {
   mendoll: { cards: MENDOLLS, bag: 'mendolls', title: "Men's Voodoo Dolls", emoji: '🧸', poster: 'posters/men-voodoo-dolls-showcase.jpg', opt: 'doll' },
   relic: { cards: RELICS, bag: 'relics', title: 'Swamp Relics', emoji: '🏺', poster: 'posters/swamp-relics-showcase.jpg', opt: 'relic' },
   sticker: { cards: STICKERS, bag: 'stickerCards', title: "Men's Stickers", emoji: '🏷️', poster: 'posters/men-stickers-sheet-4.jpg', opt: 'sticker' },
+  clan: { cards: CLAN_CARDS, bag: 'clanCards', title: 'Clan Collectibles', emoji: '🐊', poster: 'clan/royal-hatchling.jpg', opt: 'clan' },
 };
 const ALL_CARDS = Object.values(COLLECTIONS).flatMap(c => c.cards);
 const cardById = (id) => ALL_CARDS.find(c => c.id === id) || null;
@@ -266,7 +277,7 @@ function blankRewardsState() {
 }
 function blankUserRewards() {
   return {
-    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {},
+    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {}, clanCards: {},
     boxes: {}, boxHistory: [], favourites: {}, carouselMuted: false,
     items: {}, artwork: {}, stickers: {}, emojis: {}, customDolls: [],
     favouriteQueen: null, favouriteDoll: null,
@@ -341,7 +352,7 @@ function collectionStats(u) {
   const totalPossible = ALL_CARDS.length;
   return {
     queens: per.queen, dolls: per.doll, kings: per.king, mendolls: per.mendoll,
-    relics: per.relic, stickers: per.sticker, per, boxes, boxDesigns,
+    relics: per.relic, stickers: per.sticker, clan: per.clan, per, boxes, boxDesigns,
     total, totalPossible,
     percent: Math.round((total / totalPossible) * 100),
     duplicates: ALL_CARDS.reduce((a, c) => a + Math.max(0, ownedCount(u, c) - 1), 0),
@@ -941,7 +952,7 @@ async function handleMysterybox(ctx, interaction) {
       return true;
     }
     const design = ownedDesigns[Math.floor(Math.random() * ownedDesigns.length)];
-    const won = Object.keys(COLLECTIONS).map(k => rollCard(k, state));
+    const won = Object.keys(COLLECTIONS).filter(k => k !== 'clan').map(k => rollCard(k, state));
     for (const c of won) grantCard(u, c);
     const [queen, doll, king, mendoll, relic, sticker] = won;
     u.boxHistory.push({ at: Date.now(), design: design.id, queen: queen.id, doll: doll.id,
@@ -2851,7 +2862,7 @@ async function handleRewardsCommand(ctx, interaction) {
 }
 
 module.exports = {
-  RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS,
+  RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS, CLAN_CARDS,
   COLLECTIONS, ALL_CARDS, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,

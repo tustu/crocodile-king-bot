@@ -48,6 +48,7 @@ function blankHomeConfig() {
     vipLoungeChannelId: null, // VIP Swamp Lounge voice channel (temporary VIP access)
     miniGamesChannelId: null, // mini games channel: pinned HIGH LIFE + pub game post lives here
     rewardRoleIds: {},        // { rewardRoleKey: roleId } - the 15 owner-made reward roles
+    clanChannelId: null,      // Clan Rivalries channel: ALL clan posts here ONLY, silent if unset
   };
 }
 const CONFIG_KEYS = Object.keys(blankHomeConfig());
@@ -100,6 +101,7 @@ const SETUP_FIELDS = [
   { key: 'rewardsChannelId', label: 'Rewards + drops channel', kind: 'channel', page: 'rewards' },
   { key: 'vipLoungeChannelId', label: 'VIP Swamp Lounge voice channel', kind: 'channel', page: 'rewards' },
   { key: 'miniGamesChannelId', label: 'Mini games channel (pinned games post)', kind: 'channel', page: 'rewards' },
+  { key: 'clanChannelId', label: 'Clans channel (Clan Rivalries)', kind: 'channel', page: 'clans' },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },
@@ -109,6 +111,7 @@ const PANEL_PAGES = [
   { id: 'levels2', label: 'Level roles (top end)' },
   { id: 'factions', label: 'Faction roles' },
   { id: 'rewards', label: 'Rewards channels' },
+  { id: 'clans', label: 'Clans' },
   { id: 'rwd1', label: 'Reward roles 1' },
   { id: 'rwd2', label: 'Reward roles 2' },
   { id: 'rwd3', label: 'Reward roles 3' },

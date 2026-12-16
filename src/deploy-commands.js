@@ -192,6 +192,26 @@ function buildCommands() {
     .addSubcommand(s => s.setName('preview').setDescription('Boosters: preview your personalised plaque (private)')
       .addIntegerOption(o => o.setName('style').setDescription('Plaque design to preview (default: yours)').setMinValue(1).setMaxValue(8)))
     .addSubcommand(s => s.setName('rebuild').setDescription('Admin: rebuild the entire wall')),
+  new SlashCommandBuilder().setName('clan').setDescription('Clan Rivalries: King\'s Court vs Cypress Clan vs Glowshroom Circle')
+    .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the clan command centre in the Clans channel'))
+    .addSubcommand(s => s.setName('standings').setDescription('Clan standings (fair per-member scoring)'))
+    .addSubcommand(s => s.setName('daily').setDescription('Play today\'s rotating clan game'))
+    .addSubcommand(s => s.setName('steal').setDescription('Steal the crown from the holding clan'))
+    .addSubcommand(s => s.setName('curse').setDescription('Curse a rival clan'))
+    .addSubcommand(s => s.setName('counter').setDescription('Counter a curse on your clan'))
+    .addSubcommand(s => s.setName('hunt').setDescription('Hunt for exclusive clan collectibles'))
+    .addSubcommand(s => s.setName('hatch').setDescription('Hatch a baby gator for your clan'))
+    .addSubcommand(s => s.setName('feed').setDescription('Feed your hatchling'))
+    .addSubcommand(s => s.setName('race').setDescription('Race your hatchling against rival clans'))
+    .addSubcommand(s => s.setName('rob').setDescription('Rob a rival clan treasury (virtual)'))
+    .addSubcommand(s => s.setName('protect').setDescription('Protect the crown / clan treasure'))
+    .addSubcommand(s => s.setName('trade').setDescription('Trade clan collectibles'))
+    .addSubcommand(s => s.setName('wager').setDescription('Wager virtual clan tokens')
+      .addIntegerOption(o => o.setName('amount').setDescription('Tokens to wager (1-100)').setMinValue(1).setMaxValue(100)))
+    .addSubcommand(s => s.setName('sabotage').setDescription('Sabotage a rival clan bonus'))
+    .addSubcommand(s => s.setName('revenge').setDescription('Challenge a clan that attacked yours'))
+    .addSubcommand(s => s.setName('streak').setDescription('Your daily clan participation streak'))
+    .addSubcommand(s => s.setName('trophy').setDescription('Clan trophies and wall of fame')),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }
