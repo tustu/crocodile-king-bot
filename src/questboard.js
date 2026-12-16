@@ -7,6 +7,7 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const questCards = require('./questcards');
+const panelPost = require('./panelpost');
 
 const ACTIONS = [
   ['daily-quests', '🎯 Daily Quests'], ['side-quests', '🗺️ Side Quests'],
@@ -94,15 +95,13 @@ async function handleQuestPanelCommand(ctx, interaction) {
   if (!ctx.config.questChannelId) return eph('Set the Quests channel first: /setup panel → Quests page.');
   const s = stateOf(ctx); let msg = null;
   if (s.panelMessageId && s.panelChannelId === ctx.config.questChannelId) {
-    const ch = interaction.guild.channels.cache.get(ctx.config.questChannelId);
-    const old = ch && ch.messages ? await ch.messages.fetch(s.panelMessageId).catch(() => null) : null;
-    if (old) msg = await old.edit(panelPayload()).catch(() => null);
+    const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.questChannelId, s.panelMessageId, 'quest-board');
+    if (old) msg = await old.edit(panelPayload()).catch((e) => { console.warn(`[panelpost] quest-board edit failed: ${panelPost.describeError(e)}`); return null; });
   }
   if (msg) return eph('Quest board already posted - refreshed in place, no duplicate.');
-  const ch = interaction.guild.channels.cache.get(ctx.config.questChannelId);
-  if (!ch || !ch.send) return eph('Could not post in the set Quests channel.');
-  msg = await ch.send(panelPayload()).catch(() => null);
-  if (!msg) return eph('Could not post in the set Quests channel.');
+  const posted = await panelPost.postPanel(interaction.guild, ctx.config.questChannelId, panelPayload(), 'quest-board');
+  msg = posted.msg;
+  if (!msg) return eph(`Could not post in the set Quests channel: ${posted.error}`);
   s.panelMessageId = msg.id; s.panelChannelId = msg.channelId || ctx.config.questChannelId; ctx.store.save();
   try { await msg.pin(); } catch { /* best effort */ }
   return eph('🎯👑 Quest board posted + pinned in the Quests channel.');
