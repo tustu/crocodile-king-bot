@@ -31,6 +31,7 @@ const {
 } = require('discord.js');
 const xpLib = require('./xp');
 const questCards = require('./questcards');
+const activityCodes = require('./activitycodes');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'rewards');
 const asset = (...parts) => path.join(ASSET_DIR, ...parts);
@@ -1961,14 +1962,16 @@ async function handleEventRewards(ctx, interaction) {
       return true;
     }
     if (sub === 'checkin') {
+      let earnedCode = null;
       if (!ev.checkins.includes(interaction.user.id)) {
         ev.checkins.push(interaction.user.id);
         u.eventsAttended += 1;
         recordHistory(u, `Checked in at ${ev.name}`);
+        earnedCode = activityCodes.countActivity(ctx, rec, interaction.user.id, 'event', activityCodes.THRESHOLDS.eventEvery);
       }
       const fresh = await checkAchievements(ctx, interaction.guild, interaction.member, rec);
       save(ctx);
-      await reply(interaction, `📅 <@${interaction.user.id}> checked in at **${ev.name}** (${u.eventsAttended} events attended). Claim your reward with /event claim.` + achievementLine(fresh));
+      await reply(interaction, `📅 <@${interaction.user.id}> checked in at **${ev.name}** (${u.eventsAttended} events attended). Claim your reward with /event claim.` + achievementLine(fresh) + activityCodes.publicNote(earnedCode));
       return true;
     }
     // claim attendance reward once per event
@@ -2656,14 +2659,16 @@ async function handleCountingMessage(ctx, message) {
   }
   const fresh = await checkAchievements(ctx, message.guild, message.member, rec);
   const milestone = c.milestoneEvery > 0 && n % c.milestoneEvery === 0;
+  let earnedCode = null;
   if (milestone) {
     await ctx.bucksBridge.adjust(rec, c.milestoneBucks, 'counting milestone');
     u.countingBucks += c.milestoneBucks;
+    earnedCode = activityCodes.earnActivityCode(ctx, rec, message.author.id, 'counting', n);
   }
   save(ctx);
   if (milestone || roleNote || fresh.length) {
     const lines = [];
-    if (milestone) lines.push(`🔢 **${n}!** Milestone count by <@${message.author.id}>: +${c.milestoneBucks} Swamp Bucks and a Mystery Box drop is live - /mysterybox claim!`);
+    if (milestone) lines.push(`🔢 **${n}!** Milestone count by <@${message.author.id}>: +${c.milestoneBucks} Swamp Bucks and a Mystery Box drop is live - /mysterybox claim!` + activityCodes.publicNote(earnedCode));
     if (roleNote) lines.push(roleNote.trim());
     if (fresh.length) lines.push(achievementLine(fresh).trim());
     await message.channel.send(lines.join('\n')).catch(() => {});

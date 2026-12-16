@@ -24,6 +24,7 @@ const backgroundsLib = require('./backgrounds');
 const lootLib = require('./loot');
 const xpLib = require('./xp');
 const carousel = require('./carousel');
+const activityCodes = require('./activitycodes');
 
 const ASSETS = path.join(__dirname, '..', 'assets', 'blackmarket');
 const GOLD = 0xd4af37, CRIMSON = 0x8e0e1e;
@@ -162,6 +163,7 @@ function ensureMarket(rec) {
   if (!Array.isArray(m.sounds)) m.sounds = [];
   if (!Array.isArray(m.seasonalDrops)) m.seasonalDrops = [];
   if (!m.pendingGift) m.pendingGift = null;
+  activityCodes.ensureActivity(rec);
   return m;
 }
 function stateOf(ctx) {
@@ -455,9 +457,8 @@ async function handleMarketComponent(ctx, interaction) {
       const code = (interaction.fields.getTextInputValue('code') || '').trim().toUpperCase();
       const s = stateOf(ctx);
       const entry = s.codes[code];
-      if (!entry) return eph('🏷️ That code is not in the King\'s book.');
-      if (entry.usedBy && entry.usedBy.includes(interaction.user.id)) return eph('🏷️ You already redeemed that code.');
-      if (entry.maxUses && (entry.usedBy || []).length >= entry.maxUses) return eph('🏷️ That code is spent.');
+      const err = activityCodes.redeemError(entry, interaction.user.id);
+      if (err) return eph(err);
       entry.usedBy = entry.usedBy || []; entry.usedBy.push(interaction.user.id);
       let note = '';
       if (entry.bucks) { await refund(ctx, rec, entry.bucks, 'black market redeem code'); note = `+${entry.bucks} Swamp Bucks.`; }
@@ -509,7 +510,7 @@ async function handleMarketComponent(ctx, interaction) {
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB` });
     return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', items, rec, 'Pick a new arrival…')], ephemeral: true });
   }
-  if (action === 'balance') return eph(`💰 **My Balance: ${rec.swampBucks || 0} Swamp Bucks**\nEarn more: /daily, quests, counting, events, games. Swamp Bucks are play money - no cash value, ever.`);
+  if (action === 'balance') return eph(`💰 **My Balance: ${rec.swampBucks || 0} Swamp Bucks**\nEarn more: /daily, quests, counting, events, games. Swamp Bucks are play money - no cash value, ever.` + activityCodes.balanceCodesText(ctx, rec, interaction.user.id));
   if (action === 'inventory') return eph(inventoryText(rec));
   if (action === 'gift') {
     const giftable = CATALOG.filter(p => p.giftable && p.price >= 200).slice(0, 25);
@@ -531,11 +532,44 @@ async function handleMarketComponent(ctx, interaction) {
     return eph('🧾 **Purchase History**\n' + m.history.slice(-15).reverse()
       .map(h => `• ${new Date(h.at).toISOString().slice(0, 10)} ${h.type} **${h.name}**${h.price ? ` - ${h.price} SB` : ''}${h.to ? ` → <@${h.to}>` : ''}${h.from ? ` ← <@${h.from}>` : ''}`).join('\n'));
   }
-  if (action === 'redeem') {
+  if (action === 'redeemform') {
     const modal = new ModalBuilder().setCustomId('bm:modal:redeem').setTitle('🏷️ Redeem Code')
       .addComponents(new ActionRowBuilder().addComponents(
-        new TextInputBuilder().setCustomId('code').setLabel('Staff code').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true)));
+        new TextInputBuilder().setCustomId('code').setLabel('Code (staff or activity)').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true)));
     return interaction.showModal(modal);
+  }
+  if (action === 'redeem') {
+    const ready = activityCodes.readyCodes(ctx, rec, interaction.user.id);
+    const all = activityCodes.listEarnedCodes(ctx, rec, interaction.user.id);
+    const lines = ready.length
+      ? ready.map(c => `• \`${c.code}\` - ${c.sourceLabel}: **${c.bucks} SB**${c.productId ? ' + mystery box' : ''}, expires <t:${Math.floor(c.expiresAt / 1000)}:D>`).join('\n')
+      : 'No activity codes waiting. Earn them by server activity: counting milestones, 7-day streaks, every 5 levels, quest completions, event check-ins, clan daily plays, monthly boosting.';
+    const spent = all.filter(c => c.status !== 'ready').slice(0, 5);
+    const e = new EmbedBuilder().setColor(CRIMSON).setTitle('🏷️ Redeem Code')
+      .setDescription(lines + (spent.length ? `\n\nPast codes: ${spent.map(c => `\`${c.code}\` (${c.status})`).join(' · ')}` : '')
+        + '\n\nTap a code below to redeem it, or enter a staff code. Only you see this - no DMs, ever.')
+      .setFooter({ text: `Balance ${rec.swampBucks || 0} SB • Activity codes are personal + expire` });
+    const rows = [];
+    if (ready.length) rows.push(new ActionRowBuilder().addComponents(ready.slice(0, 5).map(c =>
+      new ButtonBuilder().setCustomId(`bm:redeemcode:${c.code}`).setLabel(`Redeem ${c.code} - ${c.bucks} SB`.slice(0, 80)).setStyle(ButtonStyle.Success))));
+    rows.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('bm:redeemform').setLabel('🏷️ Enter a Code').setStyle(ButtonStyle.Primary)));
+    return interaction.reply({ embeds: [e], components: rows, ephemeral: true });
+  }
+  if (action === 'redeemcode') {
+    const code = parts.slice(2).join(':').toUpperCase();
+    const s = stateOf(ctx);
+    const entry = s.codes[code];
+    const err = activityCodes.redeemError(entry, interaction.user.id);
+    if (err) return eph(err);
+    entry.usedBy = entry.usedBy || []; entry.usedBy.push(interaction.user.id);
+    let note = '';
+    if (entry.bucks) { await refund(ctx, rec, entry.bucks, 'black market activity code'); note = `+${entry.bucks} Swamp Bucks.`; }
+    if (entry.productId && productById(entry.productId))
+      note += ' ' + await deliver(ctx, productById(entry.productId), rec, interaction, interaction.member);
+    recordHistory(rec, { type: 'redeem', productId: entry.productId || null, name: `Code ${code}`, price: 0 });
+    ctx.store.save();
+    return eph(`🏷️ Code redeemed! ${note} Balance **${rec.swampBucks || 0} SB**.`);
   }
   if (action === 'view') {
     const product = productById(parts.slice(2).join(':'));
@@ -569,9 +603,11 @@ async function handleStoreCode(ctx, interaction) {
   const sub = interaction.options.getSubcommand();
   const s = stateOf(ctx);
   if (sub === 'code-list') {
-    const rows = Object.entries(s.codes).map(([code, e]) =>
+    const activityCount = Object.values(s.codes).filter(e => e.source).length;
+    const rows = Object.entries(s.codes).filter(([, e]) => !e.source).map(([code, e]) =>
       `\`${code}\` - ${e.bucks ? `${e.bucks} SB` : ''}${e.productId ? ` ${(productById(e.productId) || {}).name || e.productId}` : ''} · used ${(e.usedBy || []).length}${e.maxUses ? `/${e.maxUses}` : ''}`);
-    return eph(rows.length ? '🏷️ **Redeem codes**\n' + rows.join('\n') : '🏷️ No codes yet - /store code-create makes one.');
+    return eph((rows.length ? '🏷️ **Staff redeem codes**\n' + rows.join('\n') : '🏷️ No staff codes yet - /store code-create makes one.')
+      + `\n🏷️ Activity codes issued to members: **${activityCount}** (personal - never listed here).`);
   }
   const code = (interaction.options.getString('code') || '').trim().toUpperCase();
   const bucks = interaction.options.getInteger('bucks') || 0;

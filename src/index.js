@@ -43,6 +43,7 @@ const throneLib = require('./throne'); // Croc Throne royal lounge, throne chann
 const questCards = require('./questcards'); // owner quest/claim cards on replies
 const backupLib = require('./backup'); // authenticated store export/import
 const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
+const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
 
 const store = new Store();
 const tz = config.timezone;
@@ -359,10 +360,11 @@ async function maybeAwardBoosterPack(member) {
   const items = lootLib.rollLootMany(BOOSTER_PACK.lootRolls);
   for (const name of items) lootLib.addItem(rec, name);
   addRep(rec, BOOSTER_PACK.rep);
+  const earnedCode = activityCodes.earnActivityCode({ store }, rec, member.id, 'booster', rec.lastBoostPackMonth);
   const newTitle = titlesLib.unlockAchievement(rec, 'booster');
   store.save();
   const packText = line('boosterPack', { member: `<@${member.id}>`, month: monthName }, Date.now())
-    + `\n🎁 **Loot:** ${lootText(items)}${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''}`;
+    + `\n🎁 **Loot:** ${lootText(items)}${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''}` + activityCodes.publicNote(earnedCode);
   const chId = config.announceChannelId || config.kingChannelId || config.questChannelId;
   const ch = chId ? await fetchChannel(chId, 'ANNOUNCE_CHANNEL_ID') : null;
   if (ch && ch.isTextBased()) await ch.send(questCards.withCard(packText, 'monthly-claim')).catch(() => {});
@@ -436,6 +438,8 @@ async function awardXp(userId, baseXp, opts = {}) {
     lootGained = grantLoot(rec, member, levelsGained.length);
     titlesLib.mintGeneratedTitle(rec, after);
   }
+  const earnedCodes = levelsGained.filter(l => l % activityCodes.THRESHOLDS.levelEvery === 0)
+    .map(l => activityCodes.earnActivityCode({ store }, rec, userId, 'level', l)).filter(Boolean);
   store.save();
 
   if (levelsGained.length) {
@@ -457,7 +461,8 @@ async function awardXp(userId, baseXp, opts = {}) {
         await ch.send(line('levelUp', {
           member: `<@${userId}>`, level: l, title: ladderTitleFor(l), bucks: xpLib.bucksForLevel(l),
         }, l) + (lootGained.length ? `\n🎁 **Loot from the level-up chest:** ${lootText(lootGained)}` : '')
-        + (l === 5 && rec.generatedTitle ? `\n✨ Level 5 mints your personal cosmetic title: **${rec.generatedTitle}**. See /title.` : '')).catch(() => {});
+        + (l === 5 && rec.generatedTitle ? `\n✨ Level 5 mints your personal cosmetic title: **${rec.generatedTitle}**. See /title.` : '')
+        + earnedCodes.filter(c => c.sourceLabel && l % activityCodes.THRESHOLDS.levelEvery === 0).map(c => activityCodes.publicNote(c)).join('')).catch(() => {});
       }
     }
   }
@@ -1914,9 +1919,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await bucksBridge.adjust(rec, 20, 'daily');
       const items = grantLoot(rec, interaction.member, 1); // 1 loot roll with every /daily (premium: +1 extra)
       let extras = `\n🎁 **Daily loot:** ${lootText(items)}`;
-      if (rec.streak % 7 === 0) {
+      if (rec.streak % activityCodes.THRESHOLDS.streakEvery === 0) {
         addRep(rec, factionsLib.REP_ACTIONS.streakMilestone); // +5 rep at every 7-day streak milestone
         extras += `\n⭐ **${rec.streak}-day streak milestone:** +${factionsLib.REP_ACTIONS.streakMilestone} Rep.`;
+        extras += activityCodes.privateNote(activityCodes.earnActivityCode({ store }, rec, userId, 'streak', rec.streak));
       }
       if (rec.streak >= 7) {
         const t = titlesLib.unlockAchievement(rec, 'streak7');
@@ -2064,8 +2070,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await bucksBridge.adjust(rec, dd.bucks, 'daily quest claim');
         addRep(rec, factionsLib.REP_ACTIONS.questClaim); // +5 rep for claiming the daily quest
         const newTitle = titlesLib.unlockAchievement(rec, 'firstQuest');
+        const earnedCode = activityCodes.countActivity({ store }, rec, userId, 'quest', activityCodes.THRESHOLDS.questEvery);
         store.save();
-        await interaction.reply(questCards.withCard(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.`, 'quest-claim'));
+        await interaction.reply(questCards.withCard(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.` + activityCodes.privateNote(earnedCode), 'quest-claim'));
       }
     }
 
@@ -2181,6 +2188,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         addRep(rec, factionsLib.REP_ACTIONS.sideQuest);
         let lootLine = '';
         if (Math.random() < 0.25) { const items = grantLoot(rec, interaction.member, 1); lootLine = `\n🎁 **Bonus loot (the 1-in-4 smiled):** ${lootText(items)}`; }
+        lootLine += activityCodes.privateNote(activityCodes.countActivity({ store }, rec, userId, 'quest', activityCodes.THRESHOLDS.questEvery));
         store.save();
         await interaction.reply(questCards.withCard(`✅ Side quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.sideQuest} Rep.${lootLine}`, lootLine ? 'side-quest-drops' : 'side-quests-claim'));
       } else if (sub === 'drop') {

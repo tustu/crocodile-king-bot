@@ -5,6 +5,7 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
 const { FACTIONS, factionById } = require('./factions');
 const rewards = require('./rewards');
+const activityCodes = require('./activitycodes');
 
 const CLANS = [
   { id: 'kings-court', name: "King's Court", emoji: '👑' },
@@ -163,6 +164,12 @@ async function doPlay(ctx, interaction, choiceIdx) {
   if (u.lastPlayDate !== today) { u.streak = u.lastPlayDate ? u.streak + 1 : 1; u.lastPlayDate = today; }
   let cardLine = '';
   if (Math.random() < (hit ? 0.35 : 0.1)) { const card = grantClanCard(ctx, interaction.user.id); cardLine = `\n🐊 Clan collectible won: **${card.name}** (${card.rarity})!`; }
+  // Activity code: THRESHOLDS.clanPlaysPerDay plays in one day (plays
+  // counter was already bumped by addPoints above). Reply is ephemeral,
+  // so the code itself can be shown privately here.
+  const playsToday = (((stateOf(ctx).daily[today] || {}).plays || {})[interaction.user.id]) || 0;
+  if (playsToday >= activityCodes.THRESHOLDS.clanPlaysPerDay)
+    cardLine += activityCodes.privateNote(activityCodes.earnActivityCode(ctx, rec, interaction.user.id, 'clan', today));
   ctx.store.save();
   const clan = clanById(faction);
   return interaction.reply({ content: `${hit ? '🎉' : '🌿'} **${game.name}** — ${clan.emoji} ${clan.name} +${pts} XP, you +${hit ? 20 : 5} clan tokens.${cardLine}`, ephemeral: true });
