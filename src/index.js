@@ -42,7 +42,9 @@ const clanLib = require('./clan'); // Clan Rivalries, Clans channel only
 const throneLib = require('./throne'); // Croc Throne royal lounge, throne channel only
 const questCards = require('./questcards');
 const questBoardLib = require('./questboard'); // pinned quest board, Quests channel only // owner quest/claim cards on replies
+const rewardsBoardLib = require('./rewardsboard'); // pinned rewards board, Rewards channel only
 const backupLib = require('./backup'); // authenticated store export/import
+const panelPost = require('./panelpost');
 const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
 
@@ -1203,23 +1205,22 @@ async function handleProfileComponent(interaction, parsed) {
       await interaction.editReply({ content: '💾 Set the Swamp Profiles channel first: /setup panel → Swamp Profiles page. Your card was not posted anywhere.' });
       return;
     }
-    const channel = interaction.guild ? await interaction.guild.channels.fetch(profileChannelId).catch(() => null) : null;
+    const resolved = interaction.guild ? await panelPost.resolveChannel(interaction.guild, profileChannelId, 'swamp-profiles') : { channel: null, error: 'no server' };
+    const channel = resolved.channel;
     if (!channel || typeof channel.send !== 'function') {
-      await interaction.editReply({ content: '💾 The King could not find the set Swamp Profiles channel - re-pick it in /setup panel → Swamp Profiles page.' });
+      await interaction.editReply({ content: `💾 The King could not post in the set Swamp Profiles channel: ${resolved.error || 'not a text channel - re-pick it in /setup panel → Swamp Profiles page'}` });
       return;
     }
     let posted = null;
     if (p.postedMessageId && p.postedChannelId === channel.id) {
-      const oldChannel = p.postedChannelId === channel.id ? channel : (interaction.guild ? await interaction.guild.channels.fetch(p.postedChannelId).catch(() => null) : null);
-      if (oldChannel && oldChannel.messages) {
-        const oldMsg = await oldChannel.messages.fetch(p.postedMessageId).catch(() => null);
-        if (oldMsg) posted = await oldMsg.edit(payload).catch(() => null);
-      }
+      const { msg: oldMsg } = await panelPost.fetchPanelMessage(interaction.guild, p.postedChannelId, p.postedMessageId, 'swamp-profiles');
+      if (oldMsg) posted = await oldMsg.edit(payload).catch((e) => { console.warn(`[panelpost] swamp-profiles edit failed: ${panelPost.describeError(e)}`); return null; });
     }
     if (!posted) {
-      posted = await channel.send(payload).catch(() => null);
+      const postedResult = await panelPost.postPanel(interaction.guild, profileChannelId, payload, 'swamp-profiles');
+      posted = postedResult.msg;
       if (!posted) {
-        await interaction.editReply({ content: '💾 The King could not post your card here - check he can send messages in the Swamp Profiles channel, then try again.' });
+        await interaction.editReply({ content: `💾 The King could not post your card in the Swamp Profiles channel: ${postedResult.error}` });
         return;
       }
       p.postedMessageId = posted.id;
@@ -1537,6 +1538,12 @@ async function handleInteraction(interaction) {
       && (interaction.customId || '').startsWith('questboard:')) {
     try { await questBoardLib.handleQuestBoardComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)), dispatch: (fake) => handleInteraction(fake) }), interaction); }
     catch (e) { console.error('[crocodile-king] quest board error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quest board hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
+      && (interaction.customId || '').startsWith('rewardsboard:')) {
+    try { await rewardsBoardLib.handleRewardsBoardComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)), dispatch: (fake) => handleInteraction(fake) }), interaction); }
+    catch (e) { console.error('[crocodile-king] rewards board error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The rewards board hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
@@ -2062,6 +2069,9 @@ async function handleInteraction(interaction) {
       ].join('\n'));
     }
 
+    else if (cmd === 'rewards') {
+      await rewardsBoardLib.handleRewardsPanelCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
     else if (cmd === 'quest') {
       const sub = interaction.options.getSubcommand();
       if (sub === 'panel') { await questBoardLib.handleQuestPanelCommand(rewardsCtx({ isMod, isAdmin }), interaction); return; }

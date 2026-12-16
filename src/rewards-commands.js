@@ -30,6 +30,8 @@ function cardGroup(name, description, optName, choices, label) {
 
 function buildRewardsCommands() {
   return [
+    new SlashCommandBuilder().setName('rewards').setDescription('THE SWAMP rewards board')
+      .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the rewards board in the Rewards channel')),
     new SlashCommandBuilder().setName('mysterybox').setDescription('Mystery Boxes: win the Mystery Box Holder role, a Swamp Queen and a Voodoo Doll card')
       .addSubcommand(s => s.setName('claim').setDescription('Claim an available mystery box'))
       .addSubcommand(s => s.setName('reveal').setDescription('Play the shaking firecracker reveal on a box you own - two cards, box stays sealed'))

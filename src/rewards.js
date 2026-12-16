@@ -256,7 +256,7 @@ const SEASONAL_COLLECTIONS = [
 function blankRewardsState() {
   return {
     counting: {
-      current: 0, lastUserId: null, lastAt: 0, totalCorrect: 0,
+      current: 0, lastUserId: null, lastAt: 0, totalCorrect: 0, lastMessageId: null,
       highest: 0, bucksPerCount: 2, milestoneEvery: 100, milestoneBucks: 50,
     },
     drops: [],        // {id,kind,reward,stock,claimedBy:[],startsAt,endsAt,channelId,messageId,createdBy,ended}
@@ -2617,14 +2617,23 @@ async function handleCountingMessage(ctx, message) {
   const n = parseInt(text, 10);
   const rec = recOf(ctx, message.author.id);
   const u = ensureUserRewards(rec);
+  // Duplicate delivery of the same message: never double-award/react.
+  if (message.id && c.lastMessageId === message.id) return true;
   // First count the bot ever sees: the server was already counting
   // before he arrived, so that number IS the count - never mark it wrong.
+  // Books can also lag the channel (restore/deploy while members kept
+  // counting): any plausible continuation ahead of the books is the
+  // RIGHT number - green check, resync, award. Owner order 2026-12-16:
+  // never an X on the right number. Only clearly wrong numbers get ❌:
+  // repeats/backwards (n <= current) or an absurd far jump.
   const baseline = c.current === 0 && c.totalCorrect === 0;
-  if (!baseline && n !== c.current + 1) {
+  const plausibleAhead = n > c.current && n - c.current <= 1000;
+  if (!baseline && !plausibleAhead) {
     try { await message.react('❌'); } catch { /* reactions are best effort */ }
     return true; // wrong number never resets the count
   }
   c.current = n;
+  if (message.id) c.lastMessageId = message.id;
   c.lastUserId = message.author.id;
   c.lastAt = Date.now();
   c.totalCorrect += 1;
@@ -2644,6 +2653,9 @@ async function handleCountingMessage(ctx, message) {
   const firstCount = !u.rolesAnnounced.includes('voodoo-vip');
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
+  try { const x = message.reactions && message.reactions.cache && message.reactions.cache.get('❌');
+    const me = ctx.client && ctx.client.user && ctx.client.user.id;
+    if (x && x.users && x.users.remove && me) await x.users.remove(me); } catch { /* best effort */ }
   try { await message.react('✅'); } catch { /* best effort */ }
   let roleNote = '';
   if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
