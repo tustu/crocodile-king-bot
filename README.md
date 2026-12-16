@@ -103,9 +103,19 @@ Amounts are staff-tunable with `/rewardadmin counting`. Members check
 `/counting stats|leaderboard|next|rewards|record|history|rules`.
 
 **Mystery Boxes + collectible cards** - every box won grants the
-**Mystery Box Holder** role the second it is won, one random Swamp Queen
-card and one independently rolled Voodoo Doll card (13 + 13 cards, rarities
-Common 50% / Rare 30% / Epic 15% / Legendary 4% / Mythical 1%). The sealed
+**Mystery Box Holder** role the second it is won, plus one independently
+rolled collectible from each set: Swamp Queens (13), Voodoo Dolls (13),
+Swamp Kings (13), men's voodoo dolls (8), Swamp Relics (9) and men's
+stickers (29) - 85 collectibles, rarities Common 50% / Rare 30% / Epic
+15% / Legendary 4% / Mythical 1%. Men's sets live under
+`/menscollection showcase|collection|missing|inspect|carousel` and
+`/menstickers showcase|collection|missing|inspect|carousel`. The
+**3D Card Carousel** (`/carousel open`, queens/dolls/kings/men's
+dolls/relics/stickers) pages one card at a time with ◀ ▶, 🔄 Flip
+(generated animated GIF to the card back), 🔊 Play Sound (signature
+wav, ephemeral; 🔇 Mute is per-member), 🐾 Pet on Dillon's Dog cards,
+🔍 Inspect, ⭐ Showcase and 🎁 Collection. Counting announces the
+Voodoo VIP role once ever per member, then stays silent. The sealed
 box joins the collection; `/mysterybox reveal` plays the shaking +
 firecracker animation (golden for Legendary, crimson/purple/gold for
 Mythical) without opening it. Personal showcases (`/collection view`) are
@@ -290,8 +300,9 @@ assets/frames/         the 5 frame ring artworks (PNG, generated in the swamp st
 assets/backgrounds/    the 3 profile background artworks (downscaled banner art)
 src/legal.js           Terms of Service + Privacy Policy HTML served at /terms and /privacy
 src/deploy-commands.js slash command registration (69 commands)
-src/rewards.js         Rewards & Drops: counting, mystery boxes, 26 collectible cards, trading, drops, booster vault, VIP, hosts, events, seasonal, admin (unit-tested)
-src/rewards-commands.js slash definitions for the 38 Rewards & Drops command groups
+src/rewards.js         Rewards & Drops: counting, mystery boxes, 85 collectibles (queens/dolls/kings/men's dolls/relics/stickers), trading, drops, booster vault, VIP, hosts, events, seasonal, admin (unit-tested)
+src/carousel.js        3D Card Carousel: flip GIFs, signature sounds, pet/mute/inspect/showcase buttons (unit-tested)
+src/rewards-commands.js slash definitions for the 41 Rewards & Drops command groups
 assets/rewards/        owner artwork: box designs, posters, showcase sheets, 26 cards, reveal GIFs
 TERMS.md / PRIVACY.md  the same legal texts in markdown, at the repo root
 test/xp.test.js        node:test unit tests for multiplier + level curve
