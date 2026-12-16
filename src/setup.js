@@ -49,6 +49,8 @@ function blankHomeConfig() {
     miniGamesChannelId: null, // mini games channel: pinned HIGH LIFE + pub game post lives here
     rewardRoleIds: {},        // { rewardRoleKey: roleId } - the 15 owner-made reward roles
     clanChannelId: null,      // Clan Rivalries channel: ALL clan posts here ONLY, silent if unset
+    throneChannelId: null,    // Croc Throne lounge channel: ALL throne posts here ONLY, silent if unset
+    profileChannelId: null,   // Swamp Profiles channel: Save & Post cards here ONLY, silent if unset
   };
 }
 const CONFIG_KEYS = Object.keys(blankHomeConfig());
@@ -102,6 +104,8 @@ const SETUP_FIELDS = [
   { key: 'vipLoungeChannelId', label: 'VIP Swamp Lounge voice channel', kind: 'channel', page: 'rewards' },
   { key: 'miniGamesChannelId', label: 'Mini games channel (pinned games post)', kind: 'channel', page: 'rewards' },
   { key: 'clanChannelId', label: 'Clans channel (Clan Rivalries)', kind: 'channel', page: 'clans' },
+  { key: 'throneChannelId', label: 'Croc Throne channel (royal lounge)', kind: 'channel', page: 'throne' },
+  { key: 'profileChannelId', label: 'Swamp Profiles channel', kind: 'channel', page: 'profiles' },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },
@@ -112,6 +116,8 @@ const PANEL_PAGES = [
   { id: 'factions', label: 'Faction roles' },
   { id: 'rewards', label: 'Rewards channels' },
   { id: 'clans', label: 'Clans' },
+  { id: 'throne', label: 'Croc Throne' },
+  { id: 'profiles', label: 'Swamp Profiles' },
   { id: 'rwd1', label: 'Reward roles 1' },
   { id: 'rwd2', label: 'Reward roles 2' },
   { id: 'rwd3', label: 'Reward roles 3' },

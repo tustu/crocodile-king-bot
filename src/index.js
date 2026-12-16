@@ -39,6 +39,9 @@ const bumpLib = require('./bump'); // DISBOARD bump -> croc throne shout-out onl
 const boosterWallLib = require('./boosterwall'); // Royalty Wall plaques, booster-wall channel only
 const carouselLib = require('./carousel'); // 3D card carousel buttons
 const clanLib = require('./clan'); // Clan Rivalries, Clans channel only
+const throneLib = require('./throne'); // Croc Throne royal lounge, throne channel only
+const questCards = require('./questcards'); // owner quest/claim cards on replies
+const backupLib = require('./backup'); // authenticated store export/import
 
 const store = new Store();
 const tz = config.timezone;
@@ -78,6 +81,11 @@ const health = http.createServer((req, res) => {
   if (pathname.startsWith('/games/') || pathname.startsWith('/api/games/')) {
     gamesLib.handleGameHttp(rewardsCtx(), req, res, pathname, parsedUrl || new URL(req.url, 'http://localhost'))
       .catch(e => { console.error('[games] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('game hiccup'); } });
+    return;
+  }
+  if (pathname.startsWith('/backup/')) {
+    backupLib.handleBackupHttp(store, config.backupSecret, req, res, pathname)
+      .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
   }
   if (pathname === bingoMod.WEBHOOK_PATH) {
@@ -356,7 +364,7 @@ async function maybeAwardBoosterPack(member) {
     + `\n🎁 **Loot:** ${lootText(items)}${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''}`;
   const chId = config.announceChannelId || config.kingChannelId || config.questChannelId;
   const ch = chId ? await fetchChannel(chId, 'ANNOUNCE_CHANNEL_ID') : null;
-  if (ch && ch.isTextBased()) await ch.send(packText).catch(() => {});
+  if (ch && ch.isTextBased()) await ch.send(questCards.withCard(packText, 'monthly-claim')).catch(() => {});
   // NO DMS, EVER (owner rule, 2026-11-08): the King lives in the server only.
   // He never messages members privately - the pack is announced in the
   // server above and shows on /profile. There is no DM code path in this bot.
@@ -836,10 +844,14 @@ async function showProfileCard(interaction, target) {
   titlesLib.ensureTitles(tRec);
   let tMember = null;
   if (interaction.guild) tMember = await interaction.guild.members.fetch(target.id).catch(() => null);
+  profileLib.recordVisit(profileLib.ensureProfile(tRec), interaction.user.id, target.id);
+  store.save();
   const view = await profileLib.buildProfileReply({
     user: target, rec: tRec, member: tMember || interaction.member,
     viewerId: interaction.user.id,
     presence: tMember && tMember.presence ? tMember.presence.status : null,
+    activity: profileLib.presenceActivity(tMember),
+    isBooster: isBoosterMember(tMember),
     voiceChannelName: tMember && tMember.voice && tMember.voice.channel ? tMember.voice.channel.name : null,
     now: new Date(),
   });
@@ -849,9 +861,316 @@ async function showProfileCard(interaction, target) {
 /* ---------------- profile guestbook components (stateless, restart-proof) ----------------
  * Same durability rule as the storefront: routing is purely the customId
  * (pf:wall:note|list|submit:<ownerId>). No collectors, no sessions. */
+/* Royal card buttons: EVERY profile option reachable by button/select/
+ * modal under the card (paginated), no typing commands needed. */
+const { StringSelectMenuBuilder } = require('discord.js');
+function pfSelect(field, ownerId, placeholder, options) {
+  const sel = new StringSelectMenuBuilder().setCustomId(profileLib.selId(field, ownerId)).setPlaceholder(placeholder);
+  sel.addOptions(options.slice(0, 25));
+  return new ActionRowBuilder().addComponents(sel);
+}
+function pfModal(field, ownerId, title, label, max = 160, required = true) {
+  const m = new ModalBuilder().setCustomId(profileLib.modalId(field, ownerId)).setTitle(title);
+  m.addComponents(new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId('value').setLabel(label).setStyle(TextInputStyle.Paragraph)
+      .setMaxLength(max).setRequired(required)));
+  return m;
+}
+async function pfRefresh(interaction, ownerId, page = 1) {
+  const rec = store.user(ownerId);
+  let member = null, user = interaction.user;
+  if (interaction.guild) {
+    member = await interaction.guild.members.fetch(ownerId).catch(() => null);
+    if (member) user = member.user;
+  }
+  if (user.id !== ownerId) user = { id: ownerId, username: rec.username || 'Swamp Member' };
+  const view = await profileLib.buildProfileReply({
+    user, rec, member, viewerId: interaction.user.id, page,
+    presence: member && member.presence ? member.presence.status : null,
+    activity: profileLib.presenceActivity(member),
+    isBooster: isBoosterMember(member), now: new Date(),
+  });
+  await interaction.editReply({ embeds: view.embeds, files: view.files, components: view.components });
+}
+async function handleProfileButton(interaction, parsed) {
+  const ownerId = parsed.ownerId;
+  const isOwner = interaction.user.id === ownerId;
+  const ownerRec = store.user(ownerId);
+  const p = profileLib.ensureProfile(ownerRec);
+  const rec = store.user(interaction.user.id);
+  const lvl = xpLib.levelFromXp(ownerRec.xp || 0);
+  const reply = (content, components) => interaction.reply({ content, components: components || [], ephemeral: true });
+  if (parsed.kind === 'page') {
+    await interaction.deferUpdate();
+    await pfRefresh(interaction, ownerId, parsed.page);
+    return;
+  }
+  if (parsed.kind === 'sel') {
+    const value = (interaction.values && interaction.values[0]) || '';
+    if (!isOwner && parsed.field !== 'bond-accept') return reply('That card is not yours to change.');
+    let msg = 'Done.';
+    if (parsed.field === 'background' || parsed.field === 'shop' || parsed.field === 'seasonal') {
+      const before = ownerRec.swampBucks || 0;
+      const r = profileLib.buyProfileBg(ownerRec, p, value);
+      if (!r.ok) return reply(`🖼️ ${r.reason}`);
+      if (r.charged) await bucksBridge.adjust(ownerRec, -r.charged, 'profile background');
+      msg = `🖼️ Background set: **${r.bg.name}**${r.charged ? ` (-${r.charged} Bucks)` : ''}.`;
+    } else if (parsed.field === 'frame') {
+      if (value.startsWith('shop:')) {
+        const fid = value.slice(5);
+        if (!avatarLib.ownsFrame(ownerRec, fid)) return reply('👑 You do not own that frame - /store sells them.');
+        avatarLib.equipFrame(ownerRec, fid); p.levelFrame = null;
+        msg = `👑 Frame equipped: **${avatarLib.frameById(fid).name}**.`;
+      } else {
+        const r = profileLib.equipLevelFrame(p, value, lvl.level);
+        if (!r.ok) return reply(`👑 ${r.reason}`);
+        msg = `👑 Frame equipped: **${r.frame.name}**.`;
+      }
+    } else if (parsed.field === 'title') {
+      ownerRec.activeTitle = value === 'none' ? null : value;
+      msg = value === 'none' ? '✨ Title cleared.' : `✨ Title equipped: **${value}**.`;
+    } else if (parsed.field === 'pet-equip') {
+      if (value === 'none') { p.pet = null; msg = '🐾 Pet unequipped.'; }
+      else {
+        const sp = petsLib.speciesById(value);
+        if (!sp) return reply('🐾 Unknown critter.');
+        if (!p.pet || p.pet.species !== value) p.pet = { species: sp.id, name: sp.name, xp: (p.pet && p.pet.xp) || 0, fedAt: 0, adoptedAt: Date.now() };
+        msg = `🐾 **${p.pet.name}** the ${sp.name} rides beside you on the card.`;
+      }
+    } else if (parsed.field === 'showcase') {
+      // value = featured collectible name, toggles trophy shelf
+      const i = p.featured.indexOf(value);
+      if (i >= 0) { p.featured.splice(i, 1); msg = `📌 Removed **${value}** from the trophy shelf.`; }
+      else if (p.featured.length >= 3) return reply('📌 Trophy shelf holds 3 - tap one on the shelf list to remove it first.');
+      else { p.featured.push(value); msg = `🏆 **${value}** is on your trophy shelf (${p.featured.length}/3).`; }
+    } else if (parsed.field === 'mood') {
+      p.mood = value === 'clear' ? null : value;
+      msg = value === 'clear' ? '🎭 Mood cleared.' : `🎭 Mood: **${profileLib.moodById(value).name}**.`;
+    } else if (parsed.field === 'privacy') {
+      p.privacy[value] = p.privacy[value] === false;
+      msg = `🔐 ${value}: ${p.privacy[value] ? '👁️ shown' : '🔒 hidden'} to other members.`;
+    } else if (parsed.field === 'clan-join') {
+      return reply(`⚔️ Clan joining runs through /faction join - switching costs 50 Bucks with a 7-day cooldown, so the King keeps that one deliberate. Your clan: **${(factionsLib.factionById(ownerRec.faction) || {}).name || 'none yet'}**.`);
+    }
+    store.save();
+    await interaction.deferUpdate().catch(() => {});
+    await pfRefresh(interaction, ownerId, 1).catch(async () => { await interaction.followUp({ content: msg, ephemeral: true }).catch(() => {}); });
+    return;
+  }
+  const action = parsed.action;
+  const ownerOnly = (profileLib.PROFILE_BUTTONS.find(b => b.action === action) || {}).owner;
+  if (ownerOnly && !isOwner) return reply('That button is for the card owner.');
+  switch (action) {
+    case 'achievements': {
+      const titles = titlesLib.ownedTitles(ownerRec);
+      return reply(`🏆 **Achievements**\n${titles.length ? titles.map(t => `• ${t}`).join('\n') : 'None yet - quests, events and collecting unlock them.'}`);
+    }
+    case 'collection': {
+      const u = rewardsLib.ensureUserRewards(ownerRec);
+      const st = rewardsLib.collectionStats(u);
+      const shelf = p.featured.length ? `\n🏆 Trophy shelf: ${p.featured.join(', ')}` : '';
+      return reply(`💎 **Collection** ${st.total}/${st.totalPossible} (${st.percent}%)\n👑 Queens ${st.queens}/13 • 🪡 Dolls ${st.dolls}/13 • ♟️ Kings ${st.kings}/13 • 🧸 Men's dolls ${st.mendolls}/8\n🏺 Relics ${st.relics}/9 • 🎟️ Stickers ${st.stickers}/37 • ⚔️ Clan ${st.clan}/9 • 🎁 Boxes ${st.boxes}${shelf}\nUse /carousel to flip through them.`);
+    }
+    case 'pets': {
+      if (!p.pet) return reply(isOwner ? '🐊 No pet equipped - Page 2 ▶ 🐾 Pet Equip picks your critter.' : '🐊 No pet equipped on this card.');
+      const sp = petsLib.speciesById(p.pet.species);
+      return reply(`🐊 **${p.pet.name}** the ${sp ? sp.name : ''} - Level ${petsLib.petLevel(p.pet)} (${p.pet.xp || 0} XP)\n"${petsLib.petSpeech(p.pet)}"`);
+    }
+    case 'guestbook': {
+      const rows = [];
+      if (!isOwner) rows.push(new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(profileLib.wallNoteId(ownerId)).setLabel('✏️ Sign Guestbook').setStyle(ButtonStyle.Primary)));
+      return reply(`📖 **Guestbook** (${p.wall.length})${p.wall.length ? `\n${profileLib.wallLines(p, 20)}` : ''}`, rows);
+    }
+    case 'gift': {
+      if (isOwner) return reply('🎁 That is your own card - gifts go to other members.');
+      return interaction.showModal(pfModal('gift', ownerId, 'Send a gift', 'Swamp Bucks to send', 10));
+    }
+    case 'rep': {
+      if (isOwner) return reply('⭐ You cannot rep yourself.');
+      const today = xpLib.dateKeyInHalifax(new Date(), tz);
+      if (rec.lastRepGiven === `${today}:${ownerId}`) return reply('⭐ Already repped them today - tomorrow again.');
+      rec.lastRepGiven = `${today}:${ownerId}`;
+      addRep(ownerRec, 1); store.save();
+      return reply(`⭐ +1 Rep to <@${ownerId}> - now ${ownerRec.rep}.`);
+    }
+    case 'like': {
+      const r = profileLib.toggleLike(p, interaction.user.id, ownerId);
+      if (!r.ok) return reply(`❤️ ${r.reason}`);
+      store.save();
+      await interaction.deferUpdate();
+      await pfRefresh(interaction, ownerId, 1);
+      return;
+    }
+    case 'stats':
+      return reply(`📊 **Statistics**\nLevel ${lvl.level} ${ladderTitleFor(lvl.level)} • ${ownerRec.xp || 0} XP\n💬 ${ownerRec.totalMessages || 0} messages • 🎙️ ${ownerRec.totalVoiceMinutes || 0} voice minutes\n🪙 ${ownerRec.swampBucks || 0} Swamp Bucks • 🔥 ${ownerRec.streak || 0} day streak • ⭐ ${ownerRec.rep || 0} Rep\n❤️ ${p.likes.length} likes • 👁️ ${p.visitors} visitors`);
+    case 'clan': {
+      const f = factionsLib.factionById(ownerRec.faction);
+      const theme = profileLib.themeFor(ownerRec, p);
+      return reply(`⚔️ **Clan**: ${f ? `${theme.emoji} ${f.name}` : 'No clan yet'}\n${f ? f.blurb : 'Join one with /faction join.'}\nClan games live in the Clans channel - /clan panel.`);
+    }
+    case 'inventory':
+      return reply(`🔑 **Inventory**\n🎒 ${lootLib.inventoryCount(ownerRec)} loot item(s)${lootLib.inventoryCount(ownerRec) ? `: ${Object.entries(ownerRec.inventory || {}).filter(([, n]) => n > 0).map(([k, n]) => `${k} x${n}`).join(', ')}` : ''}\n🎁 Prize keys: /prize shows yours privately.`);
+    case 'customize':
+      return reply('🎨 **Customize** - every option is a button on Page 2/3 of your card: background, frame, showcase, bio, title, pet, shop, signature, animated, bond, seasonal, holographic, privacy, mood, layout, color, save & post.');
+    case 'background': case 'shop': case 'seasonal': {
+      const opts = profileLib.PROFILE_BACKGROUNDS
+        .filter(b => action === 'background' ? true : action === 'shop' ? b.kind === 'shop' : b.kind !== 'shop')
+        .map(b => ({
+          label: `${b.name}${b.price ? ` - ${b.price} Bucks` : ''}`.slice(0, 100), value: b.id,
+          description: (b.kind === 'clan' ? 'Your clan theme' : b.kind === 'seasonal' ? (profileLib.bgAvailable(b, p) ? 'In season / owned' : 'Out of season') : (p.cardBgsOwned.includes(b.id) ? 'Owned' : 'Buy with Swamp Bucks')).slice(0, 100),
+          default: (p.cardBg || 'clan') === b.id,
+        }));
+      return reply(action === 'shop' ? '🛒 **Background Shop** - pick one, Bucks come off your balance:' : '🖼️ **Change Background** - pick one:', [pfSelect(action, ownerId, '🖼️ Pick a background', opts)]);
+    }
+    case 'frame': {
+      const opts = profileLib.LEVEL_FRAMES.map(f => ({
+        label: `${f.name} (Level ${f.minLevel}+)`, value: f.id,
+        description: lvl.level >= f.minLevel ? 'Unlocked' : `Locked until Level ${f.minLevel}`,
+        default: p.levelFrame === f.id,
+      })).concat(avatarLib.FRAMES.filter(f => avatarLib.ownsFrame(ownerRec, f.id))
+        .map(f => ({ label: `🖼️ ${f.name} (owned)`, value: `shop:${f.id}` })));
+      return reply('👑 **Equip Frame** - level frames unlock as you level:', [pfSelect('frame', ownerId, '👑 Pick a frame', opts)]);
+    }
+    case 'showcase': {
+      const u = rewardsLib.ensureUserRewards(ownerRec);
+      const owned = rewardsLib.ALL_CARDS.filter(cd => rewardsLib.ownedCount(u, cd) > 0);
+      if (!owned.length) return reply('📌 No collectibles yet - mystery boxes and clan games win them, then they can sit on your trophy shelf.');
+      const opts = owned.slice(0, 25).map(cd => ({
+        label: `${p.featured.includes(cd.name) ? '🏆 ' : ''}${cd.name}`.slice(0, 100), value: cd.name,
+        description: `${cd.kind} • ${cd.rarity}${p.featured.includes(cd.name) ? ' • on shelf (tap to remove)' : ''}`,
+      }));
+      return reply(`📌 **Trophy Shelf** (${p.featured.length}/3)${p.featured.length ? `: ${p.featured.join(', ')}` : ''}\nPick a collectible to add/remove:`, [pfSelect('showcase', ownerId, '🏆 Pick a collectible', opts)]);
+    }
+    case 'bio': return interaction.showModal(pfModal('bio', ownerId, 'Edit Bio', 'Your bio (160 max)', 160));
+    case 'signature': return interaction.showModal(pfModal('signature', ownerId, 'Signature', 'Your signature line', 40));
+    case 'color': return interaction.showModal(pfModal('color', ownerId, 'Accent Color', 'Hex color, e.g. #ff7043', 7));
+    case 'title': {
+      const titles = titlesLib.ownedTitles(ownerRec);
+      const opts = [{ label: 'No title', value: 'none' }].concat(titles.slice(0, 24).map(t => ({ label: t.slice(0, 100), value: t, default: ownerRec.activeTitle === t })));
+      return reply('✨ **Equip Title**:', [pfSelect('title', ownerId, '✨ Pick a title', opts)]);
+    }
+    case 'pet-equip': {
+      const opts = petsLib.PET_SPECIES.map(sp => ({ label: `${sp.emoji} ${sp.name}`, value: sp.id, description: sp.blurb.slice(0, 100), default: !!(p.pet && p.pet.species === sp.id) }))
+        .concat([{ label: 'No pet', value: 'none' }]);
+      return reply('🐾 **Pet Equip** - your critter rides beside you on the card:', [pfSelect('pet-equip', ownerId, '🐾 Pick your pet', opts)]);
+    }
+    case 'animated': {
+      p.animated = p.animated === false;
+      store.save();
+      await interaction.deferUpdate();
+      await pfRefresh(interaction, ownerId, 2);
+      return;
+    }
+    case 'bond': {
+      if (p.bond) {
+        return reply(`${profileLib.bondLabel(p)}\nRemove it?`, [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(profileLib.modalId('bond-remove', ownerId)).setLabel('💔 Remove Bond').setStyle(ButtonStyle.Danger))]);
+      }
+      if (p.bondPending && p.bondPending.fromId !== interaction.user.id) {
+        return reply(`💍 **${p.bondPending.fromName}** asked to be ${p.bondPending.type === 'married' ? 'married' : 'best friends'} with you.`, [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(profileLib.modalId('bond-accept', ownerId)).setLabel('✅ Accept').setStyle(ButtonStyle.Success),
+          new ButtonBuilder().setCustomId(profileLib.modalId('bond-decline', ownerId)).setLabel('❌ Decline').setStyle(ButtonStyle.Danger))]);
+      }
+      return interaction.showModal(pfModal('bond', ownerId, 'Marriage / Best Friend', 'Type: married or best-friend + their @name', 60));
+    }
+    case 'holographic': {
+      const holo = profileLib.isHolographic(ownerRec, { isBooster: isBoosterMember(interaction.member) });
+      return reply(holo ? '🌈 **Holographic edition ON** - rainbow sheen sweeps your card (Level 20+ or booster).' : `🌈 Holographic unlocks at Level 20 or while boosting - you are Level ${lvl.level}.`);
+    }
+    case 'privacy': {
+      const opts = ['rank', 'inventory', 'activity', 'balance'].map(f => ({
+        label: `${f}: ${p.privacy[f] === false ? '🔒 hidden' : '👁️ shown'}`, value: f, description: 'Tap to toggle',
+      }));
+      return reply('🔐 **Privacy** - what other members see (you always see all):', [pfSelect('privacy', ownerId, '🔐 Toggle a field', opts)]);
+    }
+    case 'mood': {
+      const opts = profileLib.MOODS.map(m => ({ label: `${m.name} - ${m.blurb}`.slice(0, 100), value: m.id, default: p.mood === m.id }))
+        .concat([{ label: 'Clear my mood', value: 'clear' }]);
+      return reply('🎭 **Mood**:', [pfSelect('mood', ownerId, '🎭 Pick your mood', opts)]);
+    }
+    case 'layout':
+      return reply('🧩 **Layout** - preset + slot picks:', profileLib.buildLayoutControls(ownerId, p.layout));
+    case 'save':
+      return handleProfileComponent(interaction, { kind: 'save', action: 'post', ownerId });
+    default:
+      return reply('🐊 That button is not wired yet.');
+  }
+}
+async function handleProfileButtonModal(interaction, parsed) {
+  const ownerId = parsed.ownerId;
+  const ownerRec = store.user(ownerId);
+  const p = profileLib.ensureProfile(ownerRec);
+  const rec = store.user(interaction.user.id);
+  const isOwner = interaction.user.id === ownerId;
+  if (parsed.field === 'bond-accept' || parsed.field === 'bond-decline' || parsed.field === 'bond-remove') {
+    // these arrive as buttons with modal-kind ids
+    if (parsed.field === 'bond-remove') {
+      if (!isOwner && (!p.bond || p.bond.partnerId !== interaction.user.id)) return interaction.reply({ content: '💔 Only the bonded pair can remove it.', ephemeral: true });
+      const partner = p.bond && store.user(p.bond.partnerId);
+      if (partner) { const pp = profileLib.ensureProfile(partner); if (pp.bond && pp.bond.partnerId === ownerId) pp.bond = null; }
+      p.bond = null; store.save();
+      return interaction.reply({ content: '💔 Bond removed.', ephemeral: true });
+    }
+    if (!isOwner) return interaction.reply({ content: '💍 Only the card owner can answer that.', ephemeral: true });
+    if (parsed.field === 'bond-decline') { p.bondPending = null; store.save(); return interaction.reply({ content: '❌ Bond request declined.', ephemeral: true }); }
+    const pend = p.bondPending;
+    const r = profileLib.acceptBond(p, interaction.user.id, interaction.user.username);
+    if (!r.ok) return interaction.reply({ content: `💍 ${r.reason}`, ephemeral: true });
+    const partnerRec = store.user(pend.fromId);
+    const pp = profileLib.ensureProfile(partnerRec);
+    pp.bond = { type: pend.type, partnerId: ownerId, partnerName: interaction.user.username };
+    pp.bondPending = null;
+    store.save();
+    return interaction.reply({ content: `${pend.type === 'married' ? '💍' : '🤝'} Bonded! It shows on both cards now.`, ephemeral: true });
+  }
+  const value = interaction.fields.getTextInputValue('value').trim();
+  if (parsed.field === 'gift') {
+    const amount = Math.floor(Number(value));
+    if (!amount || amount <= 0) return interaction.reply({ content: '🎁 Send a positive number of Swamp Bucks.', ephemeral: true });
+    if ((rec.swampBucks || 0) < amount) return interaction.reply({ content: `🎁 You have ${rec.swampBucks || 0} Bucks - not enough for ${amount}.`, ephemeral: true });
+    await bucksBridge.adjust(rec, -amount, 'profile gift sent');
+    await bucksBridge.adjust(ownerRec, amount, 'profile gift received');
+    store.save();
+    return interaction.reply({ content: `🎁 Sent **${amount} Swamp Bucks** to <@${ownerId}>.`, ephemeral: true });
+  }
+  if (!isOwner) return interaction.reply({ content: 'That card is not yours to change.', ephemeral: true });
+  if (parsed.field === 'bio') { p.bio = value.slice(0, profileLib.BIO_MAX); store.save(); return interaction.reply({ content: `✍️ Bio set: "${p.bio}"`, ephemeral: true }); }
+  if (parsed.field === 'signature') { p.signature = value.slice(0, 40); store.save(); return interaction.reply({ content: `🖋️ Signature set: *${p.signature}*`, ephemeral: true }); }
+  if (parsed.field === 'color') {
+    if (!/^#[0-9a-fA-F]{6}$/.test(value)) return interaction.reply({ content: '🎨 Give me a hex color like #ff7043.', ephemeral: true });
+    p.favColor = value.toLowerCase(); store.save();
+    return interaction.reply({ content: `🎨 Accent color: **${p.favColor}**.`, ephemeral: true });
+  }
+  if (parsed.field === 'bond') {
+    const m = value.match(/^(married|best-?friend)\s+@?(.+)$/i);
+    if (!m) return interaction.reply({ content: '💍 Write it like: `married @name` or `best-friend @name` (exact username).', ephemeral: true });
+    const type = /married/i.test(m[1]) ? 'married' : 'best-friend';
+    const name = m[2].trim().toLowerCase();
+    let target = null;
+    if (interaction.guild) {
+      const members = await interaction.guild.members.fetch().catch(() => null);
+      if (members) target = members.find(mb => mb.user.username.toLowerCase() === name || (mb.displayName || '').toLowerCase() === name);
+    }
+    if (!target) return interaction.reply({ content: `💍 Could not find a member named "${m[2].trim()}" - exact username, please.`, ephemeral: true });
+    if (target.id === ownerId) return interaction.reply({ content: '💍 You cannot bond with yourself.', ephemeral: true });
+    const tRec = store.user(target.id);
+    const tp = profileLib.ensureProfile(tRec);
+    const r = profileLib.proposeBond(tp, type, ownerId, interaction.user.username);
+    if (!r.ok) return interaction.reply({ content: `💍 ${r.reason}`, ephemeral: true });
+    store.save();
+    return interaction.reply({ content: `💍 Request sent to **${target.user.username}** - they accept from the 💍 button on their own card. No DM sent.`, ephemeral: true });
+  }
+  return interaction.reply({ content: '🐊 Done.', ephemeral: true });
+}
+
+
 async function handleProfileComponent(interaction, parsed) {
-  // Save & post: owner-only. Drops the clean card into this channel as a
-  // permanent post (no pin needed - it just stays there). Saving again
+  if (['btn', 'page', 'sel'].includes(parsed.kind)) return handleProfileButton(interaction, parsed);
+  if (parsed.kind === 'modal') return handleProfileButtonModal(interaction, parsed);
+  // Save & post: owner-only. Drops the clean card ONLY into the set
+  // Swamp Profiles channel (setup panel -> Swamp Profiles page); if unset,
+  // ephemeral notice and nowhere else - never the chat channel. Saving again
   // refreshes the same post in place, so the channel never fills with
   // duplicates; if the old post was deleted, a fresh one goes up.
   if (parsed.kind === 'save') {
@@ -866,17 +1185,24 @@ async function handleProfileComponent(interaction, parsed) {
       user: interaction.user, rec, member: interaction.member,
       viewerId: interaction.user.id,
       presence: interaction.member && interaction.member.presence ? interaction.member.presence.status : null,
+      activity: profileLib.presenceActivity(interaction.member),
+      isBooster: isBoosterMember(interaction.member),
       voiceChannelName: interaction.member && interaction.member.voice && interaction.member.voice.channel ? interaction.member.voice.channel.name : null,
       now: new Date(),
     });
     const payload = { embeds: view.embeds, files: view.files }; // clean: no editor controls on the permanent post
-    const channel = interaction.channel || (interaction.guild ? await interaction.guild.channels.fetch(interaction.channelId).catch(() => null) : null);
+    const profileChannelId = config.profileChannelId;
+    if (!profileChannelId) {
+      await interaction.editReply({ content: '💾 Set the Swamp Profiles channel first: /setup panel → Swamp Profiles page. Your card was not posted anywhere.' });
+      return;
+    }
+    const channel = interaction.guild ? await interaction.guild.channels.fetch(profileChannelId).catch(() => null) : null;
     if (!channel || typeof channel.send !== 'function') {
-      await interaction.editReply({ content: '💾 The King could not find this channel to post in - try /profile view in the profile channel and save there.' });
+      await interaction.editReply({ content: '💾 The King could not find the set Swamp Profiles channel - re-pick it in /setup panel → Swamp Profiles page.' });
       return;
     }
     let posted = null;
-    if (p.postedMessageId && p.postedChannelId) {
+    if (p.postedMessageId && p.postedChannelId === channel.id) {
       const oldChannel = p.postedChannelId === channel.id ? channel : (interaction.guild ? await interaction.guild.channels.fetch(p.postedChannelId).catch(() => null) : null);
       if (oldChannel && oldChannel.messages) {
         const oldMsg = await oldChannel.messages.fetch(p.postedMessageId).catch(() => null);
@@ -886,7 +1212,7 @@ async function handleProfileComponent(interaction, parsed) {
     if (!posted) {
       posted = await channel.send(payload).catch(() => null);
       if (!posted) {
-        await interaction.editReply({ content: '💾 The King could not post your card here - check he can send messages in this channel, then try again.' });
+        await interaction.editReply({ content: '💾 The King could not post your card here - check he can send messages in the Swamp Profiles channel, then try again.' });
         return;
       }
       p.postedMessageId = posted.id;
@@ -918,6 +1244,8 @@ async function handleProfileComponent(interaction, parsed) {
       user: interaction.user, rec, member: interaction.member,
       viewerId: interaction.user.id,
       presence: interaction.member && interaction.member.presence ? interaction.member.presence.status : null,
+      activity: profileLib.presenceActivity(interaction.member),
+      isBooster: isBoosterMember(interaction.member),
       voiceChannelName: interaction.member && interaction.member.voice && interaction.member.voice.channel ? interaction.member.voice.channel.name : null,
       now: new Date(),
     });
@@ -1191,6 +1519,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
+      && (interaction.customId || '').startsWith('throne:')) {
+    try { await throneLib.handleThroneComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) }), interaction); }
+    catch (e) { console.error('[crocodile-king] throne error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The lounge hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if (interaction.isButton()) {
     if ((interaction.customId || '').startsWith('carousel:')) {
       try {
@@ -1245,7 +1579,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isModalSubmit()) {
     const pf = profileLib.parseCustomId(interaction.customId);
     if (pf) {
-      try { await handleProfileModal(interaction, pf); }
+      try { if (pf.kind === 'modal') await handleProfileButtonModal(interaction, pf); else await handleProfileModal(interaction, pf); }
       catch (e) {
         console.error('[crocodile-king] profile modal error:', e);
         if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The note did not stick. Try again - the wall is patient.', ephemeral: true }).catch(() => {});
@@ -1273,6 +1607,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (cmd === 'clan') {
       await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'throne') {
+      await throneLib.handleThroneCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'boosterwall') {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
@@ -1470,6 +1807,44 @@ client.on(Events.InteractionCreate, async (interaction) => {
           const lvl = petsLib.petLevel(p.pet);
           await interaction.reply({ content: `🐾 **${p.pet.name}** the ${species.name} - Level ${lvl} (${p.pet.xp} XP, next at ${petsLib.petXpForNextLevel(p.pet)})\n"${petsLib.petSpeech(p.pet)}"\nHabitat: ${petsLib.habitatById(p.habitat).name}. It levels up as you chat.`, ephemeral: true });
         }
+      } else if (sub === 'background') {
+        const r = profileLib.buyProfileBg(rec, p, interaction.options.getString('theme'));
+        if (!r.ok) { await interaction.reply({ content: `🖼️ ${r.reason}`, ephemeral: true }); return; }
+        if (r.charged) await bucksBridge.adjust(rec, -r.charged, 'profile background');
+        store.save();
+        await interaction.reply({ content: `🖼️ Background set: **${r.bg.name}**${r.charged ? ` (-${r.charged} Bucks)` : ''}. /profile view to see it.`, ephemeral: true });
+      } else if (sub === 'frame') {
+        const r = profileLib.equipLevelFrame(p, interaction.options.getString('frame'), xpLib.levelFromXp(rec.xp || 0).level);
+        if (!r.ok) { await interaction.reply({ content: `👑 ${r.reason}`, ephemeral: true }); return; }
+        store.save();
+        await interaction.reply({ content: `👑 Frame equipped: **${r.frame.name}**.`, ephemeral: true });
+      } else if (sub === 'featured') {
+        const item = (interaction.options.getString('item') || '').trim();
+        if (item) {
+          const u = rewardsLib.ensureUserRewards(rec);
+          const card = rewardsLib.ALL_CARDS.find(cd => cd.name.toLowerCase() === item.toLowerCase());
+          if (!card || rewardsLib.ownedCount(u, card) < 1) { await interaction.reply({ content: `🏆 You do not own "${item}" - trophy shelf holds collectibles you actually won.`, ephemeral: true }); return; }
+          const r = profileLib.setFeatured(p, interaction.options.getInteger('slot'), card.name);
+          if (!r.ok) { await interaction.reply({ content: `🏆 ${r.reason}`, ephemeral: true }); return; }
+        } else profileLib.setFeatured(p, interaction.options.getInteger('slot'), '');
+        store.save();
+        await interaction.reply({ content: `🏆 Trophy shelf: ${p.featured.join(', ') || 'empty'}.`, ephemeral: true });
+      } else if (sub === 'signature') {
+        p.signature = interaction.options.getString('text').trim().slice(0, 40);
+        store.save();
+        await interaction.reply({ content: `🖋️ Signature set: *${p.signature}*`, ephemeral: true });
+      } else if (sub === 'animated') {
+        p.animated = interaction.options.getBoolean('on');
+        store.save();
+        await interaction.reply({ content: p.animated ? '🎞️ Animated card ON - fireflies, fog and shimmer.' : '🎞️ Animated card OFF - still PNG.', ephemeral: true });
+      } else if (sub === 'bond') {
+        const target = interaction.options.getUser('member');
+        if (target.id === interaction.user.id) { await interaction.reply({ content: '💍 You cannot bond with yourself.', ephemeral: true }); return; }
+        const tp = profileLib.ensureProfile(store.user(target.id));
+        const r = profileLib.proposeBond(tp, interaction.options.getString('type'), interaction.user.id, interaction.user.username);
+        if (!r.ok) { await interaction.reply({ content: `💍 ${r.reason}`, ephemeral: true }); return; }
+        store.save();
+        await interaction.reply({ content: `💍 Request sent to **${target.username}** - they accept from the 💍 button on their own card. No DM sent.`, ephemeral: true });
       } else if (sub === 'wall') {
         const action = interaction.options.getString('action');
         if (action === 'list') {
@@ -1513,7 +1888,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     else if (cmd === 'daily') {
       if (interaction.options.getSubcommand(false) === 'streak') {
         const todayKey = xpLib.dateKeyInHalifax(new Date(), tz);
-        await interaction.reply({ content: `🔥 Daily streak: **${rec.streak || 0} day(s)**${rec.lastDailyKey === todayKey ? ' - today already claimed, resets midnight Atlantic.' : ' - /daily claim to keep it burning.'}`, ephemeral: true });
+        await interaction.reply(questCards.withCard({ content: `🔥 Daily streak: **${rec.streak || 0} day(s)**${rec.lastDailyKey === todayKey ? ' - today already claimed, resets midnight Atlantic.' : ' - /daily claim to keep it burning.'}`, ephemeral: true }, 'streaks'));
         return;
       }
       const today = xpLib.dateKeyInHalifax(new Date(), tz);
@@ -1540,7 +1915,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (t) extras += `\n✨ Cosmetic title unlocked: **${t}**`;
       }
       store.save();
-      await interaction.reply(`☀️ Daily claimed: +${r.gained} XP and +20 Swamp Bucks. Streak: **${rec.streak} day(s)**${rec.streak >= 7 ? ' - your +20% streak bonus is LIVE.' : ` - ${7 - rec.streak} more day(s) to the streak bonus.`}${streakRes.shieldUsed ? `\n🛡️ **Streak Shield spent:** you missed a day, and the shield cracked so your streak didn't. ${shopLib.countConsumable(rec, 'streak-shield')} shield(s) left in your pocket.` : ''}${extras}`);
+      await interaction.reply(questCards.withCard(`☀️ Daily claimed: +${r.gained} XP and +20 Swamp Bucks. Streak: **${rec.streak} day(s)**${rec.streak >= 7 ? ' - your +20% streak bonus is LIVE.' : ` - ${7 - rec.streak} more day(s) to the streak bonus.`}${streakRes.shieldUsed ? `\n🛡️ **Streak Shield spent:** you missed a day, and the shield cracked so your streak didn't. ${shopLib.countConsumable(rec, 'streak-shield')} shield(s) left in your pocket.` : ''}${extras}`, 'daily-claim'));
     }
 
     else if (cmd === 'prize') {
@@ -1552,7 +1927,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
       const list = keys.map(k => `• **${k.title}** (courtesy of ${k.sponsor}): \`${k.key}\``).join('\n');
-      await interaction.reply({ content: `🔑 **Your prize keys** — this reply is visible only to you:\n${list}\nKeep them somewhere safe.`, ephemeral: true });
+      await interaction.reply(questCards.withCard({ content: `🔑 **Your prize keys** — this reply is visible only to you:\n${list}\nKeep them somewhere safe.`, ephemeral: true }, 'quest-keys'));
     }
 
     else if (cmd === 'link') {
@@ -1671,7 +2046,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const quest = resetQuestIfNewDay(rec);
       const progress = Math.min(rec.questProgress[quest.type] || 0, quest.target);
       if (sub === 'show') {
-        await interaction.reply(`🎯 **Quest of the day:** ${quest.label}\nProgress: **${progress}/${quest.target}** · Reward: ${quest.rewardXp} XP + ${quest.rewardBucks} Bucks${rec.questClaimedKey === rec.questDayKey ? '\n✅ Already claimed today.' : ''}`);
+        await interaction.reply(questCards.withCard(`🎯 **Quest of the day:** ${quest.label}\nProgress: **${progress}/${quest.target}** · Reward: ${quest.rewardXp} XP + ${quest.rewardBucks} Bucks${rec.questClaimedKey === rec.questDayKey ? '\n✅ Already claimed today.' : ''}`, 'quest-show'));
       } else if (sub === 'claim') {
         if (rec.questClaimedKey === rec.questDayKey) { await interaction.reply({ content: 'Already claimed. One quest, one payday.', ephemeral: true }); return; }
         if ((rec.questProgress[quest.type] || 0) < quest.target) { await interaction.reply({ content: `Not done yet: ${progress}/${quest.target} on "${quest.label}". The swamp is patient. Mostly.`, ephemeral: true }); return; }
@@ -1682,7 +2057,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         addRep(rec, factionsLib.REP_ACTIONS.questClaim); // +5 rep for claiming the daily quest
         const newTitle = titlesLib.unlockAchievement(rec, 'firstQuest');
         store.save();
-        await interaction.reply(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.`);
+        await interaction.reply(questCards.withCard(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.`, 'quest-claim'));
       }
     }
 
@@ -1730,7 +2105,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const items = lootLib.inventoryList(tRec);
       if (!items.length) { await interaction.reply(`${target.username}'s bag is empty. Loot drops from /daily, level-ups and events - and pass holders roll one extra every time. Go get muddy.`); return; }
       const text = items.map(i => `- **${i.name}** x${i.count} (${i.rarity}) - ${i.hint}`).join('\n');
-      await interaction.reply(`🎒 **${target.username}'s inventory** (${lootLib.inventoryCount(tRec)} items)\n${text}`);
+      await interaction.reply(questCards.withCard(`🎒 **${target.username}'s inventory** (${lootLib.inventoryCount(tRec)} items)\n${text}`, 'quest-keys'));
     }
 
     else if (cmd === 'raid') {
@@ -1783,10 +2158,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const q = questgenLib.generateSideQuest({ level: lvl.level, seed: (Date.now() % 100000) + lvl.level });
         rec.sideQuest = { ...q, progress: 0, createdAt: new Date().toISOString() };
         store.save();
-        await interaction.reply(`🗺️ **A side quest from the King's own generator:**\n${q.label}\nReward: **${q.rewardXp} XP + ${q.rewardBucks} Swamp Bucks** (+${factionsLib.REP_ACTIONS.sideQuest} Rep, and a 25% chance at bonus loot on claim). Track it with /sidequest show - it rides the same counters as your daily quest.`);
+        await interaction.reply(questCards.withCard(`🗺️ **A side quest from the King's own generator:**\n${q.label}\nReward: **${q.rewardXp} XP + ${q.rewardBucks} Swamp Bucks** (+${factionsLib.REP_ACTIONS.sideQuest} Rep, and a 25% chance at bonus loot on claim). Track it with /sidequest show - it rides the same counters as your daily quest.`, 'side-quests-start'));
       } else if (sub === 'show') {
         if (!rec.sideQuest) { await interaction.reply({ content: 'No side quest on your hook. Run /sidequest get and the King will compose one for you on the spot.', ephemeral: true }); return; }
-        await interaction.reply(`🗺️ **Your side quest:** ${rec.sideQuest.label}\nProgress: **${rec.sideQuest.progress || 0}/${rec.sideQuest.target}** · Reward: ${rec.sideQuest.rewardXp} XP + ${rec.sideQuest.rewardBucks} Bucks`);
+        await interaction.reply(questCards.withCard(`🗺️ **Your side quest:** ${rec.sideQuest.label}\nProgress: **${rec.sideQuest.progress || 0}/${rec.sideQuest.target}** · Reward: ${rec.sideQuest.rewardXp} XP + ${rec.sideQuest.rewardBucks} Bucks`, 'side-quests-start'));
       } else if (sub === 'claim') {
         if (!rec.sideQuest) { await interaction.reply({ content: 'Nothing to claim. /sidequest get first.', ephemeral: true }); return; }
         if ((rec.sideQuest.progress || 0) < rec.sideQuest.target) { await interaction.reply({ content: `Not done: ${rec.sideQuest.progress || 0}/${rec.sideQuest.target} on "${rec.sideQuest.label}". The swamp provides, but it does not do the work for you.`, ephemeral: true }); return; }
@@ -1799,7 +2174,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         let lootLine = '';
         if (Math.random() < 0.25) { const items = grantLoot(rec, interaction.member, 1); lootLine = `\n🎁 **Bonus loot (the 1-in-4 smiled):** ${lootText(items)}`; }
         store.save();
-        await interaction.reply(`✅ Side quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.sideQuest} Rep.${lootLine}`);
+        await interaction.reply(questCards.withCard(`✅ Side quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.sideQuest} Rep.${lootLine}`, lootLine ? 'side-quest-drops' : 'side-quests-claim'));
       } else if (sub === 'drop') {
         if (!rec.sideQuest) { await interaction.reply({ content: 'No side quest to drop. Clean hook.', ephemeral: true }); return; }
         rec.sideQuest = null; store.save();
@@ -1935,7 +2310,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         store.data.sponsorQuests.push(sq);
         activeSponsorQuestId = sq.id;
         store.save();
-        await interaction.reply(line('sponsorQuest', { sponsor: sq.sponsor, title: sq.title, description: sq.description, xp: sq.rewardXp, bucks: sq.rewardBucks }, Date.now()));
+        await interaction.reply(questCards.withCard(line('sponsorQuest', { sponsor: sq.sponsor, title: sq.title, description: sq.description, xp: sq.rewardXp, bucks: sq.rewardBucks }, Date.now()), 'sponsor-quests'));
       } else if (sub === 'addkey') {
         if (!isAdmin) { await interaction.reply({ content: 'Admins only.', ephemeral: true }); return; }
         const sq = store.data.sponsorQuests.find(q => q.id === activeSponsorQuestId && q.active) || store.data.sponsorQuests.filter(q => q.active).pop();
@@ -1977,7 +2352,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
         sq.awards.push({ userId: target.id, at: new Date().toISOString(), roleGranted, keyAwarded }); // ID + timestamp + award flags only, no private info, never the key
         store.save();
-        await interaction.reply(`**Sponsored** quest complete for <@${target.id}>: +${r.gained} XP, +${sq.rewardBucks} Swamp Bucks and +${factionsLib.REP_ACTIONS.sponsorQuest} Rep, courtesy of ${sq.sponsor}.${roleGranted ? ' Winner role granted.' : ''}${keyAwarded ? ' Their prize key is being held for them: it shows only to them when they run /prize.' : ''}${newTitle ? `\n✨ Cosmetic title unlocked for them: **${newTitle}**` : ''}`);
+        await interaction.reply(questCards.withCard(`**Sponsored** quest complete for <@${target.id}>: +${r.gained} XP, +${sq.rewardBucks} Swamp Bucks and +${factionsLib.REP_ACTIONS.sponsorQuest} Rep, courtesy of ${sq.sponsor}.${roleGranted ? ' Winner role granted.' : ''}${keyAwarded ? ' Their prize key is being held for them: it shows only to them when they run /prize.' : ''}${newTitle ? `\n✨ Cosmetic title unlocked for them: **${newTitle}**` : ''}`, keyAwarded ? 'sponsor-quest-drops' : 'sponsor-quests'));
       } else if (sub === 'report') {
         if (!isAdmin) { await interaction.reply({ content: 'Admins only.', ephemeral: true }); return; }
         const month = new Date().toISOString().slice(0, 7);
@@ -1986,7 +2361,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const text = rows.length
           ? rows.map(q => `- ${q.sponsor}: "${q.title}" - ${q.awards.length} participant award(s), ${q.active ? 'active' : 'closed'}`).join('\n')
           : 'No sponsor quests this month.';
-        await interaction.reply({ content: `📋 **Sponsor report for ${month}** (counts only, no member private info)\nQuests: ${rows.length} · Total participant awards: ${totalAwards}\n${text}`, ephemeral: true });
+        await interaction.reply(questCards.withCard({ content: `📋 **Sponsor report for ${month}** (counts only, no member private info)\nQuests: ${rows.length} · Total participant awards: ${totalAwards}\n${text}`, ephemeral: true }, 'quests-report'));
       }
     }
 
@@ -2008,7 +2383,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const amount = interaction.options.getInteger('amount');
       let tMember = interaction.guild ? await interaction.guild.members.fetch(target.id).catch(() => null) : null;
       const r = await awardXp(target.id, amount, { member: tMember, channelId: interaction.channelId });
-      await interaction.reply(`The Crocodile King writes it in the book: <@${target.id}> gets +${r.gained} XP (base ${amount} x${r.multiplier.multiplier}). Done. No take-backs.`);
+      await interaction.reply(questCards.withCard(`The Crocodile King writes it in the book: <@${target.id}> gets +${r.gained} XP (base ${amount} x${r.multiplier.multiplier}). Done. No take-backs.`, 'give-member-xp'));
     }
 
     else if (cmd === 'giveitem') {

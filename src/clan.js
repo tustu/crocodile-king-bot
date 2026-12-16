@@ -192,11 +192,20 @@ async function handleClanCommand(ctx, interaction) {
   if (sub === 'panel') {
     if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — the command centre is crown business.');
     if (!ctx.config.clanChannelId) return eph('Set the Clans channel first: /setup panel → Clans page.');
-    const msg = await postClan(ctx, interaction.guild, panelPayload(ctx));
-    if (!msg) return eph('Could not post in the set Clans channel.');
-    s.panelMessageId = msg.id; s.panelChannelId = msg.channelId; ctx.store.save();
-    try { await msg.pin(); } catch { /* pin best effort */ }
-    return eph('🐊 Clan command centre posted + pinned in the Clans channel.');
+    let msg = null;
+    if (s.panelMessageId && s.panelChannelId === ctx.config.clanChannelId) {
+      const ch = interaction.guild.channels.cache.get(ctx.config.clanChannelId);
+      const old = ch && ch.messages ? await ch.messages.fetch(s.panelMessageId).catch(() => null) : null;
+      if (old) msg = await old.edit(panelPayload(ctx)).catch(() => null);
+    }
+    if (!msg) {
+      msg = await postClan(ctx, interaction.guild, panelPayload(ctx));
+      if (!msg) return eph('Could not post in the set Clans channel.');
+      s.panelMessageId = msg.id; s.panelChannelId = msg.channelId || ctx.config.clanChannelId; ctx.store.save();
+      try { await msg.pin(); } catch { /* pin best effort */ }
+      return eph('🐊 Clan command centre posted + pinned in the Clans channel.');
+    }
+    return eph('🐊 Clan command centre already posted - refreshed in place, no duplicate.');
   }
   if (sub === 'standings') {
     const rows = standings(ctx);

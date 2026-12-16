@@ -12,7 +12,7 @@ const { LOOT_TABLE } = require('./loot');
 const { SHOP_ITEMS, SELLABLE, SELL_PRICES } = require('./shop');
 const { FRAMES } = require('./avatarframe');
 const { BACKGROUNDS } = require('./backgrounds');
-const { MOODS } = require('./profilecard');
+const { MOODS, PROFILE_BACKGROUNDS, LEVEL_FRAMES } = require('./profilecard');
 const { PET_SPECIES, HABITAT_THEMES } = require('./pets');
 const { buildRewardsCommands } = require('./rewards-commands');
 
@@ -63,6 +63,23 @@ function buildCommands() {
       .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setMaxLength(20))
       .addStringOption(o => o.setName('habitat').setDescription('Habitat strip theme')
         .addChoices(...HABITAT_THEMES.map(h => ({ name: h.name, value: h.id })))))
+    .addSubcommand(s => s.setName('background').setDescription('Royal card background: clan, seasonal, or shop (Swamp Bucks)')
+      .addStringOption(o => o.setName('theme').setDescription('Background').setRequired(true)
+        .addChoices(...PROFILE_BACKGROUNDS.map(b => ({ name: `${b.name}${b.price ? ` - ${b.price} Bucks` : ''}`, value: b.id })))))
+    .addSubcommand(s => s.setName('frame').setDescription('Equip an ornate avatar frame unlocked by level')
+      .addStringOption(o => o.setName('frame').setDescription('Frame').setRequired(true)
+        .addChoices(...LEVEL_FRAMES.map(f => ({ name: `${f.name} (Level ${f.minLevel}+)`, value: f.id })))))
+    .addSubcommand(s => s.setName('featured').setDescription('Trophy shelf: pin up to 3 collectibles on your card')
+      .addIntegerOption(o => o.setName('slot').setDescription('Slot 1-3').setRequired(true))
+      .addStringOption(o => o.setName('item').setDescription('Collectible name you own (blank clears)')))
+    .addSubcommand(s => s.setName('signature').setDescription('Your animated signature line on the card')
+      .addStringOption(o => o.setName('text').setDescription('Signature').setRequired(true).setMaxLength(40)))
+    .addSubcommand(s => s.setName('animated').setDescription('Animated GIF card (fireflies, fog, shimmer) on or off')
+      .addBooleanOption(o => o.setName('on').setDescription('Animated?').setRequired(true)))
+    .addSubcommand(s => s.setName('bond').setDescription('Marriage / best-friend badge (they accept on their card)')
+      .addStringOption(o => o.setName('type').setDescription('Bond type').setRequired(true)
+        .addChoices({ name: 'Married', value: 'married' }, { name: 'Best friend', value: 'best-friend' }))
+      .addUserOption(o => o.setName('member').setDescription('Who').setRequired(true)))
     .addSubcommand(s => s.setName('wall').setDescription('Your guestbook wall - list notes, or remove one (owner or mod)')
       .addStringOption(o => o.setName('action').setDescription('What to do').setRequired(true)
         .addChoices({ name: 'List notes', value: 'list' }, { name: 'Remove a note', value: 'remove' }))
@@ -212,6 +229,11 @@ function buildCommands() {
     .addSubcommand(s => s.setName('revenge').setDescription('Challenge a clan that attacked yours'))
     .addSubcommand(s => s.setName('streak').setDescription('Your daily clan participation streak'))
     .addSubcommand(s => s.setName('trophy').setDescription('Clan trophies and wall of fame')),
+  new SlashCommandBuilder().setName('throne').setDescription('The Croc Throne: exclusive royal lounge, separate from clan')
+    .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the lounge in the Croc Throne channel'))
+    .addSubcommand(s => s.setName('seat').setDescription('Take a seat: your avatar on the throne'))
+    .addSubcommand(s => s.setName('portrait').setDescription('Generate your personalized Royal Portrait'))
+    .addSubcommand(s => s.setName('guestbook').setDescription('Read the royal guestbook')),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

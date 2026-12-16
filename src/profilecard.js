@@ -29,8 +29,8 @@ const backgroundsLib = require('./backgrounds');
 const petsLib = require('./pets');
 const { ladderTitleFor } = require('./config');
 
-const CARD_W = 800;
-const CARD_H = 400;
+const CARD_W = 1200;
+const CARD_H = 675;
 const BIO_MAX = 160;
 const MOOD_MAX = 40;
 const WALL_MAX = 20;
@@ -55,6 +55,18 @@ function blankProfile() {
     layout: { preset: 'classic', petCorner: 'bottom-right', bioPos: 'top', badgesPos: 'top-right' },
     postedMessageId: null, // the permanent card post (Save & post), or null
     postedChannelId: null, // channel holding that post
+    // Royal Swamp Player Card (2026-12-16 redesign)
+    likes: [],             // userIds who liked this card
+    visitors: 0,           // profile view count (not owner)
+    lastVisitorId: null,
+    featured: [],          // up to 3 collectible names, trophy shelf
+    cardBg: null,          // PROFILE_BACKGROUNDS id, or null = clan theme
+    cardBgsOwned: [],      // bought shop/seasonal background ids
+    levelFrame: null,      // LEVEL_FRAMES id equipped, or null
+    signature: '',         // animated signature line
+    animated: true,        // GIF card with fireflies/fog/shimmer
+    bond: null,            // { type:'married'|'best-friend', partnerId, partnerName }
+    bondPending: null,     // { type, fromId, fromName } awaiting accept
   };
 }
 
@@ -68,6 +80,10 @@ function ensureProfile(rec) {
   p.privacy = Object.assign({ rank: true, inventory: true, activity: true, balance: true }, p.privacy || {});
   if (!Array.isArray(p.showcase)) p.showcase = [];
   if (!Array.isArray(p.wall)) p.wall = [];
+  if (!Array.isArray(p.likes)) p.likes = [];
+  if (!Array.isArray(p.featured)) p.featured = [];
+  if (!Array.isArray(p.cardBgsOwned)) p.cardBgsOwned = [];
+  if (typeof p.visitors !== 'number') p.visitors = 0;
   if (!['trading', 'passport'].includes(p.style)) p.style = 'trading';
   p.layout = Object.assign({ preset: 'classic', petCorner: 'bottom-right', bioPos: 'top', badgesPos: 'top-right' }, p.layout || {});
   if (!LAYOUT_PRESETS.some(pr => pr.id === p.layout.preset)) p.layout.preset = 'classic';
@@ -240,7 +256,7 @@ function removeShowcase(profile, slot) {
 }
 const SHOWCASE_ICONS = { achievement: '🏆', title: '✨', loot: '🎒', emoji: '', score: '🎯' };
 function showcaseLines(profile) {
-  if (!profile.showcase.length) return 'Nothing pinned yet - /profile showcase add puts your best on display.';
+  if (!profile.showcase.length) return '';
   return profile.showcase.map((s, i) => `${i + 1}. ${SHOWCASE_ICONS[s.kind] || '📌'} ${s.value}`).join('\n');
 }
 
@@ -263,7 +279,7 @@ function removeWallNote(profile, index, requesterId, ownerId, isMod) {
   return { ok: true, removed };
 }
 function wallLines(profile, count = 3) {
-  if (!profile.wall.length) return 'No notes yet - friends can leave one with the button under the card.';
+  if (!profile.wall.length) return '';
   return profile.wall.slice(0, count).map((n, i) => {
     const stamp = n.stamp ? ` ${n.stamp}` : '';
     return `${i + 1}. "${n.text}" - ${n.name}${stamp}`;
@@ -290,6 +306,14 @@ function parseCustomId(customId) {
   if (parts[1] === 'save' && parts[2] === 'post') {
     return { kind: 'save', action: 'post', ownerId: parts[3] };
   }
+  if (parts[1] === 'btn' && PROFILE_BUTTONS.some(b => b.action === parts[2])) {
+    return { kind: 'btn', action: parts[2], ownerId: parts[3] };
+  }
+  if (parts[1] === 'page' && ['1', '2', '3'].includes(parts[2])) {
+    return { kind: 'page', page: Number(parts[2]), ownerId: parts[3] };
+  }
+  if (parts[1] === 'sel' && parts[2]) return { kind: 'sel', field: parts[2], ownerId: parts[3] };
+  if (parts[1] === 'modal' && parts[2]) return { kind: 'modal', field: parts[2], ownerId: parts[3] };
   return null;
 }
 const wallNoteId = (ownerId) => `pf:wall:note:${ownerId}`;
@@ -366,445 +390,536 @@ async function safeLoad(loadImage, src) {
   try { return await loadImage(src); } catch { return null; }
 }
 
-/* ---------------- the card renderer ----------------
- * ctx: { user, rec, member, viewerId, presence, voiceChannelName, now }
- * Returns an AttachmentBuilder (profile.png). Never throws for missing
- * art - every layer degrades (gradient banner, initial avatar, no pet). */
-async function renderProfileCard(ctx) {
-  const { createCanvas, loadImage } = require('@napi-rs/canvas');
-  const { user, rec } = ctx;
-  const profile = ensureProfile(rec);
-  const now = ctx.now || new Date();
-  const lvl = xpLib.levelFromXp(rec.xp || 0);
-  const rarity = rarityFor(lvl.level);
-  const tod = timeOfDay(now, profile.timezone);
-  const aura = auraColor(profile, ctx.presence);
-  const isOwner = ctx.viewerId === user.id;
-  const show = (field) => isOwner || profile.privacy[field] !== false;
-  const accent = profile.favColor || aura.css;
-  const style = profile.style || 'trading';
+/* ---------------- Royal Swamp Player Card (2026-12-16) ----------------
+ * Collectible card redesign matching the owner's example: THE SWAMP 18+
+ * header, ornate gold frame, avatar in ornate circle, big username,
+ * Level • Title, clan pill + booster gem, glowing XP bar, bottom stats
+ * (Swamp Bucks / Streak / Rep), crowned croc + red moon swamp right.
+ * Clan themes, animated GIF (fireflies/fog/water shimmer, booster border
+ * pulse), trophy shelf, equipped pet, likes/visitors, bond badge,
+ * holographic edition. Public card shows ONLY equipped stuff. */
+const CLAN_THEMES = {
+  'kings-court': { name: "King's Court", emoji: '👑', sky: ['#1a0205', '#4a0710', '#12030a'], moon: '#ff2233', accent: '#e0112f', glow: '#ff3355', gold: '#d4af37', water: '#2a0a12', pill: '#7a0d1e' },
+  'cypress-clan': { name: 'Cypress Clan', emoji: '🌳', sky: ['#02140c', '#0b3d26', '#04150d'], moon: '#b8ffd9', accent: '#17b978', glow: '#3dffb0', gold: '#c9a84c', water: '#06281a', pill: '#0d4d2e' },
+  'glowshroom-circle': { name: 'Glowshroom Circle', emoji: '🍄', sky: ['#12021f', '#3b0a5e', '#0d0221'], moon: '#ff4dff', accent: '#b026ff', glow: '#ff5df2', gold: '#d4af37', water: '#1d0636', pill: '#4a1178' },
+  none: { name: 'No Clan', emoji: '🐊', sky: ['#050d08', '#123524', '#06120c'], moon: '#e8f5d0', accent: '#2e9e5b', glow: '#7dff9e', gold: '#d4af37', water: '#0a2417', pill: '#173d28' },
+};
+function themeFor(rec, profile) {
+  const bg = profile && profile.cardBg ? profileBgById(profile.cardBg) : null;
+  if (bg && bg.theme) return Object.assign({}, CLAN_THEMES[rec.faction] || CLAN_THEMES.none, bg.theme);
+  return CLAN_THEMES[rec.faction] || CLAN_THEMES.none;
+}
+/* Backgrounds: clan (free, auto), seasonal (free in season), shop (Bucks).
+ * Prices builder-set placeholders, flagged in delivery. */
+const PROFILE_BACKGROUNDS = [
+  { id: 'clan', name: 'Clan Theme', kind: 'clan', price: 0 },
+  { id: 'christmas', name: '🎄 Christmas Swamp', kind: 'seasonal', months: [11, 0], price: 0, theme: { sky: ['#0a1410', '#173d2a', '#2a0a12'], moon: '#ffd9d9', accent: '#d92638', glow: '#ff5566' } },
+  { id: 'halloween', name: '🎃 Halloween Murk', kind: 'seasonal', months: [9], price: 0, theme: { sky: ['#140802', '#3d1a05', '#12030a'], moon: '#ff8c1a', accent: '#ff7b00', glow: '#ffa53d' } },
+  { id: 'valentine', name: '💘 Valentine Bayou', kind: 'seasonal', months: [1], price: 0, theme: { sky: ['#1a0210', '#4d0a2e', '#12030a'], moon: '#ff6fa5', accent: '#ff2e7e', glow: '#ff7eb0' } },
+  { id: 'blood-moon', name: '🩸 Blood Moon', kind: 'shop', price: 500, theme: { sky: ['#0d0000', '#3d0505', '#0a0000'], moon: '#ff0000', accent: '#cc0000', glow: '#ff2222' } },
+  { id: 'golden-throne', name: '👑 Golden Throne', kind: 'shop', price: 1000, theme: { sky: ['#171002', '#4d3605', '#120a02'], moon: '#ffd54f', accent: '#f1c40f', glow: '#ffe082' } },
+  { id: 'neon-abyss', name: '🌌 Neon Abyss', kind: 'shop', price: 750, theme: { sky: ['#020617', '#0a2a5e', '#02121f'], moon: '#4dd8ff', accent: '#00b8ff', glow: '#5df2ff' } },
+  { id: 'emerald-mist', name: '🌿 Emerald Mist', kind: 'shop', price: 400, theme: { sky: ['#02140c', '#0b4d33', '#04150d'], moon: '#a7ffcb', accent: '#00c853', glow: '#69f0ae' } },
+];
+function profileBgById(id) { return PROFILE_BACKGROUNDS.find(b => b.id === id) || null; }
+function bgAvailable(bg, profile, now = new Date()) {
+  if (!bg || bg.kind === 'clan') return true;
+  if (bg.kind === 'seasonal') return bg.months.includes(now.getMonth()) || (profile.cardBgsOwned || []).includes(bg.id);
+  return (profile.cardBgsOwned || []).includes(bg.id);
+}
+function buyProfileBg(rec, profile, bgId, now = new Date()) {
+  const bg = profileBgById(bgId);
+  if (!bg) return { ok: false, reason: 'That background is not on the shelf.' };
+  if (bgAvailable(bg, profile, now)) { profile.cardBg = bg.id === 'clan' ? null : bg.id; return { ok: true, bg, charged: 0 }; }
+  if (bg.kind === 'seasonal') return { ok: false, reason: `${bg.name} is out of season right now.` };
+  if ((rec.swampBucks || 0) < bg.price) return { ok: false, reason: `${bg.name} costs ${bg.price} Swamp Bucks - you have ${rec.swampBucks || 0}.` };
+  rec.swampBucks -= bg.price;
+  profile.cardBgsOwned.push(bg.id);
+  profile.cardBg = bg.id;
+  return { ok: true, bg, charged: bg.price };
+}
+/* Ornate avatar frames unlocked by level (plus owned shop frames). */
+const LEVEL_FRAMES = [
+  { id: 'bronze', name: '🥉 Bronze Ring', minLevel: 1, color: '#b08d57' },
+  { id: 'silver', name: '🥈 Silver Ring', minLevel: 5, color: '#cfd8dc' },
+  { id: 'gold', name: '🥇 Royal Gold', minLevel: 10, color: '#f1c40f' },
+  { id: 'ruby', name: '♦️ Ruby Crown Ring', minLevel: 20, color: '#e0112f' },
+  { id: 'emerald', name: '💚 Emerald Royal', minLevel: 35, color: '#00c853' },
+  { id: 'diamond', name: '💎 Diamond Holographic', minLevel: 50, color: '#7df9ff' },
+];
+function levelFrameById(id) { return LEVEL_FRAMES.find(f => f.id === id) || null; }
+function equipLevelFrame(profile, frameId, level) {
+  const f = levelFrameById(frameId);
+  if (!f) return { ok: false, reason: 'That frame is not in the wardrobe.' };
+  if (level < f.minLevel) return { ok: false, reason: `${f.name} unlocks at Level ${f.minLevel} - you are Level ${level}.` };
+  profile.levelFrame = f.id;
+  return { ok: true, frame: f };
+}
+function toggleLike(profile, userId, ownerId) {
+  if (userId === ownerId) return { ok: false, reason: 'You cannot like your own card.' };
+  const i = profile.likes.indexOf(userId);
+  if (i >= 0) { profile.likes.splice(i, 1); return { ok: true, liked: false, count: profile.likes.length }; }
+  profile.likes.push(userId);
+  return { ok: true, liked: true, count: profile.likes.length };
+}
+function recordVisit(profile, viewerId, ownerId) {
+  if (!viewerId || viewerId === ownerId) return profile.visitors;
+  profile.visitors = (profile.visitors || 0) + 1;
+  profile.lastVisitorId = viewerId;
+  return profile.visitors;
+}
+function setFeatured(profile, slot, name) {
+  const i = Math.floor(slot) - 1;
+  if (i < 0 || i > 2) return { ok: false, reason: 'Trophy shelf has 3 slots (1-3).' };
+  const v = String(name || '').trim().slice(0, 40);
+  if (!v) { profile.featured.splice(i, 1); return { ok: true, cleared: true }; }
+  profile.featured[i] = v;
+  profile.featured = profile.featured.filter(Boolean).slice(0, 3);
+  return { ok: true, featured: profile.featured };
+}
+/* Marriage / best-friend: propose -> other accepts (mutual). */
+function proposeBond(profile, type, fromId, fromName) {
+  if (!['married', 'best-friend'].includes(type)) return { ok: false, reason: 'Pick married or best-friend.' };
+  if (profile.bond) return { ok: false, reason: 'Already bonded - remove the bond first.' };
+  profile.bondPending = { type, fromId, fromName: String(fromName || '').slice(0, 32), at: Date.now() };
+  return { ok: true };
+}
+function acceptBond(profile, accepterId, accepterName) {
+  const pend = profile.bondPending;
+  if (!pend) return { ok: false, reason: 'No bond request waiting.' };
+  if (pend.fromId === accepterId) return { ok: false, reason: 'The other member has to accept.' };
+  profile.bond = { type: pend.type, partnerId: pend.fromId, partnerName: pend.fromName };
+  profile.bondPending = null;
+  return { ok: true, bond: profile.bond, accepterName };
+}
+function bondLabel(profile) {
+  if (!profile.bond) return '';
+  return profile.bond.type === 'married' ? `💍 Married to ${profile.bond.partnerName}` : `🤝 Best friends with ${profile.bond.partnerName}`;
+}
+function isHolographic(rec, ctx = {}) {
+  const lvl = xpLib.levelFromXp(rec.xp || 0).level;
+  return lvl >= 20 || !!ctx.isBooster;
+}
+function presenceActivity(member) {
+  try {
+    const acts = (member && member.presence && member.presence.activities) || [];
+    const a = acts.find(x => x && x.name && x.type !== 4) || acts[0];
+    if (!a || !a.name) return '';
+    const verb = { 0: 'Playing', 1: 'Streaming', 2: 'Listening to', 3: 'Watching', 5: 'Competing in' }[a.type] || 'Playing';
+    return `${verb} ${a.name}`.slice(0, 60);
+  } catch { return ''; }
+}
 
-  // ---- resolve the layers, all in parallel ----
+/* ---------------- ALL options as buttons (paginated) ----------------
+ * Every profile feature reachable from buttons/selects under the card.
+ * Page 1 public, page 2 owner customize, page 3 owner more. customId:
+ * pf:btn:<action>:<ownerId> | pf:page:<n>:<ownerId> |
+ * pf:sel:<field>:<ownerId> | pf:modal:<field>:<ownerId> */
+const PROFILE_BUTTONS = [
+  // page 1 - everyone
+  { action: 'achievements', label: '🏆 Achievements', page: 1 },
+  { action: 'collection', label: '💎 Collection', page: 1 },
+  { action: 'pets', label: '🐊 Pets', page: 1 },
+  { action: 'guestbook', label: '📖 Guestbook', page: 1 },
+  { action: 'gift', label: '🎁 Send Gift', page: 1 },
+  { action: 'rep', label: '⭐ Give Rep', page: 1 },
+  { action: 'stats', label: '📊 Statistics', page: 1 },
+  { action: 'clan', label: '⚔️ Clan', page: 1 },
+  { action: 'inventory', label: '🔑 Inventory', page: 1 },
+  { action: 'like', label: '❤️ Like', page: 1 },
+  // page 2 - owner customize
+  { action: 'customize', label: '🎨 Customize Profile', page: 2, owner: true },
+  { action: 'background', label: '🖼️ Change Background', page: 2, owner: true },
+  { action: 'frame', label: '👑 Equip Frame', page: 2, owner: true },
+  { action: 'showcase', label: '📌 Edit Showcase', page: 2, owner: true },
+  { action: 'bio', label: '✍️ Edit Bio', page: 2, owner: true },
+  { action: 'title', label: '✨ Equip Title', page: 2, owner: true },
+  { action: 'pet-equip', label: '🐾 Pet Equip', page: 2, owner: true },
+  { action: 'shop', label: '🛒 Background Shop', page: 2, owner: true },
+  { action: 'signature', label: '🖋️ Signature', page: 2, owner: true },
+  { action: 'animated', label: '🎞️ Animated On/Off', page: 2, owner: true },
+  // page 3 - owner more
+  { action: 'bond', label: '💍 Marriage / Best Friend', page: 3, owner: true },
+  { action: 'seasonal', label: '🎄 Seasonal Edition', page: 3, owner: true },
+  { action: 'holographic', label: '🌈 Holographic', page: 3, owner: true },
+  { action: 'privacy', label: '🔐 Privacy', page: 3, owner: true },
+  { action: 'mood', label: '🎭 Mood', page: 3, owner: true },
+  { action: 'layout', label: '🧩 Layout', page: 3, owner: true },
+  { action: 'color', label: '🎨 Accent Color', page: 3, owner: true },
+  { action: 'save', label: '💾 Save & Post', page: 3, owner: true },
+];
+const btnId = (action, ownerId) => `pf:btn:${action}:${ownerId}`;
+const pageId = (n, ownerId) => `pf:page:${n}:${ownerId}`;
+const selId = (field, ownerId) => `pf:sel:${field}:${ownerId}`;
+const modalId = (field, ownerId) => `pf:modal:${field}:${ownerId}`;
+function buildProfileButtons(ownerId, isOwner, page = 1, profile = null) {
+  const maxPage = isOwner ? 3 : 1;
+  const pg = Math.min(Math.max(1, page), maxPage);
+  const defs = PROFILE_BUTTONS.filter(b => b.page === pg && (!b.owner || isOwner));
+  const rows = [];
+  for (let i = 0; i < defs.length; i += 5) {
+    const row = new ActionRowBuilder();
+    for (const b of defs.slice(i, i + 5)) {
+      let label = b.label;
+      if (b.action === 'like' && profile) label = `❤️ Like (${(profile.likes || []).length})`;
+      row.addComponents(new ButtonBuilder().setCustomId(btnId(b.action, ownerId)).setLabel(label.slice(0, 80))
+        .setStyle(b.action === 'save' ? ButtonStyle.Success : ButtonStyle.Secondary));
+    }
+    rows.push(row);
+  }
+  if (maxPage > 1) {
+    const nav = new ActionRowBuilder();
+    if (pg > 1) nav.addComponents(new ButtonBuilder().setCustomId(pageId(pg - 1, ownerId)).setLabel('◀ Back').setStyle(ButtonStyle.Primary));
+    nav.addComponents(new ButtonBuilder().setCustomId(pageId(pg, ownerId)).setLabel(`Page ${pg}/${maxPage}`).setStyle(ButtonStyle.Secondary).setDisabled(true));
+    if (pg < maxPage) nav.addComponents(new ButtonBuilder().setCustomId(pageId(pg + 1, ownerId)).setLabel('More ▶').setStyle(ButtonStyle.Primary));
+    rows.push(nav);
+  }
+  return rows.slice(0, 5);
+}
+
+/* ---------------- card drawing ---------------- */
+function seededRand(seed) { let s = seed || 12345; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
+function drawScene(c, W, H, theme, phase, bannerImg) {
+  const grad = c.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, theme.sky[0]); grad.addColorStop(0.55, theme.sky[1]); grad.addColorStop(1, theme.sky[2]);
+  c.fillStyle = grad; c.fillRect(0, 0, W, H);
+  if (bannerImg) { drawCover(c, bannerImg, 0, 0, W, H); c.fillStyle = 'rgba(5,2,8,0.62)'; c.fillRect(0, 0, W, H); }
+  // moon + glow (right, behind croc)
+  const mx = W * 0.82, my = H * 0.24, mr = H * 0.13;
+  const mg = c.createRadialGradient(mx, my, mr * 0.3, mx, my, mr * 2.6);
+  mg.addColorStop(0, theme.moon); mg.addColorStop(0.35, theme.glow + '55'); mg.addColorStop(1, 'transparent');
+  c.fillStyle = mg; c.beginPath(); c.arc(mx, my, mr * 2.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = theme.moon; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(0,0,0,0.18)';
+  [[-0.3, -0.2, 0.18], [0.25, 0.3, 0.14], [0.1, -0.45, 0.1]].forEach(([dx, dy, r]) => { c.beginPath(); c.arc(mx + dx * mr, my + dy * mr, r * mr, 0, Math.PI * 2); c.fill(); });
+  // cypress silhouettes + hanging moss
+  const rnd = seededRand(777);
+  c.fillStyle = 'rgba(2,8,5,0.85)';
+  for (let i = 0; i < 9; i++) {
+    const x = (i / 8) * W + (rnd() - 0.5) * 60, tw = 14 + rnd() * 22, top = H * (0.05 + rnd() * 0.12);
+    c.beginPath(); c.moveTo(x - tw, H * 0.78); c.lineTo(x - tw * 0.35, top); c.lineTo(x + tw * 0.35, top); c.lineTo(x + tw, H * 0.78); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(2,8,5,0.7)'; c.lineWidth = 3;
+    for (let m = 0; m < 5; m++) {
+      const mxp = x + (rnd() - 0.5) * 90;
+      c.beginPath(); c.moveTo(mxp, top + rnd() * 40);
+      c.quadraticCurveTo(mxp + Math.sin(phase + m) * 6, top + 90, mxp, top + 130 + rnd() * 70); c.stroke();
+    }
+  }
+  // water + shimmer
+  const wy = H * 0.74;
+  const wg = c.createLinearGradient(0, wy, 0, H);
+  wg.addColorStop(0, theme.water); wg.addColorStop(1, '#020604');
+  c.fillStyle = wg; c.fillRect(0, wy, W, H - wy);
+  c.strokeStyle = theme.glow; c.globalAlpha = 0.35;
+  for (let i = 0; i < 26; i++) {
+    const y = wy + 8 + rnd() * (H - wy - 90);
+    const x = mx - mr * 1.4 + rnd() * mr * 2.8 + Math.sin(phase * 2 + i) * 10;
+    c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 18 + rnd() * 46, y); c.stroke();
+  }
+  c.globalAlpha = 1;
+  // fog bands (drift with phase)
+  for (let i = 0; i < 3; i++) {
+    const fy = H * (0.55 + i * 0.11), off = Math.sin(phase * 0.7 + i * 2) * 60;
+    const fg = c.createLinearGradient(0, fy - 26, 0, fy + 26);
+    fg.addColorStop(0, 'transparent'); fg.addColorStop(0.5, 'rgba(220,230,220,0.13)'); fg.addColorStop(1, 'transparent');
+    c.fillStyle = fg; c.fillRect(off - 80, fy - 26, W + 160, 52);
+  }
+  // fireflies
+  const fr = seededRand(4242);
+  for (let i = 0; i < 42; i++) {
+    const fx = fr() * W + Math.sin(phase * 1.6 + i * 1.7) * 14;
+    const fy = H * 0.15 + fr() * H * 0.6 + Math.cos(phase * 1.3 + i) * 10;
+    const a = 0.35 + 0.65 * Math.abs(Math.sin(phase * 2 + i * 2.3));
+    c.fillStyle = `rgba(255,240,150,${a})`;
+    c.shadowColor = '#ffe97a'; c.shadowBlur = 9;
+    c.beginPath(); c.arc(fx, fy, 2.4, 0, Math.PI * 2); c.fill();
+  }
+  c.shadowBlur = 0;
+}
+function drawCroc(c, W, H, theme) {
+  // Crowned croc head, right side (drawn silhouette with gold crown)
+  const x = W * 0.775, y = H * 0.335, s = (H / 675) * 0.80;
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = '#1d2b18';
+  c.beginPath(); // head + snout pointing left
+  c.moveTo(330, 190); c.quadraticCurveTo(340, 60, 230, 10);
+  c.quadraticCurveTo(120, -30, 40, 30); c.quadraticCurveTo(-120, 55, -190, 85);
+  c.quadraticCurveTo(-205, 105, -180, 118); c.lineTo(30, 128);
+  c.quadraticCurveTo(-60, 150, -150, 168); c.quadraticCurveTo(-185, 185, -150, 200);
+  c.quadraticCurveTo(60, 235, 220, 232); c.quadraticCurveTo(330, 228, 330, 190);
+  c.closePath(); c.fill();
+  c.fillStyle = '#31482a';
+  c.beginPath(); c.ellipse(190, 70, 120, 62, -0.15, 0, Math.PI * 2); c.fill();
+  // scales
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 3;
+  for (let i = 0; i < 7; i++) { c.beginPath(); c.arc(90 + i * 34, 52 + (i % 2) * 26, 20, 0.2, 2.6); c.stroke(); }
+  // teeth
+  c.fillStyle = '#f5ecd7';
+  for (let i = 0; i < 11; i++) {
+    const tx = -175 + i * 30;
+    c.beginPath(); c.moveTo(tx, 122); c.lineTo(tx + 9, 148 + (i % 3) * 5); c.lineTo(tx + 18, 122); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(tx + 6, 176); c.lineTo(tx + 14, 152); c.lineTo(tx + 22, 176); c.closePath(); c.fill();
+  }
+  // eye
+  c.fillStyle = '#ffb300'; c.shadowColor = '#ff8f00'; c.shadowBlur = 14;
+  c.beginPath(); c.arc(120, 48, 13, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
+  c.fillStyle = '#120a02'; c.beginPath(); c.ellipse(120, 48, 4, 11, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#1b2b16'; c.beginPath(); c.arc(-168, 92, 7, 0, Math.PI * 2); c.fill(); // nostril
+  // crown
+  c.translate(205, -38); c.rotate(0.10);
+  c.fillStyle = theme.gold; c.strokeStyle = '#8a6d1f'; c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(-72, 34); c.lineTo(-78, -34); c.lineTo(-38, 2); c.lineTo(-14, -52); c.lineTo(12, 0); c.lineTo(40, -46); c.lineTo(58, 4); c.lineTo(82, -28); c.lineTo(76, 34);
+  c.closePath(); c.fill(); c.stroke();
+  c.fillRect(-72, 34, 148, 20); c.strokeRect(-72, 34, 148, 20);
+  [[-50, 44, theme.accent], [0, 44, '#e0112f'], [50, 44, theme.accent], [-14, -58, '#e0112f'], [40, -52, '#00c853']].forEach(([gx, gy, col]) => {
+    c.fillStyle = col; c.beginPath(); c.arc(gx, gy, 8, 0, Math.PI * 2); c.fill();
+  });
+  c.restore();
+}
+function ornateFrame(c, W, H, theme, pulse) {
+  c.strokeStyle = theme.gold; c.lineWidth = 7;
+  roundRectPath(c, 10, 10, W - 20, H - 20, 26); c.stroke();
+  c.lineWidth = 2; c.strokeStyle = '#8a6d1f';
+  roundRectPath(c, 24, 24, W - 48, H - 48, 18); c.stroke();
+  if (pulse > 0) {
+    c.save(); c.strokeStyle = theme.glow; c.globalAlpha = pulse; c.lineWidth = 4;
+    c.shadowColor = theme.glow; c.shadowBlur = 22;
+    roundRectPath(c, 17, 17, W - 34, H - 34, 22); c.stroke(); c.restore();
+  }
+  // corner gems + flourishes
+  [[26, 26], [W - 26, 26], [26, H - 26], [W - 26, H - 26]].forEach(([x, y]) => {
+    c.fillStyle = theme.accent; c.shadowColor = theme.glow; c.shadowBlur = 12;
+    c.beginPath(); c.moveTo(x, y - 13); c.lineTo(x + 10, y); c.lineTo(x, y + 13); c.lineTo(x - 10, y); c.closePath(); c.fill();
+    c.shadowBlur = 0;
+  });
+}
+async function loadCardImages(ctx, rec, profile) {
+  const { loadImage } = require('@napi-rs/canvas');
   const bannerSrc = profile.bannerUrl
     || (profile.banner && backgroundsLib.backgroundPath(profile.banner))
     || (backgroundsLib.equippedBackground(rec) && backgroundsLib.backgroundPath(backgroundsLib.equippedBackground(rec).id))
     || null;
-  const avatarSrc = user.displayAvatarURL ? user.displayAvatarURL({ extension: 'png', size: 256 }) : null;
+  const avatarSrc = ctx.user.displayAvatarURL ? ctx.user.displayAvatarURL({ extension: 'png', size: 256 }) : null;
   const frame = avatarLib.equippedFrame(rec);
   const pet = profile.pet;
-  const petMood = pet ? resolvePetMood(pet, profile, { ownerStatus: ctx.presence, streak: rec.streak || 0, now: now.getTime() }) : null;
+  const petMood = pet ? resolvePetMood(pet, profile, { ownerStatus: ctx.presence, streak: rec.streak || 0, now: Date.now() }) : null;
   const petSrc = pet && petsLib.speciesById(pet.species) ? petsLib.petSpritePath(pet.species, petMood) : null;
-  const habitatSrc = petsLib.habitatPath(profile.habitat, tod);
-  const [bannerImg, avatarImg, frameImg, petImg, habitatImg] = await Promise.all([
-    safeLoad(loadImage, bannerSrc),
-    safeLoad(loadImage, avatarSrc),
-    safeLoad(loadImage, frame ? avatarLib.framePath(frame.id) : null),
-    safeLoad(loadImage, petSrc),
-    safeLoad(loadImage, habitatSrc),
+  const [bannerImg, avatarImg, frameImg, petImg] = await Promise.all([
+    safeLoad(loadImage, bannerSrc), safeLoad(loadImage, avatarSrc),
+    safeLoad(loadImage, frame ? avatarLib.framePath(frame.id) : null), safeLoad(loadImage, petSrc),
   ]);
-
-  const canvas = createCanvas(CARD_W, CARD_H);
-  const c = canvas.getContext('2d');
-  c.imageSmoothingEnabled = false;
-
-  // ---- (1) background banner ----
-  if (bannerImg) {
-    drawCover(c, bannerImg, 0, 0, CARD_W, CARD_H);
-    c.fillStyle = 'rgba(8, 20, 12, 0.55)';
-    c.fillRect(0, 0, CARD_W, CARD_H);
-  } else {
-    const grad = c.createLinearGradient(0, 0, 0, CARD_H);
-    const stops = {
-      dawn: ['#2b3a67', '#7a4a63', '#1c2b22'],
-      day: ['#1d5c4d', '#2e7d32', '#12291f'],
-      dusk: ['#3b2d5e', '#6b3a52', '#1c2b22'],
-      night: ['#0b1026', '#16213e', '#0a1a12'],
-    }[tod];
-    grad.addColorStop(0, stops[0]);
-    grad.addColorStop(0.55, stops[1]);
-    grad.addColorStop(1, stops[2]);
-    c.fillStyle = grad;
-    c.fillRect(0, 0, CARD_W, CARD_H);
-  }
-  // Habitat strip along the bottom
-  if (habitatImg) c.drawImage(habitatImg, 0, CARD_H - 80, CARD_W, 80);
-
-  // Passport header band
-  const headerH = style === 'passport' ? 46 : 0;
-  if (style === 'passport') {
-    c.fillStyle = 'rgba(5, 15, 10, 0.88)';
-    c.fillRect(0, 0, CARD_W, headerH);
-    c.fillStyle = '#ffd54f';
-    c.font = 'bold 20px sans-serif';
-    c.textAlign = 'left';
-    c.fillText('SWAMP PASSPORT', 28, 31);
-    c.fillStyle = '#a5d6a7';
-    c.font = '16px sans-serif';
-    c.textAlign = 'right';
-    c.fillText('THE SWAMP  •  EST. IN THE MURK', CARD_W - 28, 30);
-    c.textAlign = 'left';
-  }
-
-  // ---- (2) avatar + frame ring ----
-  // The frame PNGs are full squares with a dark centre (they are built for
-  // compositing, not transparency), so the ring is cut out on an offscreen
-  // canvas: keep the outer disc, punch the frame's own hole, draw the
-  // clean ring over the avatar. No dark square ever reaches the card.
-  const AV = 112, ax = 28, ay = 16 + headerH;
-  const acx = ax + AV / 2, acy = ay + AV / 2;
-  c.save();
-  c.beginPath();
-  c.arc(acx, acy, AV / 2, 0, Math.PI * 2);
-  c.clip();
-  if (avatarImg) c.drawImage(avatarImg, ax, ay, AV, AV);
-  else {
-    c.fillStyle = '#2e7d32';
-    c.fillRect(ax, ay, AV, AV);
-    c.fillStyle = '#ffffff';
-    c.font = 'bold 52px sans-serif';
-    c.textAlign = 'center';
-    c.fillText((user.username || '?')[0].toUpperCase(), acx, acy + 18);
-    c.textAlign = 'left';
-  }
-  c.restore();
-  // Equipped frame ring over the avatar (outer 150px, hole per frame def)
-  const RING = 150;
-  if (frameImg && frame) {
-    try {
-      const ring = createCanvas(RING, RING);
-      const rc = ring.getContext('2d');
-      rc.imageSmoothingEnabled = false;
-      rc.drawImage(frameImg, 0, 0, RING, RING);
-      rc.globalCompositeOperation = 'destination-in';
-      rc.beginPath();
-      rc.arc(RING / 2, RING / 2, RING / 2, 0, Math.PI * 2);
-      rc.fill();
-      rc.globalCompositeOperation = 'destination-out';
-      rc.beginPath();
-      rc.arc(RING / 2, RING / 2, (frame.hole || 0.56) * RING / 2, 0, Math.PI * 2);
-      rc.fill();
-      c.drawImage(ring, acx - RING / 2, acy - RING / 2, RING, RING);
-    } catch { /* a broken frame never breaks the card */ }
-  }
-  // Aura glow ring around the framed avatar
-  c.save();
-  c.strokeStyle = aura.css;
-  c.lineWidth = 5;
-  c.shadowColor = aura.css;
-  c.shadowBlur = 16;
-  c.beginPath();
-  c.arc(acx, acy, (frameImg ? RING : AV) / 2 + 2, 0, Math.PI * 2);
-  c.stroke();
-  c.restore();
-
-  // ---- (3) pet base sprite - corner from the layout editor ----
-  const layout = profile.layout || { petCorner: 'bottom-right', bioPos: 'top', badgesPos: 'top-right' };
-  const PET = 128;
-  const petPos = {
-    'bottom-right': { x: CARD_W - 28 - PET, y: CARD_H - 28 - PET, bubble: 'left', nameBelow: false },
-    'bottom-left': { x: 28, y: CARD_H - 28 - PET, bubble: 'above', nameBelow: false },
-    'top-right': { x: CARD_W - 28 - PET, y: 16 + headerH, bubble: 'left', nameBelow: true },
-  }[layout.petCorner] || { x: CARD_W - 28 - PET, y: CARD_H - 28 - PET, bubble: 'left', nameBelow: false };
-  const px0 = petPos.x, py0 = petPos.y;
-  if (petImg) {
-    c.save();
-    c.shadowColor = 'rgba(0,0,0,0.55)';
-    c.shadowBlur = 12;
-    c.shadowOffsetY = 4;
-    c.drawImage(petImg, px0, py0, PET, PET);
-    c.restore();
-  }
-  // Badges collision rule: a pet in the top-right pushes badges down.
-  let badgesPos = layout.badgesPos;
-  if (layout.petCorner === 'top-right' && badgesPos === 'top-right') badgesPos = 'bottom-left';
-  const bioBottom = layout.bioPos === 'bottom';
-  const bioShift = bioBottom ? 44 : 0; // text column rises when the bio moves down
-
-  // ---- (4) text & UI ----
-  const tx = ax + AV + 22; // text column
-  const textColor = '#ffffff';
-  const dimColor = 'rgba(255,255,255,0.78)';
-  // Username
-  c.fillStyle = textColor;
-  c.font = 'bold 34px sans-serif';
-  c.fillText((user.username || 'Swamp Member').slice(0, 24), tx, ay + 40);
-  // Level + ladder title + rarity (trading) / passport number (passport)
-  c.font = 'bold 20px sans-serif';
-  c.fillStyle = style === 'trading' ? rarity.color : '#ffd54f';
-  const levelLine = show('rank')
-    ? `Level ${lvl.level} ${ladderTitleFor(lvl.level)}`
-    : 'Level hidden';
-  c.fillText(levelLine, tx, ay + 68);
-  c.font = '16px sans-serif';
-  c.fillStyle = dimColor;
-  const subLine = style === 'trading'
-    ? `${rarity.name} edition`
-    : `NO. ${(user.id || '').slice(-6) || '000000'}  •  ${rarity.name}`;
-  c.fillText(subLine, tx, ay + 92);
-  // Bio - under the name, or along the bottom (layout editor)
-  const bio = profile.bio || 'No bio yet - /profile bio writes yours.';
-  c.font = '17px sans-serif';
-  c.fillStyle = textColor;
-  if (!bioBottom) {
-    const bioLines = wrapText(c, bio, layout.petCorner === 'top-right' ? 460 : 560).slice(0, 2);
-    bioLines.forEach((ln, i) => c.fillText(ln, tx, ay + 118 + i * 22));
-  }
-  // XP bar
-  const barX = tx, barY = ay + 148 - bioShift, barW = 400, barH = 18;
-  const pct = show('rank') ? Math.max(0, Math.min(1, lvl.xpIntoLevel / Math.max(1, lvl.xpForNext))) : 0;
-  roundRectPath(c, barX, barY, barW, barH, 9);
-  c.fillStyle = 'rgba(0,0,0,0.55)';
-  c.fill();
-  if (pct > 0) {
-    roundRectPath(c, barX, barY, Math.max(18, barW * pct), barH, 9);
-    c.fillStyle = accent;
-    c.fill();
-  }
-  c.font = '14px sans-serif';
-  c.fillStyle = dimColor;
-  c.fillText(show('rank') ? `${lvl.xpIntoLevel}/${lvl.xpForNext} XP to Level ${lvl.level + 1}` : 'XP hidden by the owner', barX, barY + 36);
-  // Stat blocks: three only - the fourth would sit under the pet's speech
-  // bubble in the passport layout. Messages/voice live in the embed field.
-  const stats = [
-    { label: 'Bucks', value: show('balance') ? `${rec.swampBucks || 0}` : 'Hidden' },
-    { label: 'Streak', value: show('activity') ? `${rec.streak || 0} days` : 'Hidden' },
-    { label: 'Rep', value: `${rec.rep || 0}` },
-  ];
-  // A bottom-left pet's speech bubble sits above it - the stats slide right.
-  const statsX = layout.petCorner === 'bottom-left' ? tx + 118 : tx;
-  c.font = 'bold 19px sans-serif';
-  stats.forEach((s, i) => {
-    const sx = statsX + i * 132;
-    c.fillStyle = textColor;
-    c.fillText(s.value, sx, barY + 66);
-    c.font = '13px sans-serif';
-    c.fillStyle = dimColor;
-    c.fillText(s.label, sx, barY + 84);
-    c.font = 'bold 19px sans-serif';
-  });
-  // Faction + title line (capped before the speech bubble's airspace)
-  c.font = '16px sans-serif';
-  c.fillStyle = dimColor;
-  const factionName = (() => {
-    try { return require('./factions').factionById(rec.faction)?.name || 'No faction'; } catch { return 'No faction'; }
-  })();
-  let facLine = `${factionName}  •  ${rec.activeTitle || 'No title yet'}`;
-  while (facLine.length > 4 && c.measureText(facLine).width > 232) facLine = facLine.slice(0, -4) + '...';
-  c.fillText(facLine, tx, barY + 112);
-  // Mood + voice + time line
-  const mood = moodById(profile.mood);
-  const moodText = mood ? `Mood: ${mood.name}` : (ctx.presence ? `Status: ${ctx.presence}` : '');
-  const voiceText = ctx.voiceChannelName ? `In voice: ${ctx.voiceChannelName}` : '';
-  const timeText = `${TIME_LABELS[tod]} • ${localTimeString(now, profile.timezone)}`;
-  c.font = '15px sans-serif';
-  c.fillStyle = aura.css;
-  // Same 232px cap as the faction line - a long voice-channel name must
-  // never run under the pet's speech bubble.
-  let moodLine = [moodText, voiceText].filter(Boolean).join('  •  ') || 'Mood: not set - /moodpick';
-  while (moodLine.length > 4 && c.measureText(moodLine).width > 232) moodLine = moodLine.slice(0, -4) + '...';
-  c.fillText(moodLine, tx, barY + 136);
-  c.fillStyle = dimColor;
-  c.fillText(timeText, tx, barY + 158);
-
-  // Pet name + level + speech bubble (corner-aware)
-  if (pet) {
-    const species = petsLib.speciesById(pet.species);
-    const petName = (pet.name || (species && species.name) || 'Pet').slice(0, 20);
-    const petLvl = petsLib.petLevel(pet);
-    // Bottom-left pet: the name rides beside the sprite (the bubble is
-    // above it); right-side pets keep the name above the sprite.
-    const leftPet = layout.petCorner === 'bottom-left';
-    const rightSide = !leftPet;
-    const nameX = rightSide ? px0 + PET : px0 + PET + 12;
-    c.textAlign = rightSide ? 'right' : 'left';
-    const nameY = leftPet ? py0 + 64 : (petPos.nameBelow ? py0 + PET + 40 : py0 - 12);
-    const subY = leftPet ? py0 + 44 : (petPos.nameBelow ? py0 + PET + 22 : py0 - 34);
-    c.font = '14px sans-serif';
-    c.fillStyle = dimColor;
-    c.fillText(`${species ? species.name : ''}  •  ${petMood}`, nameX, subY);
-    c.font = 'bold 19px sans-serif';
-    c.fillStyle = textColor;
-    c.fillText(`${petName} - Lv ${petLvl}`, nameX, nameY);
-    c.textAlign = 'left';
-    // Speech bubble: left of a right-side pet, above a bottom-left pet
-    const speech = petsLib.petSpeech(pet, now.getTime());
-    c.font = '15px sans-serif';
-    const sLines = wrapText(c, speech, 210).slice(0, 2);
-    const bw = 230, bh = 24 + sLines.length * 19;
-    let bx, by;
-    if (petPos.bubble === 'above') { bx = px0 + 6; by = py0 - bh - 20; }
-    // Bottom-right pet: the bubble hugs the pet's lower half, clear of
-    // the stats row - the passport header band pushes the text column
-    // down into the old py0+6 spot and buried the Rep stat there.
-    // A top-right pet keeps the old spot (its name rides below it).
-    else if (petPos.nameBelow) { bx = px0 - bw - 12; by = py0 + 6; }
-    else { bx = px0 - bw - 12; by = py0 + PET - bh - 6; }
-    c.fillStyle = 'rgba(255,255,255,0.94)';
-    roundRectPath(c, bx, by, bw, bh, 12);
-    c.fill();
-    c.beginPath(); // tail - the 'above' tail points down at the pet's head
-    if (petPos.bubble === 'above') {
-      c.moveTo(bx + 52, by + bh - 2);
-      c.lineTo(bx + 66, by + bh + 14);
-      c.lineTo(bx + 80, by + bh - 2);
-    } else {
-      c.moveTo(bx + bw - 8, by + bh - 14);
-      c.lineTo(bx + bw + 10, by + bh + 2);
-      c.lineTo(bx + bw - 22, by + bh - 2);
-    }
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#1b2b1f';
-    sLines.forEach((ln, i) => c.fillText(ln, bx + 12, by + 22 + i * 19));
-  } else {
-    c.textAlign = layout.petCorner === 'bottom-left' ? 'left' : 'right';
-    c.font = '15px sans-serif';
-    c.fillStyle = dimColor;
-    const noPetX = layout.petCorner === 'bottom-left' ? px0 : px0 + PET;
-    c.fillText('No pet yet - /profile pet adopt', noPetX, petPos.nameBelow ? py0 + PET + 22 : py0 - 14);
-    c.textAlign = 'left';
-  }
-
-  // Bio along the bottom (layout editor) - clear of a bottom-left pet
-  // (whose name rides beside the sprite) and its speech bubble
-  if (bioBottom) {
-    const bbx = layout.petCorner === 'bottom-left' ? 330 : 28;
-    const bbw = layout.petCorner === 'bottom-left' ? 310 : 560;
-    c.font = '17px sans-serif';
-    c.fillStyle = textColor;
-    const bioLines = wrapText(c, bio, bbw).slice(0, 2);
-    bioLines.forEach((ln, i) => c.fillText(ln, bbx, 292 + i * 22));
-  }
-
-  // Badges row (layout editor): trading = gold text line, passport = stamp
-  // circles. Bottom-left badges ride the habitat strip and slide right when
-  // the pet sits bottom-left.
-  const badgeTitles = (rec.unlockedTitles || []).slice(0, 4);
-  if (badgesPos !== 'hidden' && badgeTitles.length) {
-    if (style === 'trading') {
-      let line = badgeTitles.join('  •  ');
-      c.font = 'bold 14px sans-serif';
-      c.fillStyle = '#ffd54f';
-      if (badgesPos === 'top-right') {
-        while (line.length > 4 && c.measureText(line).width > 300) line = line.slice(0, -4) + '...';
-        c.textAlign = 'right';
-        c.fillText(line, CARD_W - 28, ay + 24);
-        c.textAlign = 'left';
-      } else {
-        const bx0 = layout.petCorner === 'bottom-left' ? 180 : 28;
-        while (line.length > 4 && c.measureText(line).width > 400) line = line.slice(0, -4) + '...';
-        c.fillText(line, bx0, 352);
-      }
-    }
-  }
-
-  // Style borders
-  if (style === 'trading') {
-    c.strokeStyle = rarity.color;
-    c.lineWidth = 10;
-    roundRectPath(c, 5, 5, CARD_W - 10, CARD_H - 10, 18);
-    c.stroke();
-    c.strokeStyle = 'rgba(255,215,0,0.55)';
-    c.lineWidth = 2;
-    roundRectPath(c, 14, 14, CARD_W - 28, CARD_H - 28, 12);
-    c.stroke();
-    // Holo shine: two diagonal translucent bands
-    c.save();
-    roundRectPath(c, 5, 5, CARD_W - 10, CARD_H - 10, 18);
-    c.clip();
-    c.fillStyle = 'rgba(255,255,255,0.05)';
-    c.beginPath();
-    c.moveTo(430, 0); c.lineTo(560, 0); c.lineTo(300, CARD_H); c.lineTo(170, CARD_H);
-    c.closePath();
-    c.fill();
-    c.restore();
-  } else {
-    // Passport: double rule border + milestone stamps
-    c.strokeStyle = '#ffd54f';
-    c.lineWidth = 3;
-    c.strokeRect(8, 8 + headerH, CARD_W - 16, CARD_H - 16 - headerH);
-    c.lineWidth = 1;
-    c.strokeRect(14, 14 + headerH, CARD_W - 28, CARD_H - 28 - headerH);
-    // Milestone stamps (layout editor): top-right row, or bottom-left on
-    // the habitat strip (slid right when the pet sits bottom-left).
-    if (badgesPos !== 'hidden') {
-      const stamps = (rec.unlockedTitles || []).slice(0, 4);
-      const bottomRow = badgesPos === 'bottom-left';
-      const startX = bottomRow ? (layout.petCorner === 'bottom-left' ? 180 : 28) : 612;
-      const cy = bottomRow ? 360 : 46 + headerH + 34;
-      const r = bottomRow ? 18 : 22;
-      const gap = bottomRow ? 44 : 52;
-      stamps.forEach((t, i) => {
-        const cx = startX + r + i * gap;
-        c.save();
-        c.strokeStyle = 'rgba(255,213,79,0.85)';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(cx, cy, r, 0, Math.PI * 2);
-        c.stroke();
-        c.fillStyle = 'rgba(255,213,79,0.9)';
-        c.font = 'bold 10px sans-serif';
-        c.textAlign = 'center';
-        const words = String(t).split(' ').slice(0, 2);
-        c.fillText(words[0] || '', cx, cy - 2);
-        c.fillText(words[1] || '', cx, cy + 11);
-        c.textAlign = 'left';
-        c.restore();
-      });
-    }
-  }
-
-  const buf = await canvas.encode('png');
-  return new AttachmentBuilder(buf, { name: 'profile.png' });
+  return { bannerImg, avatarImg, frameImg, frame, petImg, petMood };
 }
-
-/* ---------------- the Discord reply ----------------
- * Image card + a compact embed (showcase + guestbook + aura) + the
- * wall button. Privacy applies to the embed fields the same way. */
+function drawCardFrame(c, W, H, ctx, imgs, phase) {
+  const { user, rec } = ctx;
+  const profile = ensureProfile(rec);
+  const theme = themeFor(rec, profile);
+  const lvl = xpLib.levelFromXp(rec.xp || 0);
+  const isOwner = ctx.viewerId === user.id;
+  const show = (f) => isOwner || profile.privacy[f] !== false;
+  const booster = !!ctx.isBooster;
+  const holo = isHolographic(rec, ctx);
+  const S = W / 1200;
+  c.save(); c.scale(S, S);
+  const w = 1200, h = 675;
+  drawScene(c, w, h, theme, phase, imgs.bannerImg);
+  drawCroc(c, w, h, theme);
+  // dark panel left for readability
+  const pg = c.createLinearGradient(0, 0, w * 0.72, 0);
+  pg.addColorStop(0, 'rgba(0,0,0,0.72)'); pg.addColorStop(1, 'transparent');
+  c.fillStyle = pg; c.fillRect(0, 0, w * 0.72, h);
+  // header
+  c.textAlign = 'center'; c.fillStyle = theme.gold;
+  c.font = 'bold 34px Georgia, serif';
+  c.fillText('✦ THE SWAMP 18+ ✦', w / 2, 58);
+  c.strokeStyle = theme.gold; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(w / 2 - 260, 74); c.lineTo(w / 2 + 260, 74); c.stroke();
+  // avatar ornate circle
+  const acx = 185, acy = 235, ar = 118;
+  c.save();
+  c.beginPath(); c.arc(acx, acy, ar, 0, Math.PI * 2); c.clip();
+  if (imgs.avatarImg) c.drawImage(imgs.avatarImg, acx - ar, acy - ar, ar * 2, ar * 2);
+  else {
+    c.fillStyle = theme.pill; c.fillRect(acx - ar, acy - ar, ar * 2, ar * 2);
+    c.fillStyle = '#fff'; c.font = 'bold 110px Georgia, serif'; c.textAlign = 'center';
+    c.fillText((user.username || '?')[0].toUpperCase(), acx, acy + 40);
+  }
+  c.restore();
+  const lf = levelFrameById(profile.levelFrame);
+  const ringCol = lf ? lf.color : theme.gold;
+  c.strokeStyle = ringCol; c.lineWidth = 9; c.shadowColor = ringCol; c.shadowBlur = 16;
+  c.beginPath(); c.arc(acx, acy, ar + 6, 0, Math.PI * 2); c.stroke(); c.shadowBlur = 0;
+  c.strokeStyle = '#8a6d1f'; c.lineWidth = 3;
+  c.beginPath(); c.arc(acx, acy, ar + 17, 0, Math.PI * 2); c.stroke();
+  for (let i = 0; i < 12; i++) { // ornate beads
+    const a = (i / 12) * Math.PI * 2 + phase * 0.15;
+    c.fillStyle = i % 3 === 0 ? theme.accent : theme.gold;
+    c.beginPath(); c.arc(acx + Math.cos(a) * (ar + 17), acy + Math.sin(a) * (ar + 17), 6, 0, Math.PI * 2); c.fill();
+  }
+  if (imgs.frameImg && imgs.frame) { // owned shop frame ring over avatar
+    try {
+      const { createCanvas } = require('@napi-rs/canvas');
+      const R = 300, ring = createCanvas(R, R), rc = ring.getContext('2d');
+      rc.drawImage(imgs.frameImg, 0, 0, R, R);
+      rc.globalCompositeOperation = 'destination-in';
+      rc.beginPath(); rc.arc(R / 2, R / 2, R / 2, 0, Math.PI * 2); rc.fill();
+      rc.globalCompositeOperation = 'destination-out';
+      rc.beginPath(); rc.arc(R / 2, R / 2, (imgs.frame.hole || 0.56) * R / 2, 0, Math.PI * 2); rc.fill();
+      c.drawImage(ring, acx - R / 2, acy - R / 2, R, R);
+    } catch { /* frame never breaks card */ }
+  }
+  // username + level/title
+  c.textAlign = 'left'; c.fillStyle = '#fff8e7';
+  let nameSize = 84;
+  const uname = (user.username || 'Swamp Member').slice(0, 24);
+  do { c.font = `bold ${nameSize}px Georgia, serif`; nameSize -= 4; } while (c.measureText(uname).width > 560 && nameSize > 36);
+  c.shadowColor = 'rgba(0,0,0,0.8)'; c.shadowBlur = 8;
+  c.fillText(uname, 345, 215); c.shadowBlur = 0;
+  c.font = 'bold 37px Georgia, serif'; c.fillStyle = theme.gold;
+  const title = rec.activeTitle || ladderTitleFor(lvl.level);
+  c.fillText(show('rank') ? `Level ${lvl.level}  •  ${title}` : title, 348, 268);
+  // clan pill + booster
+  const pillY = 292;
+  c.font = 'bold 27px sans-serif';
+  const clanText = `${theme.emoji} ${theme.name}`;
+  const pillW = c.measureText(clanText).width + 44;
+  roundRectPath(c, 345, pillY, pillW, 46, 23);
+  c.fillStyle = theme.pill; c.fill();
+  c.strokeStyle = theme.gold; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#fff'; c.fillText(clanText, 367, pillY + 32);
+  if (booster) {
+    c.fillStyle = '#7df9ff'; c.font = 'bold 27px sans-serif';
+    c.fillText('💎 Swamp Booster', 345 + pillW + 22, pillY + 32);
+  }
+  // bio / activity / bond / signature - only if set
+  let ty = 382;
+  c.font = '25px sans-serif'; c.fillStyle = 'rgba(255,248,231,0.92)';
+  if (profile.bio) { wrapText(c, profile.bio, 540).slice(0, 2).forEach(ln => { c.fillText(ln, 348, ty); ty += 31; }); }
+  const activity = ctx.activity || presenceActivity(ctx.member);
+  if (activity) { c.fillStyle = theme.glow; c.font = '23px sans-serif'; c.fillText(`🎧 ${activity}`, 348, ty); ty += 30; }
+  const bond = bondLabel(profile);
+  if (bond) { c.fillStyle = '#ffb7d5'; c.font = 'bold 24px sans-serif'; c.fillText(bond, 348, ty); ty += 30; }
+  if (profile.signature) {
+    c.save(); c.translate(348, ty + 6); c.rotate(-0.03);
+    c.font = 'italic bold 30px Georgia, serif';
+    c.fillStyle = `rgba(255,213,79,${0.75 + 0.25 * Math.sin(phase * 2)})`;
+    c.fillText(profile.signature.slice(0, 40), 0, 0); c.restore(); ty += 34;
+  }
+  // XP bar glowing
+  const barX = 70, barY = 452, barW = 700, barH = 30;
+  c.font = 'bold 25px sans-serif'; c.fillStyle = theme.gold; c.textAlign = 'left';
+  if (show('rank')) c.fillText(`${lvl.xpIntoLevel} / ${lvl.xpForNext} XP`, barX, barY - 14);
+  c.textAlign = 'right';
+  if (show('rank')) c.fillText(`Level ${lvl.level + 1}`, barX + barW, barY - 14);
+  c.textAlign = 'left';
+  roundRectPath(c, barX, barY, barW, barH, 15);
+  c.fillStyle = 'rgba(0,0,0,0.65)'; c.fill();
+  c.strokeStyle = theme.gold; c.lineWidth = 2; c.stroke();
+  const pct = show('rank') ? Math.max(0, Math.min(1, lvl.xpIntoLevel / Math.max(1, lvl.xpForNext))) : 0;
+  if (pct > 0) {
+    const xg = c.createLinearGradient(barX, 0, barX + barW, 0);
+    xg.addColorStop(0, theme.accent); xg.addColorStop(1, theme.glow);
+    roundRectPath(c, barX + 3, barY + 3, Math.max(24, (barW - 6) * pct), barH - 6, 12);
+    c.fillStyle = xg; c.shadowColor = theme.glow; c.shadowBlur = 18 + Math.sin(phase * 3) * 7;
+    c.fill(); c.shadowBlur = 0;
+  }
+  // trophy shelf - only if featured
+  if (profile.featured.length) {
+    c.font = 'bold 22px sans-serif'; c.fillStyle = theme.gold;
+    c.fillText('🏆 Trophy Shelf', 800, 452);
+    profile.featured.slice(0, 3).forEach((f, i) => {
+      const fx = 800 + i * 122;
+      roundRectPath(c, fx, 466, 112, 62, 10);
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.fill();
+      c.strokeStyle = theme.gold; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#fff8e7'; c.font = 'bold 17px sans-serif'; c.textAlign = 'center';
+      wrapText(c, f, 100).slice(0, 2).forEach((ln, j) => c.fillText(ln, fx + 56, 492 + j * 20));
+      c.textAlign = 'left';
+    });
+  }
+  // equipped pet beside member - only if pet
+  if (profile.pet && imgs.petImg) {
+    c.drawImage(imgs.petImg, 800, 330, 104, 104);
+    c.font = 'bold 21px sans-serif'; c.fillStyle = '#fff8e7';
+    c.fillText(`${(profile.pet.name || 'Pet').slice(0, 16)} Lv ${petsLib.petLevel(profile.pet)}`, 800, 458 - (profile.featured.length ? 118 : 0));
+  }
+  // bottom stats bar
+  const sy = 545;
+  roundRectPath(c, 42, sy, w - 84, 96, 16);
+  c.fillStyle = 'rgba(3,6,4,0.88)'; c.fill();
+  c.strokeStyle = theme.gold; c.lineWidth = 2; c.stroke();
+  const stats = [
+    { icon: '🪙', value: show('balance') ? `${rec.swampBucks || 0}` : 'Hidden', label: 'Swamp Bucks' },
+    { icon: '🔥', value: show('activity') ? `${rec.streak || 0} Day${rec.streak === 1 ? '' : 's'}` : 'Hidden', label: 'Streak' },
+    { icon: '⭐', value: `${rec.rep || 0}`, label: 'Rep' },
+  ];
+  stats.forEach((st, i) => {
+    const sx = 90 + i * 370;
+    c.font = '44px sans-serif'; c.fillText(st.icon, sx, sy + 62);
+    c.font = 'bold 46px Georgia, serif'; c.fillStyle = '#fff8e7';
+    c.fillText(st.value, sx + 66, sy + 52);
+    c.font = '23px sans-serif'; c.fillStyle = theme.gold;
+    c.fillText(st.label, sx + 68, sy + 82);
+    if (i < 2) { c.strokeStyle = 'rgba(212,175,55,0.5)'; c.beginPath(); c.moveTo(sx + 330, sy + 16); c.lineTo(sx + 330, sy + 80); c.stroke(); }
+  });
+  // likes / visitors / holo
+  c.font = 'bold 22px sans-serif'; c.fillStyle = 'rgba(255,248,231,0.9)'; c.textAlign = 'right';
+  const meta = [`❤️ ${(profile.likes || []).length}`, `👁️ ${profile.visitors || 0}`];
+  if (holo) meta.push('🌈 HOLOGRAPHIC');
+  c.fillText(meta.join('   '), w - 52, 108);
+  c.textAlign = 'left';
+  if (holo) { // rainbow sheen sweeping
+    c.save(); roundRectPath(c, 10, 10, w - 20, h - 20, 26); c.clip();
+    const off = ((phase * 180) % 1600) - 400;
+    const hg = c.createLinearGradient(off, 0, off + 420, h);
+    hg.addColorStop(0, 'transparent'); hg.addColorStop(0.3, 'rgba(255,0,128,0.10)');
+    hg.addColorStop(0.5, 'rgba(0,255,255,0.13)'); hg.addColorStop(0.7, 'rgba(255,255,0,0.10)'); hg.addColorStop(1, 'transparent');
+    c.fillStyle = hg; c.fillRect(0, 0, w, h); c.restore();
+  }
+  ornateFrame(c, w, h, theme, booster ? 0.45 + 0.4 * Math.sin(phase * 3) : 0);
+  c.restore();
+}
+async function renderProfileCard(ctx) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const profile = ensureProfile(ctx.rec);
+  const imgs = await loadCardImages(ctx, ctx.rec, profile);
+  const animated = profile.animated !== false && ctx.animated !== false;
+  if (animated) {
+    try {
+      const { encodeGif } = require('./carousel');
+      const W = 800, H = 450, frames = [];
+      for (let i = 0; i < 6; i++) {
+        const canvas = createCanvas(W, H);
+        drawCardFrame(canvas.getContext('2d'), W, H, ctx, imgs, i * (Math.PI / 3));
+        frames.push({ data: canvas.getContext('2d').getImageData(0, 0, W, H).data, delay: 18 });
+      }
+      return new AttachmentBuilder(encodeGif(W, H, frames), { name: 'profile.gif' });
+    } catch { /* fall through to PNG */ }
+  }
+  const canvas = createCanvas(CARD_W, CARD_H);
+  drawCardFrame(canvas.getContext('2d'), CARD_W, CARD_H, ctx, imgs, 0.8);
+  return new AttachmentBuilder(await canvas.encode('png'), { name: 'profile.png' });
+}
 async function buildProfileReply(ctx) {
   const { user, rec } = ctx;
   const profile = ensureProfile(rec);
   const attachment = await renderProfileCard(ctx);
   const isOwner = ctx.viewerId === user.id;
-  const show = (field) => isOwner || profile.privacy[field] !== false;
   const lvl = xpLib.levelFromXp(rec.xp || 0);
-  const rarity = rarityFor(lvl.level);
-  const aura = auraColor(profile, ctx.presence);
-  const embedColor = profile.favColor
-    ? parseInt(profile.favColor.replace('#', ''), 16)
-    : aura.color;
-  const booksLine = [
-    show('activity') ? `💬 ${rec.totalMessages || 0} messages` : '💬 activity hidden',
-    show('activity') ? `🎙️ ${rec.totalVoiceMinutes || 0} voice minutes` : null,
-    show('inventory') ? `🎒 ${lootLib.inventoryCount(rec)} loot item(s)` : '🎒 bag hidden',
-    rec.activeTitle ? `✨ ${rec.activeTitle}` : null,
-  ].filter(Boolean).join('  •  ');
+  const theme = themeFor(rec, profile);
+  const ext = attachment.name.endsWith('.gif') ? 'gif' : 'png';
   const embed = new EmbedBuilder()
-    .setTitle(`🐊 ${user.username}'s Swamp Card`)
-    .setColor(embedColor)
-    .setImage('attachment://profile.png')
-    .addFields(
-      { name: '📊 Swamp Books', value: booksLine || 'The books are quiet.', inline: false },
-      { name: '📌 Showcase', value: showcaseLines(profile), inline: false },
-      { name: '📖 Guestbook', value: wallLines(profile, 3), inline: false },
-    )
-    .setFooter({ text: `${rarity.name} edition • ${profile.style === 'passport' ? 'Swamp Passport' : 'Swamp Trading Card'} • Level ${lvl.level} ${ladderTitleFor(lvl.level)}${isOwner ? '' : ' • Some stats may be hidden by the owner'}` });
-
-  const row = new ActionRowBuilder();
-  if (!isOwner) {
-    row.addComponents(new ButtonBuilder().setCustomId(wallNoteId(user.id)).setLabel('✏️ Leave a note').setStyle(ButtonStyle.Primary));
-  } else {
-    // The owner's card carries Save & post: it drops the clean card into
-    // the channel as a permanent post (no pin needed - it just stays
-    // there). Saving again updates the same post in place.
-    if (profile.wall.length) row.addComponents(new ButtonBuilder().setCustomId(wallListId(user.id)).setLabel(`📖 Guestbook (${profile.wall.length})`).setStyle(ButtonStyle.Secondary));
-    row.addComponents(new ButtonBuilder().setCustomId(saveId(user.id)).setLabel('💾 Save & post').setStyle(ButtonStyle.Success));
-  }
-  const components = row.components.length ? [row] : [];
-  // The owner's own card carries the layout editor: preset + per-element
-  // slot picks, re-rendering live on every pick. Strangers never see it.
-  if (isOwner) components.push(...buildLayoutControls(user.id, profile.layout));
-  return { embeds: [embed], files: [attachment], components };
+    .setTitle(`👑 ${user.username} — Royal Swamp Player Card`)
+    .setColor(parseInt(theme.accent.replace('#', ''), 16))
+    .setImage(`attachment://profile.${ext}`)
+    .setFooter({ text: `${theme.name} • Level ${lvl.level} ${ladderTitleFor(lvl.level)}${isHolographic(rec, ctx) ? ' • 🌈 Holographic edition' : ''} • ❤️ ${(profile.likes || []).length} • 👁️ ${profile.visitors || 0}` });
+  // Only equipped stuff - no empty showcase/guestbook/bio/pet fields.
+  const fields = [];
+  if (profile.showcase.length) fields.push({ name: '📌 Showcase', value: showcaseLines(profile), inline: false });
+  if (profile.wall.length) fields.push({ name: '📖 Guestbook', value: wallLines(profile, 3), inline: false });
+  if (fields.length) embed.addFields(fields);
+  return { embeds: [embed], files: [attachment], components: buildProfileButtons(user.id, isOwner, ctx.page || 1, profile) };
 }
 
 module.exports = {
@@ -819,5 +934,9 @@ module.exports = {
   parseCustomId, wallNoteId, wallListId, wallSubmitId, layoutId, saveId,
   LAYOUT_PRESETS, layoutPresetById, applyLayoutPreset, setLayoutField, layoutPresetLabel,
   buildLayoutControls,
+  CLAN_THEMES, themeFor, PROFILE_BACKGROUNDS, profileBgById, bgAvailable, buyProfileBg,
+  LEVEL_FRAMES, levelFrameById, equipLevelFrame, toggleLike, recordVisit, setFeatured,
+  proposeBond, acceptBond, bondLabel, isHolographic, presenceActivity,
+  PROFILE_BUTTONS, btnId, pageId, selId, modalId, buildProfileButtons,
   renderProfileCard, buildProfileReply,
 };

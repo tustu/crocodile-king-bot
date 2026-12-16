@@ -30,6 +30,7 @@ const {
   ButtonStyle, PermissionFlagsBits, ChannelType,
 } = require('discord.js');
 const xpLib = require('./xp');
+const questCards = require('./questcards');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'rewards');
 const asset = (...parts) => path.join(ASSET_DIR, ...parts);
@@ -286,7 +287,7 @@ function blankUserRewards() {
     boosterSince: null, vipUntil: 0, vipHistory: [],
     counts: 0, highestCount: 0, countingBucks: 0,
     tradesDone: 0, giftsGiven: 0, eventsAttended: 0, hostCount: 0,
-    dropsWon: 0, boxesWon: 0, rolesOwned: [], colourRoleId: null, colourHex: null,
+    dropsWon: 0, boxesWon: 0, rolesOwned: [], rolesAnnounced: [], colourRoleId: null, colourHex: null,
     rewardHistory: [], seasonal: {},
   };
 }
@@ -561,6 +562,15 @@ async function checkAchievements(ctx, guild, member, rec) {
     if (rec.unlockedTitles.includes(a.title)) continue;
     if (!achievementMet(a.key, u, ctx, member)) continue;
     rec.unlockedTitles.push(a.title);
+    const rid = rewardRoleId(ctx, a.key);
+    const alreadyHas = !!(rid && member && member.roles && member.roles.cache.has(rid));
+    if (!Array.isArray(u.rolesAnnounced)) u.rolesAnnounced = [...(u.rolesOwned||[])];
+    if (alreadyHas || u.rolesAnnounced.includes(a.key)) {
+      if (!u.rolesOwned.includes(a.key)) u.rolesOwned.push(a.key);
+      if (!u.rolesAnnounced.includes(a.key)) u.rolesAnnounced.push(a.key);
+      continue; // already set: silent, no re-announce on setup re-run
+    }
+    u.rolesAnnounced.push(a.key);
     fresh.push(a);
     await grantRewardRole(ctx, guild, member, a.key);
     recordHistory(u, `Unlocked title + role: ${a.title}`);
@@ -611,7 +621,7 @@ function revealGifFor(result) {
 }
 /** Animated reveal: shaking box + firecrackers first, then both cards.
  *  The box itself is never opened - it joins the collection sealed. */
-async function sendReveal(interaction, result, member) {
+async function sendReveal(interaction, result, member, cardKey) {
   const gif = attach(revealGifFor(result), 'mystery-box-reveal.gif');
   const shake = embed('🎁 Mystery Box won!',
     `<@${member.id}> won a **${result.design.name}**!\n` +
@@ -621,7 +631,7 @@ async function sendReveal(interaction, result, member) {
     '\nThe sealed box shakes... firecrackers pop... the collectibles are revealed!',
     SWAMP_PURPLE);
   if (gif) shake.setImage('attachment://mystery-box-reveal.gif');
-  await reply(interaction, { embeds: [shake], files: gif ? [gif] : [] });
+  await reply(interaction, cardKey ? questCards.withCard({ embeds: [shake], files: gif ? [gif] : [] }, cardKey) : { embeds: [shake], files: gif ? [gif] : [] });
   await new Promise(r => setTimeout(r, 2500));
   const won = result.won || [result.queen, result.doll].filter(Boolean);
   const best = won.reduce((a, c) => (RARITY_RANK[c.rarity] > RARITY_RANK[a.rarity] ? c : a), won[0]);
@@ -917,7 +927,7 @@ async function handleMens(ctx, interaction, kinds) {
 }
 
 /* ---------------- mysterybox commands ---------------- */
-async function claimSpawnedBox(ctx, interaction, spawnId) {
+async function claimSpawnedBox(ctx, interaction, spawnId, cardKey = 'mystery-box-claim') {
   const state = stateOf(ctx);
   const spawn = activeBoxSpawns(state).find(s => s.id === spawnId)
     || activeBoxSpawns(state)[0];
@@ -935,7 +945,7 @@ async function claimSpawnedBox(ctx, interaction, spawnId) {
   const rec = recOf(ctx, interaction.user.id);
   const result = await winBox(ctx, interaction.guild, interaction.member, rec, spawn.design, 'box drop claim');
   save(ctx);
-  await sendReveal(interaction, result, interaction.user);
+  await sendReveal(interaction, result, interaction.user, cardKey);
   return true;
 }
 async function handleMysterybox(ctx, interaction) {
@@ -1302,8 +1312,8 @@ async function handleWeekly(ctx, interaction) {
   recordHistory(u, 'Claimed weekly reward (+100 Swamp Bucks)');
   const fresh = await checkAchievements(ctx, interaction.guild, interaction.member, rec);
   save(ctx);
-  await reply(interaction,
-    `📅 Weekly reward claimed: **+100 Swamp Bucks**. Balance: **${rec.swampBucks}**.` + achievementLine(fresh));
+  await reply(interaction, questCards.withCard(
+    `📅 Weekly reward claimed: **+100 Swamp Bucks**. Balance: **${rec.swampBucks}**.` + achievementLine(fresh), 'weekly-claim'));
   return true;
 }
 async function claimDrop(ctx, interaction, dropId) {
@@ -1329,7 +1339,7 @@ async function claimDrop(ctx, interaction, dropId) {
   const fresh = await checkAchievements(ctx, interaction.guild, interaction.member, rec);
   save(ctx);
   if (applied.boxResult) { await sendReveal(interaction, applied.boxResult, interaction.user); return true; }
-  await reply(interaction, `🎉 <@${interaction.user.id}> claimed the drop: **${applied.text}**! ${drop.stock} left.` + achievementLine(fresh));
+  await reply(interaction, questCards.withCard(`🎉 <@${interaction.user.id}> claimed the drop: **${applied.text}**! ${drop.stock} left.` + achievementLine(fresh), 'drop-claim'));
   return true;
 }
 async function handleDrop(ctx, interaction) {
@@ -1495,7 +1505,7 @@ async function handleBooster(ctx, interaction) {
     recordHistory(u, 'Booster vault weekly claim');
     const fresh = await checkAchievements(ctx, interaction.guild, interaction.member, rec);
     save(ctx);
-    await reply(interaction, `💎 Booster vault: **+150 Swamp Bucks** and a **Custom Role Colour** ticket. Lucky & KB thank you for keeping the swamp lit.` + achievementLine(fresh));
+    await reply(interaction, questCards.withCard(`💎 Booster vault: **+150 Swamp Bucks** and a **Custom Role Colour** ticket. Lucky & KB thank you for keeping the swamp lit.` + achievementLine(fresh), 'booster-claim'));
     return true;
   }
   if (sub === 'mysterybox') {
@@ -1504,7 +1514,7 @@ async function handleBooster(ctx, interaction) {
     u.lastBoosterBoxKey = monthKey;
     const result = await winBox(ctx, interaction.guild, interaction.member, rec, 'royal', 'booster vault');
     save(ctx);
-    await sendReveal(interaction, result, interaction.user);
+    await sendReveal(interaction, result, interaction.user, 'monthly-claim');
     return true;
   }
   if (sub === 'voicechannel') {
@@ -2037,7 +2047,7 @@ async function handleSeasonal(ctx, interaction, group) {
   if (group === 'christmas') {
     if (sub === 'mysterybox') {
       const spawn = activeBoxSpawns(state).find(s => boxById(s.design).seasonal === 'christmas');
-      if (spawn) return claimSpawnedBox(ctx, interaction, spawn.id);
+      if (spawn) return claimSpawnedBox(ctx, interaction, spawn.id, 'seasonal-claim');
       await reply(interaction, eph('🎄 No Christmas mystery box is live right now. Watch the rewards channel.'));
       return true;
     }
@@ -2063,7 +2073,7 @@ async function handleSeasonal(ctx, interaction, group) {
   }
   if (sub === 'claim') {
     const spawn = activeBoxSpawns(state).find(s => boxById(s.design).seasonal);
-    if (spawn) return claimSpawnedBox(ctx, interaction, spawn.id);
+    if (spawn) return claimSpawnedBox(ctx, interaction, spawn.id, 'seasonal-claim');
     const drop = activeDrops(state)[0];
     if (drop) return claimDrop(ctx, interaction, drop.id);
     await reply(interaction, eph('🎄 No seasonal reward is live right now.'));
@@ -2171,9 +2181,17 @@ async function publishShowcases(ctx, guild, channelId) {
     'All 13 Voodoo Dolls available to collect.\n' +
     DOLLS.map(c => `${rarityById(c.rarity).emoji} **${c.name}** - ${rarityById(c.rarity).name}`).join('\n'));
   if (dollsPoster) dEmbed.setImage('attachment://voodoo-dolls-showcase.jpg');
-  const qMsg = await postToSetChannel(ctx, guild, targetId,
+  const editOrPost = async (msgId, payload) => {
+    if (msgId && state.showcase.channelId === targetId && guild) {
+      const ch = guild.channels.cache.get(targetId) || await guild.channels.fetch(targetId).catch(() => null);
+      const old = ch && ch.messages ? await ch.messages.fetch(msgId).catch(() => null) : null;
+      if (old) { const edited = await old.edit(payload).catch(() => null); if (edited) return edited; }
+    }
+    return postToSetChannel(ctx, guild, targetId, payload);
+  };
+  const qMsg = await editOrPost(state.showcase.queensMessageId,
     { embeds: [qEmbed], files: queensPoster ? [queensPoster] : [], components: collectionButtons() });
-  const dMsg = await postToSetChannel(ctx, guild, targetId,
+  const dMsg = await editOrPost(state.showcase.dollsMessageId,
     { embeds: [dEmbed], files: dollsPoster ? [dollsPoster] : [], components: collectionButtons() });
   if (!qMsg || !dMsg) return { ok: false, reason: 'The King could not post in that channel - check his permissions there.' };
   // Pin the first two showcases in the rewards channel.
@@ -2212,7 +2230,14 @@ async function handleAdmin(ctx, interaction) {
         '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
         '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
         '💰 Both games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
-      const msg = await postToSetChannel(ctx, interaction.guild, targetId, { embeds: [gEmbed] });
+      let msg = null;
+      if (state.showcase.gamesMessageId && state.showcase.gamesChannelId === targetId) {
+        const ch = interaction.guild.channels.cache.get(targetId) || await interaction.guild.channels.fetch(targetId).catch(() => null);
+        const old = ch && ch.messages ? await ch.messages.fetch(state.showcase.gamesMessageId).catch(() => null) : null;
+        if (old) msg = await old.edit({ embeds: [gEmbed] }).catch(() => null);
+      }
+      if (!msg) msg = await postToSetChannel(ctx, interaction.guild, targetId, { embeds: [gEmbed] });
+      if (msg) { state.showcase.gamesMessageId = msg.id; state.showcase.gamesChannelId = targetId; }
       if (!msg) {
         await reply(interaction, eph('🎮 The King could not post in that channel - check his permissions there.'));
         return true;
@@ -2607,7 +2632,14 @@ async function handleCountingMessage(ctx, message) {
   // Announce Voodoo VIP ONCE ever (owner order 2026-12-15): rolesOwned
   // is the record. Later counts stay silent even if the role wiring
   // resets; the grant still backfills silently below.
-  const firstCount = !u.rolesOwned.includes('voodoo-vip');
+  if (!Array.isArray(u.rolesAnnounced)) u.rolesAnnounced = [...u.rolesOwned];
+  const vipRoleId = rewardRoleId(ctx, 'voodoo-vip');
+  const alreadyHasVip = !!(vipRoleId && message.member && message.member.roles && message.member.roles.cache.has(vipRoleId));
+  if (alreadyHasVip) { // already set before setup re-ran: record silently, never re-announce
+    if (!u.rolesOwned.includes('voodoo-vip')) u.rolesOwned.push('voodoo-vip');
+    if (!u.rolesAnnounced.includes('voodoo-vip')) u.rolesAnnounced.push('voodoo-vip');
+  }
+  const firstCount = !u.rolesAnnounced.includes('voodoo-vip');
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   try { await message.react('✅'); } catch { /* best effort */ }
@@ -2615,10 +2647,12 @@ async function handleCountingMessage(ctx, message) {
   if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
     const granted = await grantRewardRole(ctx, message.guild, message.member, 'voodoo-vip');
     if (!firstCount) { /* silent backfill, no message */ }
-    else
-    roleNote = granted
+    else {
+      u.rolesAnnounced.push('voodoo-vip');
+      roleNote = granted
       ? `\n🪡 <@${message.author.id}> earned the **Voodoo VIP** role for counting - every channel that role opens is yours now.`
       : `\n🪡 <@${message.author.id}> earned **Voodoo VIP** for counting (role lands once staff wire it).`;
+    }
   }
   const fresh = await checkAchievements(ctx, message.guild, message.member, rec);
   const milestone = c.milestoneEvery > 0 && n % c.milestoneEvery === 0;
