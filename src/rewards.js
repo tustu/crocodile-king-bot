@@ -32,6 +32,7 @@ const {
 const xpLib = require('./xp');
 const questCards = require('./questcards');
 const activityCodes = require('./activitycodes');
+const panelPost = require('./panelpost');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'rewards');
 const asset = (...parts) => path.join(ASSET_DIR, ...parts);
@@ -654,17 +655,13 @@ function activeBoxSpawns(state) {
   const now = Date.now();
   return state.boxSpawns.filter(x => !x.ended && x.stock > 0 && (!x.endsAt || x.endsAt > now));
 }
-async function postToSetChannel(ctx, guild, channelId, payload) {
+async function postToSetChannelResult(ctx, guild, channelId, payload, label = 'rewards') {
   // NO-SPAM: rewards posts go ONLY to a set channel, never a chat channel.
-  if (!guild || !channelId) return null;
-  try {
-    const channel = await guild.channels.fetch(channelId).catch(() => null);
-    if (!channel || !channel.isTextBased()) return null;
-    return await channel.send(payload);
-  } catch (e) {
-    console.warn(`[rewards] post to set channel failed: ${e.message}`);
-    return null;
-  }
+  if (!guild || !channelId) return { msg: null, error: 'no channel set' };
+  return panelPost.postPanel(guild, channelId, payload, label);
+}
+async function postToSetChannel(ctx, guild, channelId, payload) {
+  return (await postToSetChannelResult(ctx, guild, channelId, payload)).msg;
 }
 function rewardsChannelId(ctx) {
   return ctx.config.rewardsChannelId || ctx.config.announceChannelId || ctx.config.kingChannelId || null;
@@ -2184,19 +2181,21 @@ async function publishShowcases(ctx, guild, channelId) {
     'All 13 Voodoo Dolls available to collect.\n' +
     DOLLS.map(c => `${rarityById(c.rarity).emoji} **${c.name}** - ${rarityById(c.rarity).name}`).join('\n'));
   if (dollsPoster) dEmbed.setImage('attachment://voodoo-dolls-showcase.jpg');
+  let lastError = null;
   const editOrPost = async (msgId, payload) => {
     if (msgId && state.showcase.channelId === targetId && guild) {
-      const ch = guild.channels.cache.get(targetId) || await guild.channels.fetch(targetId).catch(() => null);
-      const old = ch && ch.messages ? await ch.messages.fetch(msgId).catch(() => null) : null;
-      if (old) { const edited = await old.edit(payload).catch(() => null); if (edited) return edited; }
+      const { msg: old } = await panelPost.fetchPanelMessage(guild, targetId, msgId, 'showcase');
+      if (old) { const edited = await old.edit(payload).catch((e) => { lastError = panelPost.describeError(e); console.warn(`[panelpost] showcase edit failed: ${lastError}`); return null; }); if (edited) return edited; }
     }
-    return postToSetChannel(ctx, guild, targetId, payload);
+    const posted = await postToSetChannelResult(ctx, guild, targetId, payload, 'showcase');
+    if (!posted.msg) lastError = posted.error;
+    return posted.msg;
   };
   const qMsg = await editOrPost(state.showcase.queensMessageId,
     { embeds: [qEmbed], files: queensPoster ? [queensPoster] : [], components: collectionButtons() });
   const dMsg = await editOrPost(state.showcase.dollsMessageId,
     { embeds: [dEmbed], files: dollsPoster ? [dollsPoster] : [], components: collectionButtons() });
-  if (!qMsg || !dMsg) return { ok: false, reason: 'The King could not post in that channel - check his permissions there.' };
+  if (!qMsg || !dMsg) return { ok: false, reason: `The King could not post in that channel: ${lastError || 'unknown error'}` };
   // Pin the first two showcases in the rewards channel.
   try { await qMsg.pin(); } catch { /* pin permission is staff's call */ }
   try { await dMsg.pin(); } catch { /* same */ }
@@ -2235,14 +2234,14 @@ async function handleAdmin(ctx, interaction) {
         '💰 Both games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
       let msg = null;
       if (state.showcase.gamesMessageId && state.showcase.gamesChannelId === targetId) {
-        const ch = interaction.guild.channels.cache.get(targetId) || await interaction.guild.channels.fetch(targetId).catch(() => null);
-        const old = ch && ch.messages ? await ch.messages.fetch(state.showcase.gamesMessageId).catch(() => null) : null;
-        if (old) msg = await old.edit({ embeds: [gEmbed] }).catch(() => null);
+        const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, targetId, state.showcase.gamesMessageId, 'showcase-games');
+        if (old) msg = await old.edit({ embeds: [gEmbed] }).catch((e) => { console.warn(`[panelpost] showcase-games edit failed: ${panelPost.describeError(e)}`); return null; });
       }
-      if (!msg) msg = await postToSetChannel(ctx, interaction.guild, targetId, { embeds: [gEmbed] });
+      let postError = null;
+      if (!msg) { const posted = await postToSetChannelResult(ctx, interaction.guild, targetId, { embeds: [gEmbed] }, 'showcase-games'); msg = posted.msg; postError = posted.error; }
       if (msg) { state.showcase.gamesMessageId = msg.id; state.showcase.gamesChannelId = targetId; }
       if (!msg) {
-        await reply(interaction, eph('🎮 The King could not post in that channel - check his permissions there.'));
+        await reply(interaction, eph(`🎮 The King could not post in that channel: ${postError || 'unknown error'}`));
         return true;
       }
       try { await msg.pin(); } catch { /* pin permission is staff's call */ }
