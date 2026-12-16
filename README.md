@@ -312,3 +312,6 @@ test/storefront.test.js node:test unit tests for storefront ids, page coverage, 
 test/setup.test.js     node:test unit tests for stored config, env-seed precedence, panel routing, create planner
 data/store.json        created at runtime (your server's books - back it up to keep levels)
 ```
+
+## Clan Rivalries
+`/setup panel` → Clans page → pick the Clans channel (all clan posts go ONLY there, silent if unset). `/clan panel` (admin) posts+pins the command centre. 22 daily rotating games, crown steal/protect, curses, hatchlings, exclusive clan collectibles (9), fair per-member standings, daily winner 11:59 PM Atlantic, Sunday weekly championship (Rulers of the Swamp role adopted by name if it exists), monthly Hall of Legends. Virtual points only.
