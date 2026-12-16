@@ -9,6 +9,7 @@ const path = require('path');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder,
   StringSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const rewards = require('./rewards');
+const panelPost = require('./panelpost');
 
 const ASSETS = path.join(__dirname, '..', 'assets', 'throne');
 const ACTIONS = [
@@ -64,13 +65,12 @@ function stateOf(ctx) {
   if (!Array.isArray(s.guestbook)) s.guestbook = [];
   return s;
 }
-async function postThrone(ctx, guild, payload) {
+async function postThroneResult(ctx, guild, payload) {
   const channelId = ctx.config && ctx.config.throneChannelId;
-  if (!channelId || !guild) return null; // silent if unset - no-spam rule
-  const ch = guild.channels.cache.get(channelId);
-  if (!ch || !ch.send) return null;
-  return ch.send(payload).catch(() => null);
+  if (!channelId || !guild) return { msg: null, error: 'no Croc Throne channel set' };
+  return panelPost.postPanel(guild, channelId, payload, 'croc-throne');
 }
+async function postThrone(ctx, guild, payload) { return (await postThroneResult(ctx, guild, payload)).msg; }
 function iconFile(key) {
   const p = path.join(ASSETS, 'icons', `${key}.jpg`);
   return fs.existsSync(p) ? new AttachmentBuilder(p, { name: `${key}.jpg` }) : null;
@@ -223,10 +223,10 @@ async function handleThroneCommand(ctx, interaction) {
     if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — the lounge panel is crown business.');
     if (!ctx.config.throneChannelId) return eph('Set the Croc Throne channel first: /setup panel → Croc Throne page.');
     const s = stateOf(ctx); let msg = null;
-    if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) { const ch = interaction.guild.channels.cache.get(ctx.config.throneChannelId); const old = ch && ch.messages ? await ch.messages.fetch(s.panelMessageId).catch(() => null) : null; if (old) msg = await old.edit(panelPayload(ctx)).catch(() => null); }
+    if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) { const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, 'croc-throne'); if (old) msg = await old.edit(panelPayload(ctx)).catch((e) => { console.warn(`[panelpost] croc-throne edit failed: ${panelPost.describeError(e)}`); return null; }); }
     if (msg) return eph('Croc Throne lounge already posted - refreshed in place, no duplicate.');
-    msg = await postThrone(ctx, interaction.guild, panelPayload(ctx));
-    if (!msg) return eph('Could not post in the set Croc Throne channel.');
+    const posted = await postThroneResult(ctx, interaction.guild, panelPayload(ctx)); msg = posted.msg;
+    if (!msg) return eph(`Could not post in the set Croc Throne channel: ${posted.error}`);
     s.panelMessageId = msg.id; s.panelChannelId = msg.channelId || ctx.config.throneChannelId; ctx.store.save();
     try { await msg.pin(); } catch { /* best effort */ }
     return eph('🐊👑 Croc Throne lounge posted + pinned in the Croc Throne channel.');
