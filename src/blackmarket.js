@@ -18,6 +18,7 @@ const shop = require('./shop');
 const rewards = require('./rewards');
 const throne = require('./throne');
 const profileLib = require('./profilecard');
+const panelPost = require('./panelpost');
 const petsLib = require('./pets');
 const avatarLib = require('./avatarframe');
 const backgroundsLib = require('./backgrounds');
@@ -344,13 +345,12 @@ function panelPayload(now = new Date()) {
     new ButtonBuilder().setCustomId('bm:browse').setLabel('🛍️ All Departments').setStyle(ButtonStyle.Secondary)));
   return { embeds, files, components: rows };
 }
-async function postMarket(ctx, guild, payload) {
+async function postMarketResult(ctx, guild, payload) {
   const channelId = ctx.config && ctx.config.storeChannelId;
-  if (!channelId || !guild) return null; // silent if unset - no-spam rule
-  const ch = guild.channels.cache.get(channelId);
-  if (!ch || !ch.send) return null;
-  return ch.send(payload).catch(() => null);
+  if (!channelId || !guild) return { msg: null, error: 'no Swamp Store channel set' };
+  return panelPost.postPanel(guild, channelId, payload, 'black-market');
 }
+async function postMarket(ctx, guild, payload) { return (await postMarketResult(ctx, guild, payload)).msg; }
 /** /store panel: post once, edit in place on re-run (no spam). */
 async function handleStorePanel(ctx, interaction) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
@@ -358,12 +358,12 @@ async function handleStorePanel(ctx, interaction) {
   if (!ctx.config.storeChannelId) return eph('Set the Swamp Store channel first: /setup panel → Swamp Store page.');
   const s = stateOf(ctx);
   if (s.panelMessageId && s.panelChannelId === ctx.config.storeChannelId) {
-    const ch = interaction.guild.channels.cache.get(ctx.config.storeChannelId);
-    const old = ch && ch.messages ? await ch.messages.fetch(s.panelMessageId).catch(() => null) : null;
-    if (old) { await old.edit(panelPayload()).catch(() => null); return eph('🐊👑 Black Market storefront already posted - refreshed in place, no duplicate.'); }
+    const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.storeChannelId, s.panelMessageId, 'black-market');
+    if (old) { const edited = await old.edit(panelPayload()).catch((e) => { console.warn(`[panelpost] black-market edit failed: ${panelPost.describeError(e)}`); return null; });
+      if (edited) return eph('🐊👑 Black Market storefront already posted - refreshed in place, no duplicate.'); }
   }
-  const msg = await postMarket(ctx, interaction.guild, panelPayload());
-  if (!msg) return eph('Could not post in the set Swamp Store channel.');
+  const { msg, error } = await postMarketResult(ctx, interaction.guild, panelPayload());
+  if (!msg) return eph(`Could not post in the set Swamp Store channel: ${error}`);
   s.panelMessageId = msg.id; s.panelChannelId = msg.channelId || ctx.config.storeChannelId; ctx.store.save();
   try { await msg.pin(); } catch { /* best effort */ }
   return eph('🐊👑 THE SWAMP BLACK MARKET posted + pinned in the Swamp Store channel. Make it read-only for members - the buttons do the shopping.');
