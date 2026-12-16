@@ -374,6 +374,29 @@ test('counting: first seen count is the baseline, never marked wrong', async () 
   assert.deepEqual(reactions, ['✅']);
   await rewards.handleCountingMessage(ctx, msg('4813'));
   assert.deepEqual(reactions, ['✅', '✅']);
-  await rewards.handleCountingMessage(ctx, msg('4815'));
-  assert.deepEqual(reactions, ['✅', '✅', '❌']);
+  await rewards.handleCountingMessage(ctx, msg('4815')); // skip-ahead = right number, green
+  assert.deepEqual(reactions, ['✅', '✅', '✅']);
+});
+
+test('counting: stale books right number gets green, repeat/backwards/far jump get X', async () => {
+  const rewards = require('../src/rewards');
+  const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
+  const ctx = { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async (r,a) => { r.swampBucks=(r.swampBucks||0)+a; } } };
+  const st = rewards.ensureRewardsState(store.data);
+  st.counting.current = 236; st.counting.totalCorrect = 50; // restored snapshot behind channel at 240
+  const reactions = [];
+  const msg = (content, id) => ({ id, channelId: 'count-chan', content, author: { id: 'u1' }, member: null, guild: null,
+    channel: { send: async () => {} }, react: async (e) => reactions.push(e) });
+  await rewards.handleCountingMessage(ctx, msg('241','m1')); // right number, books stale
+  assert.deepEqual(reactions, ['✅']);
+  assert.equal(st.counting.current, 241);
+  await rewards.handleCountingMessage(ctx, msg('241','m2')); // repeat
+  await rewards.handleCountingMessage(ctx, msg('240','m3')); // backwards
+  await rewards.handleCountingMessage(ctx, msg('999999','m4')); // absurd far jump
+  assert.deepEqual(reactions, ['✅','❌','❌','❌']);
+  assert.equal(st.counting.current, 241, 'wrong numbers never move/reset count');
+  await rewards.handleCountingMessage(ctx, msg('242','m5'));
+  await rewards.handleCountingMessage(ctx, msg('242','m5')); // duplicate delivery
+  assert.deepEqual(reactions, ['✅','❌','❌','❌','✅'], 'duplicate not double-reacted');
+  assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
 });
