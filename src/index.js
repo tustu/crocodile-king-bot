@@ -37,6 +37,7 @@ const rewardsLib = require('./rewards'); // Rewards & Drops: counting, mystery b
 const gamesLib = require('./games');
 const bumpLib = require('./bump'); // DISBOARD bump -> croc throne shout-out only
 const boosterWallLib = require('./boosterwall'); // Royalty Wall plaques, booster-wall channel only
+const carouselLib = require('./carousel'); // 3D card carousel buttons
 
 const store = new Store();
 const tz = config.timezone;
@@ -1189,6 +1190,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
   if (interaction.isButton()) {
+    if ((interaction.customId || '').startsWith('carousel:')) {
+      try {
+        await carouselLib.handleCarouselComponent(rewardsCtx(), interaction);
+      } catch (e) {
+        console.error('[crocodile-king] carousel button error:', e);
+        if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The carousel hiccuped on that tap. Nothing was lost - try again.', ephemeral: true }).catch(() => {});
+      }
+      return;
+    }
     if ((interaction.customId || '').startsWith('rewards:')) {
       try {
         const isModBtn = (interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild))

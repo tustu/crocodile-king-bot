@@ -43,6 +43,27 @@ function buildRewardsCommands() {
         .addStringOption(o => o.setName('box').setDescription('Which box design').addChoices(...boxChoices))),
     cardGroup('queens', 'Swamp Queens collectible cards - all 13 to collect', 'queen', queenChoices, 'Swamp Queens'),
     cardGroup('voodoodolls', 'Voodoo Doll collectible cards - all 13 to collect', 'doll', dollChoices, 'Voodoo Dolls'),
+    new SlashCommandBuilder().setName('menscollection').setDescription("Men's Collection: Swamp Kings, men's voodoo dolls and Swamp Relics")
+      .addSubcommand(s => s.setName('showcase').setDescription("Display the entire men's collection"))
+      .addSubcommand(s => s.setName('collection').setDescription("Display your collected men's collectibles"))
+      .addSubcommand(s => s.setName('missing').setDescription("Display locked and missing men's collectibles"))
+      .addSubcommand(s => s.setName('inspect').setDescription('View a specific King, doll or Relic')
+        .addStringOption(o => o.setName('item').setDescription('e.g. king:lucky, mendoll:gator-doll, relic:glass-rig').setRequired(true)))
+      .addSubcommand(s => s.setName('carousel').setDescription('Open the 3D card carousel for the Swamp Kings')),
+    new SlashCommandBuilder().setName('menstickers').setDescription("Men's Stickers collectible set")
+      .addSubcommand(s => s.setName('showcase').setDescription("Display the entire men's sticker set"))
+      .addSubcommand(s => s.setName('collection').setDescription('Display your collected stickers'))
+      .addSubcommand(s => s.setName('missing').setDescription('Display locked and missing stickers'))
+      .addSubcommand(s => s.setName('inspect').setDescription('View a specific sticker')
+        .addStringOption(o => o.setName('item').setDescription('e.g. sticker:bud or Lucky').setRequired(true)))
+      .addSubcommand(s => s.setName('carousel').setDescription('Open the 3D card carousel for the stickers')),
+    new SlashCommandBuilder().setName('carousel').setDescription('3D Card Carousel: flip collectibles, play signature sounds')
+      .addSubcommand(s => s.setName('open').setDescription('Open the carousel for a collection')
+        .addStringOption(o => o.setName('collection').setDescription('Which collection').setRequired(true)
+          .addChoices(
+            { name: 'Swamp Queens', value: 'queens' }, { name: 'Voodoo Dolls', value: 'dolls' },
+            { name: 'Swamp Kings', value: 'kings' }, { name: "Men's Voodoo Dolls", value: 'mendolls' },
+            { name: 'Swamp Relics', value: 'relics' }, { name: "Men's Stickers", value: 'stickers' }))),
     new SlashCommandBuilder().setName('collection').setDescription('Your personal collectible showcase - queens, dolls, boxes, completion')
       .addSubcommand(s => s.setName('view').setDescription('Generate your personal visual collection showcase'))
       .addSubcommand(s => s.setName('member').setDescription("View another member's public collection")

@@ -65,13 +65,79 @@ const DOLLS = CARD_DEFS.map(([id, name, rarity]) => ({
   id: `doll-${id}`, key: id, kind: 'doll', name: `${name} Doll`, rarity,
   file: `dolls/${id}.jpg`, assetId: `VOODOO-DOLL-${id.toUpperCase()}`,
 }));
-const ALL_CARDS = [...QUEENS, ...DOLLS];
+/* Men's collection + stickers (owner sheets 2026-12-15, cropped from
+ * the showcase sheets). Rarities as printed; relic Glow Mushroom
+ * Pendant / Dog Collar / Glass Torch and sticker rarities not printed
+ * on every sheet are builder placeholders flagged to the owner. */
+const KING_DEFS = [
+  ['lucky', 'Lucky', 'legendary'], ['dillon', 'Dillon', 'rare'],
+  ['zippo', 'Zippo', 'rare'], ['callmelabz', 'CallMeLabz', 'epic'],
+  ['ratgod', 'RatGod', 'epic'], ['swamp-mascot-gator', 'Swamp Mascot Gator', 'mythical'],
+  ['dillons-dog', "Dillon's Dog", 'legendary'], ['royal-crown', 'Royal Crown', 'rare'],
+  ['swamp-controller', 'Swamp Controller', 'epic'], ['gator-crest', 'Gator Crest', 'rare'],
+  ['voodoo-rabbit-chain', 'Voodoo Rabbit Chain', 'common'], ['glass-rig', 'Glass Rig', 'rare'],
+  ['mystery-box', 'Mystery Box', 'epic'],
+];
+const MENDOLL_DEFS = [
+  ['lucky-doll', 'Lucky Doll', 'legendary'], ['dillon-doll', 'Dillon Doll', 'rare'],
+  ['zippo-doll', 'Zippo Doll', 'rare'], ['labz-doll', 'Labz Doll', 'epic'],
+  ['ratgod-doll', 'RatGod Doll', 'epic'], ['gator-doll', 'Gator Doll', 'mythical'],
+  ['dillons-dog-doll', "Dillon's Dog Doll", 'legendary'], ['voodoo-doll', 'Voodoo Doll', 'common'],
+];
+const RELIC_DEFS = [
+  ['royal-crown', 'Royal Crown', 'rare'], ['swamp-controller', 'Swamp Controller', 'epic'],
+  ['gator-crest', 'Gator Crest', 'rare'], ['voodoo-rabbit-chain', 'Voodoo Rabbit Chain', 'common'],
+  ['glass-rig', 'Glass Rig', 'rare'], ['glow-mushroom-pendant', 'Glow Mushroom Pendant', 'rare'],
+  ['glass-torch', 'Glass Torch', 'rare'], ['dog-collar', 'Dog Collar', 'common'],
+  ['mystery-box', 'Mystery Box', 'epic'],
+];
+const STICKER_DEFS = [
+  ['lucky', 'Lucky', 'legendary'], ['dillon', 'Dillon', 'rare'], ['zippo', 'Zippo', 'rare'],
+  ['callmelabz', 'CallMeLabz', 'epic'], ['swamp-mascot-gator', 'Swamp Mascot Gator', 'mythical'],
+  ['dillons-dog', "Dillon's Dog", 'legendary'], ['lucky-doll', 'Lucky Doll', 'legendary'],
+  ['dillon-doll', 'Dillon Doll', 'rare'], ['zippo-doll', 'Zippo Doll', 'rare'],
+  ['labz-doll', 'Labz Doll', 'epic'], ['ratgod-doll', 'RatGod Doll', 'epic'],
+  ['gator-doll', 'Gator Doll', 'mythical'], ['dog-doll', 'Dog Doll', 'legendary'],
+  ['voodoo-doll', 'Voodoo Doll', 'common'], ['royal-crown', 'Royal Crown', 'rare'],
+  ['swamp-controller', 'Swamp Controller', 'epic'], ['gator-crest', 'Gator Crest', 'rare'],
+  ['glass-rig', 'Glass Rig', 'rare'], ['glass-torch', 'Glass Torch', 'rare'],
+  ['glow-mushroom', 'Glow Mushroom', 'rare'], ['voodoo-bunny', 'Voodoo Bunny', 'common'],
+  ['mystery-box', 'Mystery Box', 'epic'], ['bud', 'Bud', 'epic'],
+  ['leaf', 'Leaf', 'common'], ['paw', 'Paw', 'common'], ['gator-eye', 'Gator Eye', 'epic'],
+  ['swamp-18', 'Swamp 18+', 'rare'], ['swamp-kings', 'Swamp Kings', 'epic'],
+  ['swamp-relics', 'Swamp Relics', 'epic'],
+  // Swamp Queens sticker collection (owner sheet 2026-12-15); rarities
+  // mirror queen cards, Blonde/Ginger unprinted = rare placeholder.
+  ['queen-raven', 'Raven Queen Sticker', 'common'], ['queen-lilith', 'Lilith Queen Sticker', 'epic'],
+  ['queen-venom', 'Venom Queen Sticker', 'rare'], ['queen-ember', 'Ember Queen Sticker', 'rare'],
+  ['queen-ivy', 'Ivy Queen Sticker', 'common'], ['queen-nyx', 'Nyx Queen Sticker', 'rare'],
+  ['queen-blonde', 'Blonde Queen Sticker', 'rare'], ['queen-ginger', 'Ginger Queen Sticker', 'rare'],
+];
+const mkCards = (defs, kind, dir, prefix) => defs.map(([id, name, rarity]) => ({
+  id: `${kind}-${id}`, key: id, kind, name, rarity,
+  file: `${dir}/${id}.jpg`, assetId: `${prefix}-${id.toUpperCase()}`,
+}));
+const KINGS = mkCards(KING_DEFS, 'king', 'kings', 'SWAMP-KING');
+const MENDOLLS = mkCards(MENDOLL_DEFS, 'mendoll', 'mendolls', 'MEN-DOLL');
+const RELICS = mkCards(RELIC_DEFS, 'relic', 'relics', 'SWAMP-RELIC');
+const STICKERS = mkCards(STICKER_DEFS, 'sticker', 'stickers', 'SWAMP-STICKER');
+const COLLECTIONS = {
+  queen: { cards: QUEENS, bag: 'queens', title: 'Swamp Queens', emoji: '👑', poster: 'posters/swamp-queens-showcase.jpg', opt: 'queen' },
+  doll: { cards: DOLLS, bag: 'dolls', title: 'Voodoo Dolls', emoji: '🪡', poster: 'posters/voodoo-dolls-showcase.jpg', opt: 'doll' },
+  king: { cards: KINGS, bag: 'kings', title: 'Swamp Kings', emoji: '🤴', poster: 'posters/swamp-kings-showcase.jpg', opt: 'king' },
+  mendoll: { cards: MENDOLLS, bag: 'mendolls', title: "Men's Voodoo Dolls", emoji: '🧸', poster: 'posters/men-voodoo-dolls-showcase.jpg', opt: 'doll' },
+  relic: { cards: RELICS, bag: 'relics', title: 'Swamp Relics', emoji: '🏺', poster: 'posters/swamp-relics-showcase.jpg', opt: 'relic' },
+  sticker: { cards: STICKERS, bag: 'stickerCards', title: "Men's Stickers", emoji: '🏷️', poster: 'posters/men-stickers-sheet-4.jpg', opt: 'sticker' },
+};
+const ALL_CARDS = Object.values(COLLECTIONS).flatMap(c => c.cards);
 const cardById = (id) => ALL_CARDS.find(c => c.id === id) || null;
 function findCard(kind, query) {
   if (!query) return null;
-  const q = String(query).trim().toLowerCase().replace(/\s+doll$/, '');
-  const pool = kind === 'queen' ? QUEENS : kind === 'doll' ? DOLLS : ALL_CARDS;
-  return pool.find(c => c.key === q || c.id === q || c.name.toLowerCase() === String(query).trim().toLowerCase()) || null;
+  const raw = String(query).trim().toLowerCase();
+  const q = raw.replace(/[\s_]+/g, '-').replace(/'/g, '');
+  const pool = kind && COLLECTIONS[kind] ? COLLECTIONS[kind].cards : ALL_CARDS;
+  return pool.find(c => c.key === q || c.id === q || c.name.toLowerCase() === raw
+    || c.key === q.replace(/-doll$/, '') || `${c.key}-doll` === q) || null;
 }
 
 /* ---------------- mystery box designs (owner art) ---------------- */
@@ -200,7 +266,8 @@ function blankRewardsState() {
 }
 function blankUserRewards() {
   return {
-    queens: {}, dolls: {}, boxes: {}, boxHistory: [],
+    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {},
+    boxes: {}, boxHistory: [], favourites: {}, carouselMuted: false,
     items: {}, artwork: {}, stickers: {}, emojis: {}, customDolls: [],
     favouriteQueen: null, favouriteDoll: null,
     collectionPublic: true, notifications: true,
@@ -251,36 +318,42 @@ function rollRarity(state, rng = Math.random) {
 /** One card of a kind: rarity rolled on the spec odds, then a random
  *  card of that rarity. Each card is selected independently. */
 function rollCard(kind, state, rng = Math.random) {
-  const pool = kind === 'queen' ? QUEENS : DOLLS;
+  const pool = (COLLECTIONS[kind] || COLLECTIONS.queen).cards;
   const rarity = rollRarity(state, rng);
   const ofRarity = pool.filter(c => c.rarity === rarity);
   const pickFrom = ofRarity.length ? ofRarity : pool;
   return pickFrom[Math.floor(rng() * pickFrom.length)];
 }
-function ownedCount(u, card) {
-  const bag = card.kind === 'queen' ? u.queens : u.dolls;
-  return bag[card.key] || 0;
+function bagOf(u, card) {
+  const bagName = (COLLECTIONS[card.kind] || {}).bag || 'queens';
+  if (!u[bagName]) u[bagName] = {};
+  return u[bagName];
 }
+function ownedCount(u, card) { return bagOf(u, card)[card.key] || 0; }
 function collectionStats(u) {
-  const q = QUEENS.filter(c => (u.queens[c.key] || 0) > 0).length;
-  const d = DOLLS.filter(c => (u.dolls[c.key] || 0) > 0).length;
+  const per = {};
+  for (const [kind, col] of Object.entries(COLLECTIONS)) {
+    per[kind] = col.cards.filter(c => ownedCount(u, c) > 0).length;
+  }
   const boxes = Object.values(u.boxes || {}).reduce((a, n) => a + n, 0);
   const boxDesigns = BOX_DESIGNS.filter(b => (u.boxes[b.id] || 0) > 0).length;
-  const total = q + d;
+  const total = Object.values(per).reduce((a, n) => a + n, 0);
+  const totalPossible = ALL_CARDS.length;
   return {
-    queens: q, dolls: d, boxes, boxDesigns,
-    total, totalPossible: 26,
-    percent: Math.round((total / 26) * 100),
+    queens: per.queen, dolls: per.doll, kings: per.king, mendolls: per.mendoll,
+    relics: per.relic, stickers: per.sticker, per, boxes, boxDesigns,
+    total, totalPossible,
+    percent: Math.round((total / totalPossible) * 100),
     duplicates: ALL_CARDS.reduce((a, c) => a + Math.max(0, ownedCount(u, c) - 1), 0),
   };
 }
 function grantCard(u, card) {
-  const bag = card.kind === 'queen' ? u.queens : u.dolls;
+  const bag = bagOf(u, card);
   bag[card.key] = (bag[card.key] || 0) + 1;
   return bag[card.key];
 }
 function takeCard(u, card) {
-  const bag = card.kind === 'queen' ? u.queens : u.dolls;
+  const bag = bagOf(u, card);
   if ((bag[card.key] || 0) < 1) return false;
   bag[card.key] -= 1;
   if (bag[card.key] <= 0) delete bag[card.key];
@@ -291,13 +364,13 @@ function takeCard(u, card) {
 function parseItemRef(text) {
   if (!text) return null;
   const t = String(text).trim().toLowerCase();
-  const m = t.match(/^(queen|doll|box)[:\s]+(.+)$/);
+  const m = t.match(/^(queen|queens|doll|dolls|king|kings|mendoll|mendolls|relic|relics|sticker|stickers|box)[:\s]+(.+)$/);
   if (m) {
     if (m[1] === 'box') {
       const box = BOX_DESIGNS.find(b => b.id === m[2] || b.name.toLowerCase() === m[2]);
       return box ? { type: 'box', box, label: box.name } : null;
     }
-    const card = findCard(m[1], m[2]);
+    const card = findCard(m[1].replace(/s$/, ''), m[2]);
     return card ? { type: 'card', card, label: card.name } : null;
   }
   const card = findCard(null, t);
@@ -359,9 +432,10 @@ function cardLine(card, owned) {
 }
 function cardEmbed(card, owned) {
   const r = rarityById(card.rarity);
+  const col = COLLECTIONS[card.kind] || COLLECTIONS.queen;
   const e = embed(
-    `${card.kind === 'queen' ? '👑' : '🪡'} ${card.name}`,
-    [`**Collection:** ${card.kind === 'queen' ? 'Swamp Queens' : 'Voodoo Dolls'}`,
+    `${col.emoji} ${card.name}`,
+    [`**Collection:** ${col.title}`,
      `**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`,
      `**Asset ID:** \`${card.assetId}\``,
      owned > 0 ? `**In your collection:** ${owned}` : '**Locked** - win this card from a Mystery Box.'].join('\n'),
@@ -459,7 +533,7 @@ function achievementMet(key, u, ctx, member) {
     case 'golden-gingerbread': return !!u.seasonalBoxWin;
     case 'event-champion': return u.eventsAttended >= 10;
     case 'mystery-box': return u.boxesWon > 0;
-    case 'master-collector': return stats.queens >= 13 || stats.dolls >= 13;
+    case 'master-collector': return Object.entries(COLLECTIONS).some(([k, c]) => stats.per[k] >= c.cards.length);
     case 'voodoo-master': return stats.dolls >= 13;
     case 'mythical-collector':
       return ALL_CARDS.some(c => c.rarity === 'mythical' && ownedCount(u, c) > 0);
@@ -493,27 +567,33 @@ async function winBox(ctx, guild, member, rec, designId, source) {
   const design = boxById(designId);
   const queen = rollCard('queen', state);
   const doll = rollCard('doll', state);
+  const king = rollCard('king', state);
+  const mendoll = rollCard('mendoll', state);
+  const relic = rollCard('relic', state);
+  const sticker = rollCard('sticker', state);
+  const won = [queen, doll, king, mendoll, relic, sticker];
   u.boxes[design.id] = (u.boxes[design.id] || 0) + 1;
   u.boxesWon += 1;
-  grantCard(u, queen);
-  grantCard(u, doll);
+  for (const c of won) grantCard(u, c);
   if (design.seasonal === 'christmas') { u.christmasBoxWin = true; u.seasonalBoxWin = true; }
   const entry = {
-    at: Date.now(), design: design.id, queen: queen.id, doll: doll.id, source: source || 'mystery box',
+    at: Date.now(), design: design.id, queen: queen.id, doll: doll.id, king: king.id,
+    mendoll: mendoll.id, relic: relic.id, sticker: sticker.id, source: source || 'mystery box',
   };
   u.boxHistory.push(entry);
   if (u.boxHistory.length > 100) u.boxHistory.splice(0, u.boxHistory.length - 100);
-  recordHistory(u, `Won ${design.name}: ${queen.name} + ${doll.name}`);
+  recordHistory(u, `Won ${design.name}: ${won.map(c => c.name).join(' + ')}`);
   audit(state, member ? member.id : 'bot', 'mysterybox-win',
-    `${member ? member.id : '?'} won ${design.name} (${queen.name}/${doll.name}) via ${entry.source}`);
+    `${member ? member.id : '?'} won ${design.name} (${won.map(c => c.name).join('/')}) via ${entry.source}`);
   // The Mystery Box Holder role lands the second the box is won.
   const roleGranted = await grantRewardRole(ctx, guild, member, 'mystery-box');
   const fresh = await checkAchievements(ctx, guild, member, rec);
   save(ctx);
-  return { design, queen, doll, roleGranted, fresh, entry };
+  return { design, queen, doll, king, mendoll, relic, sticker, won, roleGranted, fresh, entry };
 }
 function revealGifFor(result) {
-  const best = Math.max(RARITY_RANK[result.queen.rarity], RARITY_RANK[result.doll.rarity]);
+  const cards = result.won || [result.queen, result.doll].filter(Boolean);
+  const best = Math.max(...cards.map(c => RARITY_RANK[c.rarity]));
   if (best >= RARITY_RANK.mythical) return 'boxes/reveal-mythical.gif';
   if (best >= RARITY_RANK.legendary) return 'boxes/reveal-legendary.gif';
   return 'boxes/reveal.gif';
@@ -527,20 +607,19 @@ async function sendReveal(interaction, result, member) {
     (result.roleGranted
       ? '👑 The **Mystery Box Holder** role is on you already.'
       : '👑 **Mystery Box Holder** earned (role lands once staff wire it in /setup).') +
-    '\nThe sealed box shakes... firecrackers pop... two cards are revealed!',
+    '\nThe sealed box shakes... firecrackers pop... the collectibles are revealed!',
     SWAMP_PURPLE);
   if (gif) shake.setImage('attachment://mystery-box-reveal.gif');
   await reply(interaction, { embeds: [shake], files: gif ? [gif] : [] });
   await new Promise(r => setTimeout(r, 2500));
-  const q = rarityById(result.queen.rarity);
-  const d = rarityById(result.doll.rarity);
-  const cards = embed('✨ Cards revealed!',
-    [`👑 **${result.queen.name}** - ${q.emoji} ${q.name} (Swamp Queens)`,
-     `🪡 **${result.doll.name}** - ${d.emoji} ${d.name} (Voodoo Dolls)`,
+  const won = result.won || [result.queen, result.doll].filter(Boolean);
+  const best = won.reduce((a, c) => (RARITY_RANK[c.rarity] > RARITY_RANK[a.rarity] ? c : a), won[0]);
+  const cards = embed('✨ Collectibles revealed!',
+    [...won.map(c => `${COLLECTIONS[c.kind].emoji} **${c.name}** - ${rarityById(c.rarity).emoji} ${rarityById(c.rarity).name} (${COLLECTIONS[c.kind].title})`),
      `🎁 The sealed **${result.design.name}** is in your collection too - it never gets opened.`,
-     'See everything with /collection view.'].join('\n') + achievementLine(result.fresh),
-    Math.max(q.color, d.color) === q.color ? q.color : d.color);
-  const files = [attach(result.queen.file), attach(result.doll.file)].filter(Boolean);
+     'Flip them in /carousel open. See everything with /collection view.'].join('\n') + achievementLine(result.fresh),
+    rarityById(best.rarity).color);
+  const files = won.map(c => attach(c.file)).filter(Boolean);
   await interaction.followUp({ embeds: [cards], files, components: collectionButtons() });
 }
 
@@ -581,7 +660,7 @@ async function spawnBox(ctx, guild, designId, stock, opts = {}) {
   const file = attach(design.gif || design.file);
   const e = embed('🎁 A Mystery Box appeared!',
     `**${design.name}** - ${spawn.stock} available. First to claim wins it.\n` +
-    'Winning puts the **Mystery Box Holder** role on you instantly, plus one Swamp Queen card and one Voodoo Doll card.\n' +
+    'Winning puts the **Mystery Box Holder** role on you instantly, plus a Queen, a Doll, a King, a men\'s doll, a Relic and a sticker.\n' +
     'Claim with the button below or `/mysterybox claim`. Free to enter - no payment, no boosting needed.');
   if (file) e.setImage(`attachment://${path.basename(design.gif || design.file)}`);
   const msg = await postToSetChannel(ctx, guild, spawn.channelId,
@@ -646,7 +725,7 @@ async function applyReward(ctx, guild, member, rec, reward, source) {
   }
   if (reward.kind === 'box') {
     const result = await winBox(ctx, guild, member, rec, reward.design, source || 'drop');
-    return { text: `${result.design.name} (${result.queen.name} + ${result.doll.name})`, boxResult: result };
+    return { text: `${result.design.name} (${result.won.map(c => c.name).join(' + ')})`, boxResult: result };
   }
   if (reward.kind === 'item') {
     grantItem(u, reward.item);
@@ -687,10 +766,9 @@ async function collectionPayload(ctx, guild, targetUser, rec, viewerId) {
   const favQ = u.favouriteQueen ? findCard('queen', u.favouriteQueen) : null;
   const favD = u.favouriteDoll ? findCard('doll', u.favouriteDoll) : null;
   const lines = [
-    `👑 Swamp Queens: **${stats.queens}/13**`,
-    `🪡 Voodoo Dolls: **${stats.dolls}/13**`,
+    ...Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title}: **${stats.per[k]}/${c.cards.length}**`),
     `🎁 Mystery Boxes: **${stats.boxDesigns}/${BOX_DESIGNS.length} designs** (${stats.boxes} total)`,
-    `🃏 Total collectibles: **${stats.total}/26** - **${stats.percent}%** complete`,
+    `🃏 Total collectibles: **${stats.total}/${stats.totalPossible}** - **${stats.percent}%** complete`,
     stats.duplicates ? `🔄 Duplicates ready to trade: **${stats.duplicates}**` : null,
     favQ ? `👑 Favourite queen: **${favQ.name}**` : null,
     favD ? `🪡 Favourite doll: **${favD.name}**` : null,
@@ -719,14 +797,15 @@ async function handleCardGroup(ctx, interaction, kind) {
   const sub = interaction.options.getSubcommand();
   const rec = recOf(ctx, interaction.user.id);
   const u = ensureUserRewards(rec);
-  const cards = kind === 'queen' ? QUEENS : DOLLS;
-  const title = kind === 'queen' ? '👑 Swamp Queens' : '🪡 Voodoo Dolls';
-  const optName = kind === 'queen' ? 'queen' : 'doll';
+  const col = COLLECTIONS[kind];
+  const cards = col.cards;
+  const title = `${col.emoji} ${col.title}`;
+  const optName = col.opt;
   if (sub === 'showcase') {
-    const posterRel = kind === 'queen' ? 'posters/swamp-queens-showcase.jpg' : 'posters/voodoo-dolls-showcase.jpg';
+    const posterRel = col.poster;
     const poster = attach(posterRel);
     const e = embed(`${title} Collection`,
-      `All 13 cards available to collect:\n${cardListText(u, cards, 'all')}\n\nWin them from Mystery Boxes - one ${kind === 'queen' ? 'queen' : 'doll'} card in every box.`);
+      `All ${cards.length} available to collect:\n${cardListText(u, cards, 'all')}\n\nWin them from Mystery Boxes. Flip through them with /carousel open.`);
     if (poster) e.setImage(`attachment://${path.basename(posterRel)}`);
     await reply(interaction, { embeds: [e], files: poster ? [poster] : [], components: collectionButtons() });
     return true;
@@ -734,7 +813,7 @@ async function handleCardGroup(ctx, interaction, kind) {
   if (sub === 'collection') {
     const owned = cards.filter(c => ownedCount(u, c) > 0).length;
     await reply(interaction, {
-      embeds: [embed(`${title} - your collection (${owned}/13)`, cardListText(u, cards, 'all'))],
+      embeds: [embed(`${title} - your collection (${owned}/${cards.length})`, cardListText(u, cards, 'all'))],
       components: collectionButtons(),
     });
     return true;
@@ -752,12 +831,12 @@ async function handleCardGroup(ctx, interaction, kind) {
   }
   if (sub === 'progress') {
     const owned = cards.filter(c => ownedCount(u, c) > 0).length;
-    await reply(interaction, eph(`${title}: **${owned}/13** collected (${Math.round(owned / 13 * 100)}%). ${13 - owned} to go.`));
+    await reply(interaction, eph(`${title}: **${owned}/${cards.length}** collected (${Math.round(owned / cards.length * 100)}%). ${cards.length - owned} to go.`));
     return true;
   }
   const card = findCard(kind, interaction.options.getString(optName));
   if (!card) {
-    await reply(interaction, eph(`That ${optName} is not in the collection. The 13: ${cards.map(c => c.name).join(', ')}.`));
+    await reply(interaction, eph(`That ${optName} is not in the collection. The ${cards.length}: ${cards.map(c => c.name).join(', ')}.`));
     return true;
   }
   const owned = ownedCount(u, card);
@@ -772,9 +851,55 @@ async function handleCardGroup(ctx, interaction, kind) {
     return true;
   }
   if (sub === 'favourite') {
-    if (kind === 'queen') u.favouriteQueen = card.key; else u.favouriteDoll = card.key;
+    if (!u.favourites) u.favourites = {};
+    u.favourites[kind] = card.key;
+    if (kind === 'queen') u.favouriteQueen = card.key;
+    if (kind === 'doll') u.favouriteDoll = card.key;
     save(ctx);
-    await reply(interaction, eph(`${kind === 'queen' ? '👑' : '🪡'} Favourite ${optName} set: **${card.name}**. It shows on your /collection view.`));
+    await reply(interaction, eph(`${col.emoji} Favourite ${optName} set: **${card.name}**. It shows on your /collection view.`));
+    return true;
+  }
+  return false;
+}
+
+/* ---------------- men's collection / stickers ----------------
+ * /menscollection covers Kings + men's dolls + Relics together;
+ * /menstickers covers the sticker set. Inspect takes a ref like
+ * king:lucky / mendoll:gator-doll / relic:glass-rig / sticker:bud
+ * or a plain name. Carousel subs open the 3D card carousel. */
+async function handleMens(ctx, interaction, kinds) {
+  const sub = interaction.options.getSubcommand();
+  const rec = recOf(ctx, interaction.user.id);
+  const u = ensureUserRewards(rec);
+  if (sub === 'carousel') {
+    const carousel = require('./carousel');
+    return carousel.openCarousel(ctx, interaction, kinds[0] === 'sticker' ? 'stickers' : 'kings');
+  }
+  const cards = kinds.flatMap(k => COLLECTIONS[k].cards);
+  if (sub === 'showcase' || sub === 'collection' || sub === 'missing') {
+    const mode = sub === 'missing' ? 'missing' : 'all';
+    const sections = kinds.map(k => {
+      const c = COLLECTIONS[k];
+      const owned = c.cards.filter(x => ownedCount(u, x) > 0).length;
+      return `**${c.emoji} ${c.title} (${owned}/${c.cards.length})**\n${cardListText(u, c.cards, mode)}`;
+    });
+    const posterRel = COLLECTIONS[kinds[0]].poster;
+    const poster = sub === 'showcase' ? attach(posterRel) : null;
+    const e = embed(kinds[0] === 'sticker' ? "🏷️ Men's Stickers" : "🤴 Men's Collection", sections.join('\n\n'));
+    if (poster) e.setImage(`attachment://${path.basename(posterRel)}`);
+    await reply(interaction, { embeds: [e], files: poster ? [poster] : [], components: collectionButtons(), ephemeral: sub !== 'showcase' });
+    return true;
+  }
+  if (sub === 'inspect') {
+    const text = interaction.options.getString('item');
+    const ref = parseItemRef(text);
+    const card = (ref && ref.type === 'card' && kinds.includes(ref.card.kind)) ? ref.card
+      : cards.find(c => findCard(c.kind, text) === c) || null;
+    if (!card) {
+      await reply(interaction, eph(`Name it like ${kinds.map(k => `\`${k}:${COLLECTIONS[k].cards[0].key}\``).join(', ')} or by its plain name.`));
+      return true;
+    }
+    await reply(interaction, cardEmbed(card, ownedCount(u, card)));
     return true;
   }
   return false;
@@ -816,15 +941,16 @@ async function handleMysterybox(ctx, interaction) {
       return true;
     }
     const design = ownedDesigns[Math.floor(Math.random() * ownedDesigns.length)];
-    const queen = rollCard('queen', state);
-    const doll = rollCard('doll', state);
-    grantCard(u, queen); grantCard(u, doll);
-    u.boxHistory.push({ at: Date.now(), design: design.id, queen: queen.id, doll: doll.id, source: 'reveal' });
-    recordHistory(u, `Revealed ${design.name}: ${queen.name} + ${doll.name}`);
-    audit(state, interaction.user.id, 'mysterybox-reveal', `${queen.name}/${doll.name}`);
+    const won = Object.keys(COLLECTIONS).map(k => rollCard(k, state));
+    for (const c of won) grantCard(u, c);
+    const [queen, doll, king, mendoll, relic, sticker] = won;
+    u.boxHistory.push({ at: Date.now(), design: design.id, queen: queen.id, doll: doll.id,
+      king: king.id, mendoll: mendoll.id, relic: relic.id, sticker: sticker.id, source: 'reveal' });
+    recordHistory(u, `Revealed ${design.name}: ${won.map(c => c.name).join(' + ')}`);
+    audit(state, interaction.user.id, 'mysterybox-reveal', won.map(c => c.name).join('/'));
     const fresh = await checkAchievements(ctx, interaction.guild, interaction.member, rec);
     save(ctx);
-    await sendReveal(interaction, { design, queen, doll, roleGranted: u.boxesWon > 0, fresh }, interaction.user);
+    await sendReveal(interaction, { design, queen, doll, king, mendoll, relic, sticker, won, roleGranted: u.boxesWon > 0, fresh }, interaction.user);
     return true;
   }
   if (sub === 'collection') {
@@ -839,7 +965,7 @@ async function handleMysterybox(ctx, interaction) {
     const poster = attach('posters/mystery-boxes-collection.jpg');
     const e = embed('🎁 Mystery Box Collection',
       BOX_DESIGNS.map(b => `🎁 **${b.name}**${b.seasonal ? ' (seasonal)' : ''}`).join('\n') +
-      '\n\nEvery box won grants the **Mystery Box Holder** role instantly, one random Swamp Queen card and one Voodoo Doll card. The sealed box joins your collection.');
+      '\n\nEvery box won grants the **Mystery Box Holder** role instantly, plus a Queen, a Doll, a King, a men\'s doll, a Relic and a sticker. The sealed box joins your collection.');
     if (poster) e.setImage('attachment://mystery-boxes-collection.jpg');
     await reply(interaction, { embeds: [e], files: poster ? [poster] : [], components: collectionButtons() });
     return true;
@@ -849,13 +975,13 @@ async function handleMysterybox(ctx, interaction) {
     await reply(interaction, {
       embeds: [embed('💎 Card rarity & drop chances',
         odds.map(r => `${r.emoji} **${r.name}** - ${r.chance}%`).join('\n') +
-        '\n\nEvery queen card and doll card has its own rarity, and the two cards in a box are rolled independently.')],
+        '\n\nEvery collectible has its own rarity, and each one in a box is rolled independently.')],
     });
     return true;
   }
   if (sub === 'history') {
     const rows = u.boxHistory.slice(-10).reverse()
-      .map(h => `🎁 **${boxById(h.design).name}** - ${(cardById(h.queen) || {}).name || h.queen} + ${(cardById(h.doll) || {}).name || h.doll} (<t:${Math.floor(h.at / 1000)}:R>)`);
+      .map(h => `🎁 **${boxById(h.design).name}** - ${['queen','doll','king','mendoll','relic','sticker'].filter(k => h[k]).map(k => (cardById(h[k]) || {}).name || h[k]).join(' + ')} (<t:${Math.floor(h.at / 1000)}:R>)`);
     await reply(interaction, eph(rows.length ? `Your last boxes:\n${rows.join('\n')}` : 'No boxes won yet.'));
     return true;
   }
@@ -914,16 +1040,16 @@ async function handleCollection(ctx, interaction) {
   }
   if (sub === 'complete') {
     const stats = collectionStats(u);
-    const done = [];
-    if (stats.queens >= 13) done.push('👑 Swamp Queens - complete!');
-    if (stats.dolls >= 13) done.push('🪡 Voodoo Dolls - complete!');
+    const done = Object.entries(COLLECTIONS)
+      .filter(([k, c]) => stats.per[k] >= c.cards.length)
+      .map(([, c]) => `${c.emoji} ${c.title} - complete!`);
     if (stats.boxDesigns >= BOX_DESIGNS.length) done.push('🎁 Mystery Box designs - complete!');
     await reply(interaction, eph(done.length ? done.join('\n')
-      : `No completed collections yet. Queens ${stats.queens}/13 · Dolls ${stats.dolls}/13 · Boxes ${stats.boxDesigns}/${BOX_DESIGNS.length}.`));
+      : `No completed collections yet. ${Object.entries(COLLECTIONS).map(([k, c]) => `${c.title} ${stats.per[k]}/${c.cards.length}`).join(' · ')} · Boxes ${stats.boxDesigns}/${BOX_DESIGNS.length}.`));
     return true;
   }
   if (sub === 'missing') {
-    await reply(interaction, eph(`🔒 Missing cards:\n**Queens**\n${cardListText(u, QUEENS, 'missing')}\n\n**Dolls**\n${cardListText(u, DOLLS, 'missing')}`));
+    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n'))], ephemeral: true });
     return true;
   }
   if (sub === 'duplicates') {
@@ -946,7 +1072,7 @@ async function handleCollection(ctx, interaction) {
   if (sub === 'stats') {
     const stats = collectionStats(u);
     await reply(interaction, eph([
-      `🃏 Cards: **${stats.total}/26** (${stats.percent}%) - Queens ${stats.queens}/13, Dolls ${stats.dolls}/13`,
+      `🃏 Collectibles: **${stats.total}/${stats.totalPossible}** (${stats.percent}%) - ${Object.entries(COLLECTIONS).map(([k, c]) => `${c.title} ${stats.per[k]}/${c.cards.length}`).join(', ')}`,
       `🎁 Boxes won: **${u.boxesWon}** · Drops won: **${u.dropsWon}**`,
       `🔢 Correct counts: **${u.counts}** (highest ${u.highestCount}) · Counting Bucks earned: **${u.countingBucks}**`,
       `🔄 Trades done: **${u.tradesDone}** · Gifts given: **${u.giftsGiven}**`,
@@ -957,7 +1083,7 @@ async function handleCollection(ctx, interaction) {
   }
   if (sub === 'leaderboard') {
     const rows = leaderboardRows(ctx).map((r, i) =>
-      `${i + 1}. <@${r.id}> - **${r.total}/26** cards (${r.percent}%) · ${r.boxes} box(es)`);
+      `${i + 1}. <@${r.id}> - **${r.total}/${ALL_CARDS.length}** collectibles (${r.percent}%) · ${r.boxes} box(es)`);
     await reply(interaction, {
       embeds: [embed('🏆 Collection Leaderboard', rows.length ? rows.join('\n') : 'No collections started yet.')],
       components: collectionButtons(),
@@ -969,7 +1095,7 @@ async function handleCollection(ctx, interaction) {
       .map(([id, n]) => `🎟️ **${(itemById(id) || {}).name || id}** ×${n} - redeem with /reward redeem`);
     const stats = collectionStats(u);
     await reply(interaction, eph([
-      `👑 Queens ${stats.queens}/13 · 🪡 Dolls ${stats.dolls}/13 · 🎁 Boxes ${stats.boxes}`,
+      `${Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title} ${stats.per[k]}/${c.cards.length}`).join(' · ')} · 🎁 Boxes ${stats.boxes}`,
       items.length ? items.join('\n') : 'No reward items held. Win drops, boxes and events to earn them.',
       u.vipUntil > Date.now() ? `👑 VIP Access until <t:${Math.floor(u.vipUntil / 1000)}:f>` : null,
     ].filter(Boolean).join('\n')));
@@ -996,9 +1122,9 @@ async function handleTrade(ctx, interaction) {
     const wantText = interaction.options.getString('want');
     const want = wantText ? parseItemRef(wantText) : null;
     if (target.id === interaction.user.id) { await reply(interaction, eph('Trading with yourself? The gator declines.')); return true; }
-    if (!offer) { await reply(interaction, eph('Name the item like `queen:kb`, `doll:nyx` or `box:royal`.')); return true; }
+    if (!offer) { await reply(interaction, eph('Name the item like `queen:kb`, `king:lucky`, `relic:gator-crest`, `sticker:bud` or `box:royal`.')); return true; }
     if (!ownsItemRef(u, offer)) { await reply(interaction, eph(`You don't own **${offer.label}** to offer it.`)); return true; }
-    if (wantText && !want) { await reply(interaction, eph('Name what you want like `queen:kb`, `doll:nyx` or `box:royal`.')); return true; }
+    if (wantText && !want) { await reply(interaction, eph('Name what you want like `queen:kb`, `king:lucky` or `box:royal`.')); return true; }
     const trade = {
       id: nextId(state, 'trade'), fromId: interaction.user.id, toId: target.id,
       offer: interaction.options.getString('item'), want: wantText || null,
@@ -1099,7 +1225,7 @@ async function handleGift(ctx, interaction) {
   const ref = parseItemRef(sub === 'box' && !/^(box)[:\s]/i.test(itemText) ? `box:${itemText}` : itemText);
   if (target.id === interaction.user.id) { await reply(interaction, eph('Gifting yourself? Generous, but no.')); return true; }
   if (!ref || (sub === 'box' && ref.type !== 'box') || (sub === 'card' && ref.type !== 'card')) {
-    await reply(interaction, eph(sub === 'box' ? 'Name the box design, e.g. `royal`.' : 'Name the card like `queen:kb` or `doll:nyx`.'));
+    await reply(interaction, eph(sub === 'box' ? 'Name the box design, e.g. `royal`.' : 'Name the collectible like `queen:kb`, `king:lucky`, `mendoll:gator-doll`, `relic:glass-rig` or `sticker:bud`.'));
     return true;
   }
   if (!ownsItemRef(u, ref)) { await reply(interaction, eph(`You don't own **${ref.label}** to gift it.`)); return true; }
@@ -1132,7 +1258,7 @@ async function handleWishlist(ctx, interaction) {
     return true;
   }
   const ref = parseItemRef(interaction.options.getString('item'));
-  if (!ref || ref.type !== 'card') { await reply(interaction, eph('Name the card like `queen:kb` or `doll:nyx`.')); return true; }
+  if (!ref || ref.type !== 'card') { await reply(interaction, eph('Name the collectible like `queen:kb`, `king:lucky`, `mendoll:gator-doll`, `relic:glass-rig` or `sticker:bud`.')); return true; }
   if (sub === 'add') {
     if (!list.includes(ref.card.id)) list.push(ref.card.id);
     save(ctx);
@@ -1954,6 +2080,9 @@ const HELP_LINES = [
   '🎁 **Mystery Boxes:** /mysterybox claim · reveal · collection · showcase · rarity · history · winners · remaining · inspect',
   '👑 **Swamp Queens:** /queens showcase · collection · missing · inspect · rare · download · favourite · progress',
   '🪡 **Voodoo Dolls:** /voodoodolls showcase · collection · missing · inspect · download · rare · favourite · progress',
+  "🤴 **Men's Collection:** /menscollection showcase · collection · missing · inspect · carousel (Swamp Kings, men's dolls, Swamp Relics)",
+  "🏷️ **Men's Stickers:** /menstickers showcase · collection · missing · inspect · carousel",
+  '🎠 **3D Card Carousel:** /carousel open - flip cards, play signature sounds, pet Dillon\'s Dog',
   '🃏 **Collection:** /collection view · member · complete · missing · duplicates · rare · stats · leaderboard · inventory · privacy',
   '🔄 **Trade:** /trade offer · accept · decline · cancel · browse · wishlist · history · /gift card · /gift box · /wishlist add · remove · view',
   '🎉 **Rewards:** /daily claim · streak · /weekly claim · /drop claim · active · countdown · history · winners · /reward redeem · history · showcase · download',
@@ -2464,15 +2593,18 @@ async function handleCountingMessage(ctx, message) {
   if (n > c.highest) c.highest = n;
   u.counts += 1;
   if (n > u.highestCount) u.highestCount = n;
-  const vipRoleId = rewardRoleId(ctx, 'voodoo-vip');
-  const hasVip = vipRoleId && message.member && message.member.roles && message.member.roles.cache.has(vipRoleId);
-  const firstCount = u.counts === 1 || !hasVip; // backfill anyone whose grant missed
+  // Announce Voodoo VIP ONCE ever (owner order 2026-12-15): rolesOwned
+  // is the record. Later counts stay silent even if the role wiring
+  // resets; the grant still backfills silently below.
+  const firstCount = !u.rolesOwned.includes('voodoo-vip');
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   try { await message.react('✅'); } catch { /* best effort */ }
   let roleNote = '';
-  if (firstCount) {
+  if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
     const granted = await grantRewardRole(ctx, message.guild, message.member, 'voodoo-vip');
+    if (!firstCount) { /* silent backfill, no message */ }
+    else
     roleNote = granted
       ? `\n🪡 <@${message.author.id}> earned the **Voodoo VIP** role for counting - every channel that role opens is yours now.`
       : `\n🪡 <@${message.author.id}> earned **Voodoo VIP** for counting (role lands once staff wire it).`;
@@ -2604,7 +2736,7 @@ async function handleComponent(ctx, interaction) {
     return true;
   }
   if (action === 'missing') {
-    await reply(interaction, eph(`🔒 Missing:\n**Queens**\n${cardListText(u, QUEENS, 'missing')}\n\n**Dolls**\n${cardListText(u, DOLLS, 'missing')}`));
+    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n'))], ephemeral: true });
     return true;
   }
   if (action === 'rare') {
@@ -2622,14 +2754,14 @@ async function handleComponent(ctx, interaction) {
     return true;
   }
   if (action === 'leaderboard') {
-    const rows = leaderboardRows(ctx).map((r, i) => `${i + 1}. <@${r.id}> - **${r.total}/26** (${r.percent}%)`);
+    const rows = leaderboardRows(ctx).map((r, i) => `${i + 1}. <@${r.id}> - **${r.total}/${ALL_CARDS.length}** (${r.percent}%)`);
     await reply(interaction, eph(rows.length ? `🏆 Collection Leaderboard\n${rows.join('\n')}` : '🏆 No collections yet.'));
     return true;
   }
   if (action === 'savecards') {
     const owned = ALL_CARDS.filter(c => ownedCount(u, c) > 0);
     await reply(interaction, eph(owned.length
-      ? `📥 Save your cards one by one:\n${owned.map(c => `• /${c.kind === 'queen' ? 'queens' : 'voodoodolls'} download ${c.kind === 'queen' ? 'queen' : 'doll'}:${c.key} - **${c.name}**`).join('\n')}`
+      ? `📥 Save your collectibles one by one:\n${owned.slice(0, 30).map(c => `• ${c.kind}:${c.key} - **${c.name}** (${COLLECTIONS[c.kind].title})`).join('\n')}${owned.length > 30 ? `\n…and ${owned.length - 30} more in /collection view` : ''}`
       : '📥 No cards owned yet - win a Mystery Box first.'));
     return true;
   }
@@ -2681,7 +2813,8 @@ const REWARD_COMMANDS = new Set([
   'banner', 'sticker', 'emoji', 'customdoll', 'roles', 'titles',
   'achievements', 'vip', 'host', 'season', 'christmas', 'gingerbread',
   'bunny', 'rewardadmin', 'dropadmin', 'boxadmin', 'hostadmin',
-  'eventadmin', 'showcase', 'swamphelp', 'swamprewards', 'swampprofile',
+  'eventadmin', 'showcase', 'menscollection', 'menstickers', 'carousel',
+  'swamphelp', 'swamprewards', 'swampprofile',
   'swampstats', 'swampnotifications', 'swampsupport',
 ]);
 async function handleRewardsCommand(ctx, interaction) {
@@ -2691,6 +2824,9 @@ async function handleRewardsCommand(ctx, interaction) {
   if (cmd === 'mysterybox') return handleMysterybox(ctx, interaction);
   if (cmd === 'queens') return handleCardGroup(ctx, interaction, 'queen');
   if (cmd === 'voodoodolls') return handleCardGroup(ctx, interaction, 'doll');
+  if (cmd === 'menscollection') return handleMens(ctx, interaction, ['king', 'mendoll', 'relic']);
+  if (cmd === 'menstickers') return handleMens(ctx, interaction, ['sticker']);
+  if (cmd === 'carousel') return require('./carousel').handleCarouselCommand(ctx, interaction);
   if (cmd === 'collection') return handleCollection(ctx, interaction);
   if (cmd === 'trade') return handleTrade(ctx, interaction);
   if (cmd === 'gift') return handleGift(ctx, interaction);
@@ -2715,7 +2851,8 @@ async function handleRewardsCommand(ctx, interaction) {
 }
 
 module.exports = {
-  RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, ALL_CARDS, cardById, findCard,
+  RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS,
+  COLLECTIONS, ALL_CARDS, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,
   blankRewardsState, blankUserRewards, ensureRewardsState, ensureUserRewards,
