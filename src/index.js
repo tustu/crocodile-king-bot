@@ -42,6 +42,7 @@ const clanLib = require('./clan'); // Clan Rivalries, Clans channel only
 const throneLib = require('./throne'); // Croc Throne royal lounge, throne channel only
 const questCards = require('./questcards'); // owner quest/claim cards on replies
 const backupLib = require('./backup'); // authenticated store export/import
+const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
 
 const store = new Store();
 const tz = config.timezone;
@@ -1520,6 +1521,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
+      && (interaction.customId || '').startsWith('bm:')) {
+    try { await blackMarketLib.handleMarketComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)),
+      grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), interaction); }
+    catch (e) { console.error('[crocodile-king] black market error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The market hiccuped. Nothing was charged - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('throne:')) {
     try { await throneLib.handleThroneComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) }), interaction); }
     catch (e) { console.error('[crocodile-king] throne error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The lounge hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
@@ -2184,7 +2192,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     else if (cmd === 'store') {
       const sub = interaction.options.getSubcommand();
-      if (sub === 'show') {
+      if (sub === 'panel') {
+        await blackMarketLib.handleStorePanel(rewardsCtx({ isMod, isAdmin }), interaction);
+      } else if (sub === 'code-create' || sub === 'code-list') {
+        await blackMarketLib.handleStoreCode(rewardsCtx({ isMod, isAdmin }), interaction);
+      } else if (sub === 'show') {
         await interaction.reply(shopLib.boardText(shopLib.balanceOf(rec), rec));
       } else if (sub === 'open') {
         // The member's own storefront: same pages/buttons as the pinned

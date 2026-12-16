@@ -51,6 +51,7 @@ function blankHomeConfig() {
     clanChannelId: null,      // Clan Rivalries channel: ALL clan posts here ONLY, silent if unset
     throneChannelId: null,    // Croc Throne lounge channel: ALL throne posts here ONLY, silent if unset
     profileChannelId: null,   // Swamp Profiles channel: Save & Post cards here ONLY, silent if unset
+    storeChannelId: null,     // Swamp Store channel: Black Market storefront here ONLY, silent if unset
   };
 }
 const CONFIG_KEYS = Object.keys(blankHomeConfig());
@@ -106,6 +107,7 @@ const SETUP_FIELDS = [
   { key: 'clanChannelId', label: 'Clans channel (Clan Rivalries)', kind: 'channel', page: 'clans' },
   { key: 'throneChannelId', label: 'Croc Throne channel (royal lounge)', kind: 'channel', page: 'throne' },
   { key: 'profileChannelId', label: 'Swamp Profiles channel', kind: 'channel', page: 'profiles' },
+  { key: 'storeChannelId', label: 'Swamp Store channel (Black Market)', kind: 'channel', page: 'store' },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },
@@ -118,6 +120,7 @@ const PANEL_PAGES = [
   { id: 'clans', label: 'Clans' },
   { id: 'throne', label: 'Croc Throne' },
   { id: 'profiles', label: 'Swamp Profiles' },
+  { id: 'store', label: 'Swamp Store' },
   { id: 'rwd1', label: 'Reward roles 1' },
   { id: 'rwd2', label: 'Reward roles 2' },
   { id: 'rwd3', label: 'Reward roles 3' },
