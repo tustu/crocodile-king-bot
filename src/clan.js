@@ -6,6 +6,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBu
 const { FACTIONS, factionById } = require('./factions');
 const rewards = require('./rewards');
 const activityCodes = require('./activitycodes');
+const panelPost = require('./panelpost');
 
 const CLANS = [
   { id: 'kings-court', name: "King's Court", emoji: '👑' },
@@ -90,13 +91,12 @@ function addPoints(ctx, factionId, pts, userId) {
   if (userId) s.daily[today].plays[userId] = (s.daily[today].plays[userId] || 0) + 1;
   return s;
 }
-async function postClan(ctx, guild, payload) {
+async function postClanResult(ctx, guild, payload) {
   const channelId = ctx.config && ctx.config.clanChannelId;
-  if (!channelId || !guild) return null; // silent if unset - no-spam rule
-  const ch = guild.channels.cache.get(channelId);
-  if (!ch || !ch.send) return null;
-  return ch.send(payload).catch(() => null);
+  if (!channelId || !guild) return { msg: null, error: 'no Clans channel set' };
+  return panelPost.postPanel(guild, channelId, payload, 'clan');
 }
+async function postClan(ctx, guild, payload) { return (await postClanResult(ctx, guild, payload)).msg; }
 async function announce(ctx, guild, text, force = false) {
   const s = stateOf(ctx);
   if (!force && Date.now() - s.lastAnnounceAt < 30 * 60 * 1000) return null;
@@ -201,13 +201,12 @@ async function handleClanCommand(ctx, interaction) {
     if (!ctx.config.clanChannelId) return eph('Set the Clans channel first: /setup panel → Clans page.');
     let msg = null;
     if (s.panelMessageId && s.panelChannelId === ctx.config.clanChannelId) {
-      const ch = interaction.guild.channels.cache.get(ctx.config.clanChannelId);
-      const old = ch && ch.messages ? await ch.messages.fetch(s.panelMessageId).catch(() => null) : null;
-      if (old) msg = await old.edit(panelPayload(ctx)).catch(() => null);
+      const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.clanChannelId, s.panelMessageId, 'clan');
+      if (old) msg = await old.edit(panelPayload(ctx)).catch((e) => { console.warn(`[panelpost] clan edit failed: ${panelPost.describeError(e)}`); return null; });
     }
     if (!msg) {
-      msg = await postClan(ctx, interaction.guild, panelPayload(ctx));
-      if (!msg) return eph('Could not post in the set Clans channel.');
+      const posted = await postClanResult(ctx, interaction.guild, panelPayload(ctx)); msg = posted.msg;
+      if (!msg) return eph(`Could not post in the set Clans channel: ${posted.error}`);
       s.panelMessageId = msg.id; s.panelChannelId = msg.channelId || ctx.config.clanChannelId; ctx.store.save();
       try { await msg.pin(); } catch { /* pin best effort */ }
       return eph('🐊 Clan command centre posted + pinned in the Clans channel.');
