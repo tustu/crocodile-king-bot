@@ -161,6 +161,7 @@ test('free grant: seed once for whoreu/irish_tanker/anmytn, claim once, announce
   assert.match(sent[0].content, /THE MIREHEART/);
   assert.deepEqual(sent[0].allowedMentions, { users: ['u9'] });
   assert.deepEqual(sent[0].files.map(f => f.name), ['mireheart-front.jpg']);
+  assert.equal(sent[0].components[0].components[0].data.custom_id, 'bm:flip:organ:mireheart:back');
   // never re-seeded, others still pending
   assert.equal(og.ensureSeeded(store), false);
   assert.deepEqual(og.ensureState(store).pending.map(g => g.username), ['irish_tanker', 'anmytn']);
@@ -182,4 +183,60 @@ test('free grant: already owned still grants duplicate; silent if no channel', a
   assert.equal(rec.rewards.organs.mireheart, 2); // duplicate counts
   assert.equal(og.hasPending(store, 'someone_else'), false);
   assert.equal(og.hasPending(store, '@IRISH_TANKER'), true);
+});
+
+const flipIds = (payload) => (payload.components || []).flatMap(r => r.components.map(b => b.data.custom_id));
+const hasFlip = (payload) => flipIds(payload).some(id => /flip/.test(id) && /mireheart|organs/.test(id));
+
+test('flip on EVERY Mireheart surface', async () => {
+  const store = fakeStore(); const ctx = fakeCtx(store); const rec = store.user('u1');
+  rec.swampBucks = 5000;
+  const product = bm.productById('organ:mireheart');
+  // store browse / dept list / panel / preview (flip first row)
+  assert.ok(hasFlip(bm.browsePayload(rec)), 'browse');
+  const vault = bm.byDept('vault'); const page = Math.floor(vault.indexOf(product) / 25);
+  assert.ok(hasFlip(bm.deptPayload('vault', rec, page)), 'dept list');
+  assert.ok(hasFlip(bm.panelPayload()), 'storefront panel');
+  const prev = bm.previewPayload(product, rec);
+  assert.equal(prev.components[0].components[0].data.custom_id, 'bm:flip:organ:mireheart:back', 'preview flip first');
+  assert.ok(hasFlip(bm.previewPayload(product, rec, 'u2')), 'gift preview');
+  assert.ok(hasFlip(bm.inventoryPayload(rec)), 'inventory');
+  // deals/new/gift/wishlist/history via handler
+  rec.market = rec.market || {}; // ensureMarket shape via handler paths below
+  for (const id of ['bm:new', 'bm:gift']) {
+    const p = await bm.handleMarketComponent(ctx, ix(id));
+    assert.ok(hasFlip(p), id);
+  }
+  await bm.handleMarketComponent(ctx, ix('bm:wish:organ:mireheart'));
+  assert.ok(hasFlip(await bm.handleMarketComponent(ctx, ix('bm:wishlist'))), 'wishlist');
+  const deals = await bm.handleMarketComponent(ctx, ix('bm:deals'));
+  if (JSON.stringify(deals.embeds[0].data).includes('MIREHEART')) assert.ok(hasFlip(deals), 'deals');
+  // buy confirm + history
+  const bought = await bm.handleMarketComponent(ctx, ix('bm:buy:organ:mireheart'));
+  assert.ok(hasFlip(bought), 'buy confirm');
+  assert.ok(hasFlip(await bm.handleMarketComponent(ctx, ix('bm:history'))), 'history');
+  assert.ok(hasFlip(await bm.handleMarketComponent(ctx, ix('bm:inventory'))), 'inventory handler');
+  // collection surfaces
+  const col = await rewards.collectionPayload(ctx, null, { username: 'Test' }, rec, 'u1');
+  assert.ok(hasFlip(col), 'collection view');
+  assert.ok(hasFlip(rewards.cardEmbed(rewards.ORGANS[0], 1, 'front')), 'cardEmbed front');
+  assert.ok(hasFlip(rewards.cardEmbed(rewards.ORGANS[0], 1, 'back')), 'cardEmbed back');
+  // carousel open/inspect/showcase/collection
+  assert.ok(hasFlip(carousel.carouselPayload(ctx, 'u1', 'organs', 0, false)), 'carousel open');
+  let last = null; const cap = (id) => ix(id, { reply: async (p) => { last = p; return p; } });
+  await carousel.handleCarouselComponent(ctx, cap('carousel:showcase:organs:0:0'));
+  assert.ok(hasFlip(last), 'showcase');
+  await carousel.handleCarouselComponent(ctx, cap('carousel:collection:organs:0:0'));
+  assert.ok(hasFlip(last), 'carousel collection');
+  await carousel.handleCarouselComponent(ctx, cap('carousel:inspect:organs:0:0'));
+  assert.ok(hasFlip(last), 'inspect');
+  // rewards board carousel picker
+  const rb = require('../src/rewardsboard');
+  let rbLast = null;
+  await rb.handleRewardsBoardComponent(ctx, ix('rewardsboard:carousel', { reply: async (p) => { rbLast = p; return p; } }));
+  assert.ok(hasFlip(rbLast), 'rewards board picker');
+  // flip works front<->back from universal id
+  const back = await bm.handleMarketComponent(ctx, ix('bm:flip:organ:mireheart:back'));
+  assert.deepEqual(back.files.map(f => f.name), ['mireheart-back.jpg']);
+  assert.ok(flipIds(back).includes('bm:flip:organ:mireheart:front'));
 });
