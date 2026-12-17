@@ -59,7 +59,8 @@ const SUBMENUS = {
     ['trade', 'decline', '❌ Decline Latest']],
 };
 const CAROUSELS = [['queens', '👑 Queens'], ['dolls', '🪡 Dolls'], ['kings', '🃏 Kings'],
-  ['mendolls', "🪡 Men's Dolls"], ['relics', '🔮 Relics'], ['stickers', '🏷️ Stickers']];
+  ['mendolls', "🪡 Men's Dolls"], ['relics', '🔮 Relics'], ['stickers', '🏷️ Stickers'],
+  ['organs', '🫀 Swamp Organs']];
 function stateOf(ctx) {
   if (!ctx.store.data.rewardsBoard) ctx.store.data.rewardsBoard = { panelMessageId: null, panelChannelId: null };
   return ctx.store.data.rewardsBoard;
@@ -150,7 +151,7 @@ async function handleRewardsBoardComponent(ctx, interaction) {
     return dispatch(ctx, interaction, 'carousel', 'open', { collection: id.split(':')[1] });
   }
   if (id === 'carousel') {
-    const rows = [0, 3].map(i => new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 3).map(([v, label]) =>
+    const rows = [0, 3, 6].map(i => new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 3).map(([v, label]) =>
       new ButtonBuilder().setCustomId(`rewardsboard:carousel:${v}`).setLabel(label).setStyle(ButtonStyle.Primary))));
     return eph({ content: '🎠 **Card Carousel** — pick a collection:', components: rows });
   }

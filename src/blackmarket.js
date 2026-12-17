@@ -101,6 +101,15 @@ function buildCatalog() {
       CARD_PRICE[card.rarity], `${rewards.COLLECTIONS[card.kind].title} · ${card.rarity}`, 'card', card.id,
       { art: path.join(__dirname, '..', 'assets', 'rewards', card.file) });
   }
+  // Swamp Organs Collection (owner card 2026-12-17) - Collectible
+  // Vault. Price = Legendary placeholder tier (1200 SB), owner to tune.
+  for (const organ of rewards.ORGANS)
+    out.push({ dept: 'vault', id: `organ:${organ.key}`, name: `🫀 ${organ.name}`,
+      price: CARD_PRICE[organ.rarity] || CARD_PRICE.legendary,
+      desc: `${organ.collection} · Power XP ${organ.powerXp} · ${organ.superpower.name}`,
+      kind: 'organ', ref: organ.id, giftable: true, isNew: true,
+      art: path.join(__dirname, '..', 'assets', 'rewards', organ.file),
+      backArt: path.join(__dirname, '..', 'assets', 'rewards', organ.backFile) });
   // Mystery Emporium: boxes + shop shelf (boosts/loot/specials)
   for (const b of rewards.BOX_DESIGNS)
     add(b.seasonal ? 'seasonal' : 'mystery', `box:${b.id}`, `🎁 ${b.name}`, BOX_PRICE[b.id] || 250,
@@ -223,6 +232,8 @@ async function deliver(ctx, product, rec, interaction, member) {
   const p = profileLib.ensureProfile(rec);
   switch (product.kind) {
     case 'card': { const card = rewards.cardById(product.ref); rewards.grantCard(u, card); return `${card.name} is in your collection.`; }
+    case 'organ': { const organ = rewards.organById(product.ref); const n = rewards.grantOrgan(u, organ);
+      return `${organ.name} (${organ.collection}, Power XP ${organ.powerXp}) is in your collection${n > 1 ? ` - copy ×${n}, duplicates count` : ''}.`; }
     case 'box': u.boxes[product.ref] = (u.boxes[product.ref] || 0) + 1; return 'Sealed box in your inventory - /mysterybox reveal when ready.';
     case 'rewardItem': u.items[product.ref] = (u.items[product.ref] || 0) + 1; return 'In your inventory - redeem it any time.';
     case 'role': {
@@ -406,17 +417,25 @@ function deptPayload(deptId, rec, page = 0) {
     new ButtonBuilder().setCustomId('bm:browse').setLabel('🛍️ Departments').setStyle(ButtonStyle.Secondary)));
   return { embeds: [e], components: rows, ephemeral: true };
 }
-function previewPayload(product, rec, giftToId = null) {
+function organPreviewText(product) {
+  const organ = rewards.organById(product.ref);
+  if (!organ) return '';
+  return `\n\n**Power XP ${organ.powerXp}**\n*Organ Lore:* ${organ.lore}`
+    + `\n\n**Superpower - ${organ.superpower.name}:** ${organ.superpower.desc}`
+    + '\n\n🔄 Flip button shows the card back.';
+}
+function previewPayload(product, rec, giftToId = null, side = 'front') {
   const price = dealPriceFor(product);
   const owned = ownedNote(product, giftToId ? rec : rec);
   const e = new EmbedBuilder().setColor(GOLD)
     .setTitle(`${product.name} - ${price} Swamp Bucks${price < product.price ? ` (was ${product.price}, daily deal 🔥)` : ''}`)
-    .setDescription(`${product.desc}\n\n💰 Your balance: **${rec.swampBucks || 0} SB**${owned ? `\n✅ ${owned}` : ''}${giftToId ? `\n🎁 Gift for <@${giftToId}> - you pay, it lands in their inventory.` : ''}\nConfirm below - no accidental spending.`)
+    .setDescription(`${product.desc}${product.kind === 'organ' ? organPreviewText(product) : ''}\n\n💰 Your balance: **${rec.swampBucks || 0} SB**${owned ? `\n✅ ${owned}` : ''}${giftToId ? `\n🎁 Gift for <@${giftToId}> - you pay, it lands in their inventory.` : ''}\nConfirm below - no accidental spending.`)
     .setFooter({ text: `${(deptById(product.dept) || {}).name || ''} • Swamp Bucks only` });
   const files = [];
-  if (product.art) {
-    const f = artFile(product.art, path.basename(product.art));
-    if (f) { e.setImage(`attachment://${path.basename(product.art)}`); files.push(f); }
+  const artPath = side === 'back' && product.backArt ? product.backArt : product.art;
+  if (artPath) {
+    const f = artFile(artPath, path.basename(artPath));
+    if (f) { e.setImage(`attachment://${path.basename(artPath)}`); files.push(f); }
   }
   const m = ensureMarket(rec);
   const wished = m.wishlist.includes(product.id);
@@ -426,6 +445,9 @@ function previewPayload(product, rec, giftToId = null) {
       .setDisabled(!!owned || (rec.swampBucks || 0) < price),
     new ButtonBuilder().setCustomId(`bm:wish:${product.id}`).setLabel(wished ? '💔 Remove Wishlist' : '❤️ Wishlist').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`bm:dept:${product.dept}`).setLabel('↩ Department').setStyle(ButtonStyle.Secondary));
+  if (product.backArt) row.addComponents(
+    new ButtonBuilder().setCustomId(`bm:flip:${product.id}:${side === 'back' ? 'front' : 'back'}`)
+      .setLabel(side === 'back' ? '🔄 Flip to Front' : '🔄 Flip to Back').setStyle(ButtonStyle.Secondary));
   return { embeds: [e], files, components: [row], ephemeral: true };
 }
 function inventoryText(rec) {
@@ -440,6 +462,7 @@ function inventoryText(rec) {
   return ['🎒 **My Inventory**',
     `🃏 Collectibles: **${stats.total}/${stats.totalPossible}** (${stats.percent}%) · 🎁 Boxes: ${boxes || 'none'}`,
     `🎟️ Reward items: ${items || 'none'}`,
+    `🫀 Swamp Organs: ${rewards.ORGANS.filter(o => rewards.ownedCount(u, o) > 0).map(o => `${o.name} ×${rewards.ownedCount(u, o)}`).join(', ') || 'none yet - Collectible Vault'}`,
     `🎒 Loot bag: ${loot || 'empty'}`,
     `🔊 Sounds: ${m.sounds.length ? m.sounds.join(', ') : 'none yet - Sound Shack'}`,
     `🎄 Seasonal drops: ${m.seasonalDrops.length ? m.seasonalDrops.join(', ') : 'none'}`,
@@ -575,6 +598,12 @@ async function handleMarketComponent(ctx, interaction) {
     recordHistory(rec, { type: 'redeem', productId: entry.productId || null, name: `Code ${code}`, price: 0 });
     ctx.store.save();
     return eph(`🏷️ Code redeemed! ${note} Balance **${rec.swampBucks || 0} SB**.`);
+  }
+  if (action === 'flip') {
+    const side = parts[parts.length - 1] === 'back' ? 'back' : 'front';
+    const product = productById(parts.slice(2, -1).join(':'));
+    if (!product) return eph('That shelf moved - browse again.');
+    return interaction.reply(previewPayload(product, rec, null, side));
   }
   if (action === 'view') {
     const product = productById(parts.slice(2).join(':'));

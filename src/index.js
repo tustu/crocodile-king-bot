@@ -49,6 +49,7 @@ const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, stor
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
 const quiltLib = require('./quilt'); // Stitched in the Swamp community quilt
 const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by username, auto-claimed
+const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by username, auto-claimed
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 
 const store = new Store();
@@ -88,8 +89,11 @@ function rewardsCtx(extra = {}) {
  * cost - hasPending is a synchronous books check for everyone else. */
 async function maybeClaimKingGift(user, guild) {
   try {
-    if (!user || user.bot || !kingGiftLib.hasPending(store, user.username)) return;
-    await kingGiftLib.claimForUser(rewardsCtx(), user, guild);
+    if (!user || user.bot) return;
+    if (kingGiftLib.hasPending(store, user.username))
+      await kingGiftLib.claimForUser(rewardsCtx(), user, guild);
+    if (organGiftLib.hasPending(store, user.username))
+      await organGiftLib.claimForUser(rewardsCtx(), user, guild);
   } catch (e) { console.warn('[kinggift] claim failed:', e.message); }
 }
 

@@ -134,6 +134,21 @@ const CLAN_DEFS = [
   ['glowshroom-mystery-box', 'Glowshroom Mystery Box', 'legendary'],
 ];
 const CLAN_CARDS = mkCards(CLAN_DEFS, 'clan', 'clan', 'SWAMP-CLAN');
+/* Swamp Organs Collection (owner card 2026-12-17). Kept OUT of
+ * COLLECTIONS/ALL_CARDS on purpose: the 102-collectible denominator
+ * and every member's completion percent stay exactly as they were.
+ * Organs live in their own bag (u.organs), sold in the Black Market
+ * Collectible Vault, duplicates count. */
+const ORGANS = [{
+  id: 'organ-mireheart', key: 'mireheart', kind: 'organ', name: 'THE MIREHEART',
+  collection: 'Swamp Organs Collection', rarity: 'legendary', powerXp: 850,
+  lore: 'Buried beneath the oldest cypress, this living heart pumps luminous sap through the roots. The bayou glows with every beat.',
+  superpower: { name: 'BLACKWATER PULSE',
+    desc: 'One beat sends violet ripples across the marsh, revealing every hidden creature the water touches.' },
+  file: 'organs/mireheart-front.jpg', backFile: 'organs/mireheart-back.jpg',
+  sheetFile: 'organs/mireheart-sheet.jpg', assetId: 'SWAMP-ORGAN-MIREHEART',
+}];
+const organById = (id) => ORGANS.find(o => o.id === id || o.key === id) || null;
 const COLLECTIONS = {
   queen: { cards: QUEENS, bag: 'queens', title: 'Swamp Queens', emoji: '👑', poster: 'posters/swamp-queens-showcase.jpg', opt: 'queen' },
   doll: { cards: DOLLS, bag: 'dolls', title: 'Voodoo Dolls', emoji: '🪡', poster: 'posters/voodoo-dolls-showcase.jpg', opt: 'doll' },
@@ -280,7 +295,7 @@ function blankRewardsState() {
 }
 function blankUserRewards() {
   return {
-    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {}, clanCards: {},
+    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {}, clanCards: {}, organs: {},
     boxes: {}, boxHistory: [], favourites: {}, carouselMuted: false,
     items: {}, artwork: {}, stickers: {}, emojis: {}, customDolls: [],
     favouriteQueen: null, favouriteDoll: null,
@@ -339,7 +354,7 @@ function rollCard(kind, state, rng = Math.random) {
   return pickFrom[Math.floor(rng() * pickFrom.length)];
 }
 function bagOf(u, card) {
-  const bagName = (COLLECTIONS[card.kind] || {}).bag || 'queens';
+  const bagName = card.kind === 'organ' ? 'organs' : (COLLECTIONS[card.kind] || {}).bag || 'queens';
   if (!u[bagName]) u[bagName] = {};
   return u[bagName];
 }
@@ -356,6 +371,8 @@ function collectionStats(u) {
   return {
     queens: per.queen, dolls: per.doll, kings: per.king, mendolls: per.mendoll,
     relics: per.relic, stickers: per.sticker, clan: per.clan, per, boxes, boxDesigns,
+    organs: ORGANS.filter(o => ownedCount(u, o) > 0).length,
+    organCopies: ORGANS.reduce((a, o) => a + ownedCount(u, o), 0),
     total, totalPossible,
     percent: Math.round((total / totalPossible) * 100),
     duplicates: ALL_CARDS.reduce((a, c) => a + Math.max(0, ownedCount(u, c) - 1), 0),
@@ -366,6 +383,8 @@ function grantCard(u, card) {
   bag[card.key] = (bag[card.key] || 0) + 1;
   return bag[card.key];
 }
+/** Grant a Swamp Organ (duplicates count, returns new copy count). */
+function grantOrgan(u, organ) { return grantCard(u, organ); }
 function takeCard(u, card) {
   const bag = bagOf(u, card);
   if ((bag[card.key] || 0) < 1) return false;
@@ -444,18 +463,24 @@ function cardLine(card, owned) {
   const r = rarityById(card.rarity);
   return `${owned > 0 ? '✅' : '🔒'} ${r.emoji} **${card.name}** - ${r.name}${owned > 1 ? ` ×${owned}` : ''}`;
 }
-function cardEmbed(card, owned) {
+function cardEmbed(card, owned, side = 'front') {
   const r = rarityById(card.rarity);
-  const col = COLLECTIONS[card.kind] || COLLECTIONS.queen;
+  const isOrgan = card.kind === 'organ';
+  const col = isOrgan ? { emoji: '🫀', title: card.collection } : COLLECTIONS[card.kind] || COLLECTIONS.queen;
+  const rel = side === 'back' && card.backFile ? card.backFile : card.file;
   const e = embed(
-    `${col.emoji} ${card.name}`,
+    `${col.emoji} ${card.name}${side === 'back' && card.backFile ? ' (back)' : ''}`,
     [`**Collection:** ${col.title}`,
-     `**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`,
+     isOrgan ? `**Power XP:** ${card.powerXp}` : `**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`,
+     ...(isOrgan ? [`*Organ Lore:* ${card.lore}`,
+       `**Superpower - ${card.superpower.name}:** ${card.superpower.desc}`] : []),
      `**Asset ID:** \`${card.assetId}\``,
-     owned > 0 ? `**In your collection:** ${owned}` : '**Locked** - win this card from a Mystery Box.'].join('\n'),
+     owned > 0 ? `**In your collection:** ${owned}`
+       : isOrgan ? '**Locked** - buy it in the Black Market Collectible Vault.'
+       : '**Locked** - win this card from a Mystery Box.'].join('\n'),
     r.color);
-  const file = attach(card.file);
-  if (file) e.setImage(`attachment://${path.basename(card.file)}`);
+  const file = attach(rel);
+  if (file) e.setImage(`attachment://${path.basename(rel)}`);
   return { embeds: [e], files: file ? [file] : [] };
 }
 function collectionButtons() {
@@ -788,6 +813,7 @@ async function collectionPayload(ctx, guild, targetUser, rec, viewerId) {
     ...Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title}: **${stats.per[k]}/${c.cards.length}**`),
     `🎁 Mystery Boxes: **${stats.boxDesigns}/${BOX_DESIGNS.length} designs** (${stats.boxes} total)`,
     `🃏 Total collectibles: **${stats.total}/${stats.totalPossible}** - **${stats.percent}%** complete`,
+    `🫀 Swamp Organs: **${stats.organs}/${ORGANS.length}**${stats.organCopies ? ` (${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ')})` : ''}`, 
     stats.duplicates ? `🔄 Duplicates ready to trade: **${stats.duplicates}**` : null,
     favQ ? `👑 Favourite queen: **${favQ.name}**` : null,
     favD ? `🪡 Favourite doll: **${favD.name}**` : null,
@@ -2915,11 +2941,11 @@ async function handleRewardsCommand(ctx, interaction) {
 
 module.exports = {
   RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS, CLAN_CARDS,
-  COLLECTIONS, ALL_CARDS, cardById, findCard, cardEmbed, recOf, embed, attach,
+  COLLECTIONS, ALL_CARDS, ORGANS, organById, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,
   blankRewardsState, blankUserRewards, ensureRewardsState, ensureUserRewards,
-  oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, takeCard,
+  oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, rewardsSweep,

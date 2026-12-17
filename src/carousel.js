@@ -15,6 +15,7 @@ const ASSET_DIR = path.join(__dirname, '..', 'assets', 'rewards');
 const COLLECTION_KEYS = {
   queens: 'queen', dolls: 'doll', kings: 'king',
   mendolls: 'mendoll', relics: 'relic', stickers: 'sticker',
+  organs: 'organ', // Swamp Organs Collection (own bag, not in the 102)
 };
 /* Signature sounds (owner's files). Extend: add file to sounds/,
    entry here, key prefix in DOLL_SOUNDS or a rule in soundFor.
@@ -51,7 +52,7 @@ function soundFor(card) {
 const isDog = (card) => /dillon.*dog|dog-doll|dog-collar/.test(card.key);
 
 function parseCarouselId(customId) {
-  const m = String(customId || '').match(/^carousel:(prev|next|flip|sound|pet|mute|inspect|showcase|collection):(queens|dolls|kings|mendolls|relics|stickers):(\d+):([01])$/);
+  const m = String(customId || '').match(/^carousel:(prev|next|flip|flipstill|sound|pet|mute|inspect|showcase|collection):(queens|dolls|kings|mendolls|relics|stickers|organs):(\d+):([01])$/);
   if (!m) return null;
   return { action: m[1], collection: m[2], index: Number(m[3]), flipped: m[4] === '1' };
 }
@@ -59,14 +60,16 @@ const cid = (action, coll, index, flipped) => `carousel:${action}:${coll}:${inde
 
 function cardAt(collKey, index) {
   const kind = COLLECTION_KEYS[collKey] || 'queen';
-  const cards = rewards.COLLECTIONS[kind].cards;
+  const cards = kind === 'organ' ? rewards.ORGANS : rewards.COLLECTIONS[kind].cards;
   const i = ((index % cards.length) + cards.length) % cards.length;
   return { kind, cards, card: cards[i], index: i };
 }
 
-function carouselPayload(ctx, userId, collKey, index, flipped = false) {
+function carouselPayload(ctx, userId, collKey, index, flipped = false, animate = null) {
   const { kind, cards, card, index: i } = cardAt(collKey, index);
-  const col = rewards.COLLECTIONS[kind];
+  const col = kind === 'organ'
+    ? { emoji: '🫀', title: 'Swamp Organs Collection' }
+    : rewards.COLLECTIONS[kind];
   const rec = rewards.recOf(ctx, userId);
   const u = rewards.ensureUserRewards(rec);
   const owned = rewards.ownedCount(u, card);
@@ -74,13 +77,17 @@ function carouselPayload(ctx, userId, collKey, index, flipped = false) {
   const e = new EmbedBuilder()
     .setTitle(`${col.emoji} ${col.title} - ${i + 1}/${cards.length}`)
     .setDescription([
-      `**${card.name}** - ${r.emoji} ${r.name}`,
-      owned > 0 ? `✅ In your collection ×${owned}` : '🔒 Locked - win it from a Mystery Box',
+      `**${card.name}** - ${r.emoji} ${r.name}${card.powerXp ? ` · Power XP ${card.powerXp}` : ''}`,
+      owned > 0 ? `✅ In your collection ×${owned}`
+        : card.kind === 'organ' ? '🔒 Locked - buy it in the Black Market Collectible Vault'
+        : '🔒 Locked - win it from a Mystery Box',
+      ...(card.lore ? [`*Organ Lore:* ${card.lore}`,
+        `**Superpower - ${card.superpower.name}:** ${card.superpower.desc}`] : []),
       flipped ? '🔄 Card back - flip again to see the front.' : '🔄 Flip it, 🔊 hear its sound, ⭐ showcase it.',
     ].join('\n'))
     .setColor(r.color)
     .setFooter({ text: 'THE SWAMP 18+ • 3D Card Carousel' });
-  const fileName = flipped ? 'card-flip.gif' : path.basename(card.file);
+  const fileName = (flipped || animate) ? 'card-flip.gif' : path.basename(card.file);
   e.setImage(`attachment://${fileName}`);
   const btn = (action, label, style = ButtonStyle.Secondary) => new ButtonBuilder()
     .setCustomId(cid(action, collKey, i, flipped)).setLabel(label).setStyle(style);
@@ -93,11 +100,12 @@ function carouselPayload(ctx, userId, collKey, index, flipped = false) {
   return { card, index: i, embeds: [e], components: [row1, row2], fileName };
 }
 
-async function payloadWithFile(ctx, userId, collKey, index, flipped) {
-  const p = carouselPayload(ctx, userId, collKey, index, flipped);
+async function payloadWithFile(ctx, userId, collKey, index, flipped, animate = null) {
+  const p = carouselPayload(ctx, userId, collKey, index, flipped, animate);
   let file = null;
-  if (flipped) {
-    file = new AttachmentBuilder(await flipGif(p.card, true), { name: 'card-flip.gif' });
+  if (flipped || animate) {
+    // animate 'toFront' plays the 3D flip back->front; otherwise front->back
+    file = new AttachmentBuilder(await flipGif(p.card, animate !== 'toFront'), { name: 'card-flip.gif' });
   } else if (rewards.assetExists(p.card.file)) {
     file = new AttachmentBuilder(path.join(ASSET_DIR, p.card.file), { name: path.basename(p.card.file) });
   }
@@ -130,10 +138,20 @@ async function handleCarouselComponent(ctx, interaction) {
   }
   if (action === 'flip') {
     if (!flipped) {
-      const payload = await payloadWithFile(ctx, interaction.user.id, collection, index, true);
+      const payload = await payloadWithFile(ctx, interaction.user.id, collection, index, true, 'toBack');
       return update(payload), true;
     }
-    return update(await payloadWithFile(ctx, interaction.user.id, collection, index, false)), true;
+    return update(await payloadWithFile(ctx, interaction.user.id, collection, index, false, 'toFront')), true;
+  }
+  if (action === 'flipstill') {
+    // Inspect still toggle: front/back artwork, no GIF.
+    const showBack = !flipped;
+    const p = rewards.cardEmbed(card, rewards.ownedCount(u, card), showBack ? 'back' : 'front');
+    const row = new ActionRowBuilder().addComponents(new ButtonBuilder()
+      .setCustomId(cid('flipstill', collection, index, showBack))
+      .setLabel(showBack ? '🔄 Flip to Front' : '🔄 Flip to Back').setStyle(ButtonStyle.Primary));
+    await interaction.reply({ ...p, components: [row], ephemeral: true });
+    return true;
   }
   if (action === 'mute') {
     u.carouselMuted = !u.carouselMuted;
@@ -170,13 +188,16 @@ async function handleCarouselComponent(ctx, interaction) {
   }
   if (action === 'inspect') {
     const p = rewards.cardEmbed(card, rewards.ownedCount(u, card));
-    await interaction.reply({ ...p, ephemeral: true });
+    const components = card.backFile ? [new ActionRowBuilder().addComponents(new ButtonBuilder()
+      .setCustomId(cid('flipstill', collection, index, false))
+      .setLabel('🔄 Flip to Back').setStyle(ButtonStyle.Primary))] : [];
+    await interaction.reply({ ...p, components, ephemeral: true });
     return true;
   }
   if (action === 'showcase') {
     const p = rewards.cardEmbed(card, rewards.ownedCount(u, card));
     await interaction.reply({
-      content: `⭐ <@${interaction.user.id}> showcases **${card.name}** (${rewards.COLLECTIONS[card.kind].title})`,
+      content: `⭐ <@${interaction.user.id}> showcases **${card.name}** (${card.kind === 'organ' ? card.collection : rewards.COLLECTIONS[card.kind].title})`,
       ...p,
     });
     return true;
@@ -186,6 +207,7 @@ async function handleCarouselComponent(ctx, interaction) {
     await interaction.reply({
       content: `🎁 Your collection: **${stats.total}/${stats.totalPossible}** (${stats.percent}%) - ` +
         Object.entries(rewards.COLLECTIONS).map(([k, c]) => `${c.emoji} ${stats.per[k]}/${c.cards.length}`).join(' · ') +
+        ` · 🫀 ${stats.organs}/${rewards.ORGANS.length}` +
         '\nFull view: /collection view',
       ephemeral: true,
     });
@@ -203,8 +225,14 @@ async function flipGif(card, toBack = true) {
   const front = await loadImage(fs.readFileSync(path.join(ASSET_DIR, card.file)));
   const W = 360;
   const H = Math.max(300, Math.min(540, Math.round(W * front.height / front.width)));
-  const back = createCanvas(W, H);
-  drawBack(back.getContext('2d'), W, H, card);
+  let back;
+  if (card.backFile && rewards.assetExists(card.backFile)) {
+    // Real printed card back (Swamp Organs) - flip front->actual back.
+    back = await loadImage(fs.readFileSync(path.join(ASSET_DIR, card.backFile)));
+  } else {
+    back = createCanvas(W, H);
+    drawBack(back.getContext('2d'), W, H, card);
+  }
   const scales = [1, 0.85, 0.6, 0.32, 0.08, -0.32, -0.6, -0.85, -1];
   const frames = [];
   for (const s of scales) {
@@ -226,7 +254,9 @@ async function flipGif(card, toBack = true) {
   return gif;
 }
 function drawBack(c, W, H, card) {
-  const col = rewards.COLLECTIONS[card.kind];
+  const col = card.kind === 'organ'
+    ? { emoji: '🫀', title: 'Swamp Organs Collection' }
+    : rewards.COLLECTIONS[card.kind];
   const r = rewards.rarityById(card.rarity);
   const grad = c.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, '#2a0a4a'); grad.addColorStop(1, '#0d2b16');

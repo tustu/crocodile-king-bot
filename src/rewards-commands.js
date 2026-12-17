@@ -65,7 +65,8 @@ function buildRewardsCommands() {
           .addChoices(
             { name: 'Swamp Queens', value: 'queens' }, { name: 'Voodoo Dolls', value: 'dolls' },
             { name: 'Swamp Kings', value: 'kings' }, { name: "Men's Voodoo Dolls", value: 'mendolls' },
-            { name: 'Swamp Relics', value: 'relics' }, { name: "Men's Stickers", value: 'stickers' }))),
+            { name: 'Swamp Relics', value: 'relics' }, { name: "Men's Stickers", value: 'stickers' },
+            { name: 'Swamp Organs', value: 'organs' }))),
     new SlashCommandBuilder().setName('collection').setDescription('Your personal collectible showcase - queens, dolls, boxes, completion')
       .addSubcommand(s => s.setName('view').setDescription('Generate your personal visual collection showcase'))
       .addSubcommand(s => s.setName('member').setDescription("View another member's public collection")
