@@ -47,6 +47,7 @@ const backupLib = require('./backup'); // authenticated store export/import
 const panelPost = require('./panelpost');
 const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
+const quiltLib = require('./quilt'); // Stitched in the Swamp community quilt
 
 const store = new Store();
 const tz = config.timezone;
@@ -713,6 +714,10 @@ client.on(Events.MessageCreate, async (message) => {
   if (!rec.joinedAt) rec.joinedAt = message.member && message.member.joinedAt ? message.member.joinedAt.getTime() : Date.now();
   if (!rec.verified && isVerifiedMember(message.member)) { rec.verified = true; }
   rec.totalMessages++;
+  // Quilt patch upload (button flow): stitch the posted art into the
+  // pinned quilt, tidy the upload away. No XP farm, no spam.
+  if (message.attachments.size > 0
+      && await quiltLib.handleQuiltMessage(rewardsCtx({ grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), message).catch(() => false)) { store.save(); return; }
   // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ✅ only.
   // A count is not chat XP and never triggers a bot message per count.
   if (await rewardsLib.handleCountingMessage(rewardsCtx(), message)) { store.save(); return; }
@@ -1546,6 +1551,12 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] rewards board error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The rewards board hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu())
+      && (interaction.customId || '').startsWith('quilt:')) {
+    try { await quiltLib.handleQuiltComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) }), interaction); }
+    catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('throne:')) {
     try { await throneLib.handleThroneComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) }), interaction); }
@@ -1632,7 +1643,10 @@ async function handleInteraction(interaction) {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'clan') {
+    if (cmd === 'quilt') {
+      await quiltLib.handleQuiltCommand(rewardsCtx({ isMod, isAdmin, grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), interaction);
+    }
+    else if (cmd === 'clan') {
       await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'throne') {

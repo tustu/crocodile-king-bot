@@ -15,6 +15,7 @@ const { BACKGROUNDS } = require('./backgrounds');
 const { MOODS, PROFILE_BACKGROUNDS, LEVEL_FRAMES } = require('./profilecard');
 const { PET_SPECIES, HABITAT_THEMES } = require('./pets');
 const { buildRewardsCommands } = require('./rewards-commands');
+const { SQUARES: QUILT_SQUARES, THREADS: QUILT_THREADS } = require('./quilt');
 
 const admin = (c) => c.setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const setupPerms = (c) => c.setDefaultMemberPermissions(PermissionFlagsBits.Administrator | PermissionFlagsBits.ManageGuild);
@@ -241,6 +242,21 @@ function buildCommands() {
     .addSubcommand(s => s.setName('seat').setDescription('Take a seat: your avatar on the throne'))
     .addSubcommand(s => s.setName('portrait').setDescription('Generate your personalized Royal Portrait'))
     .addSubcommand(s => s.setName('guestbook').setDescription('Read the royal guestbook')),
+  new SlashCommandBuilder().setName('quilt').setDescription('Stitched in the Swamp: the community quilt - add your art patch')
+    .addSubcommand(s => s.setName('start').setDescription('Admin: post + pin a 4x4 community quilt in this channel'))
+    .addSubcommand(s => s.setName('add').setDescription('Stitch your artwork into an open quilt square')
+      .addAttachmentOption(o => o.setName('image').setDescription('Your artwork (PNG, JPG or WebP)').setRequired(true))
+      .addStringOption(o => o.setName('square').setDescription('Open square, A1 to D4').setRequired(true)
+        .addChoices(...QUILT_SQUARES.map(sq => ({ name: sq, value: sq }))))
+      .addStringOption(o => o.setName('thread').setDescription('Thread colour for your stitches')
+        .addChoices(...QUILT_THREADS.map(([id, label]) => ({ name: label, value: id })))))
+    .addSubcommand(s => s.setName('view').setDescription('See the quilt up close (full-size flat or finished draped)')
+      .addStringOption(o => o.setName('style').setDescription('Which view')
+        .addChoices({ name: 'Full-size flat', value: 'flat' }, { name: 'Draped on the sofa (when complete)', value: 'draped' })))
+    .addSubcommand(s => s.setName('remove').setDescription('Admin: unpick a patch from a square')
+      .addStringOption(o => o.setName('square').setDescription('Square to clear').setRequired(true)
+        .addChoices(...QUILT_SQUARES.map(sq => ({ name: sq, value: sq })))))
+    .addSubcommand(s => s.setName('reset').setDescription('Admin: start a fresh quilt in this channel')),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }
