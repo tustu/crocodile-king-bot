@@ -66,5 +66,5 @@ test('/throne command registered, 78 total', () => {
   const cmds = buildCommands();
   assert.equal(cmds.length, 78);
   const c = cmds.find(x => x.name === 'throne');
-  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles']);
+  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles', 'mensroles']);
 });

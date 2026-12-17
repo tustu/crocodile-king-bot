@@ -71,7 +71,7 @@ test('/throne roles subcommand added, nothing removed, still 78 commands', () =>
   const cmds = buildCommands();
   assert.equal(cmds.length, 78);
   const c = cmds.find(x => x.name === 'throne');
-  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles']);
+  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles', 'mensroles']);
 });
 test('admin posts + pins in throne channel only; re-run edits in place', async () => {
   const ctx = fakeCtx(); const guild = fakeGuild();
@@ -161,4 +161,76 @@ test('hierarchy problem surfaced ephemeral, no crash, others still roll', async 
   await rp.handleRolePickerComponent(fakeCtx(), ix2);
   assert.match(ix2._replies[0].content, /above it in Server Settings/);
   assert.equal(ix2._memberRoles.size, 0);
+});
+
+/* ---- men's picker (additive, women's untouched) ---- */
+test('mens badges exact, left-to-right, colours + descriptions', () => {
+  assert.deepEqual(rp.MENS_ROLES.map(rp.fullName),
+    ['🐊 Goldjaw', '⚙️ Mud Motor', '♠️ Bayou Cardsharp', '🥃 Backwoods Shiner']);
+  assert.deepEqual(rp.MENS_ROLES.map(r => [r.colours[0].name, r.colours[0].hex]), [
+    ['Old Gold', '#D4A638'], ['Engine Teal', '#368D85'],
+    ['Deep Violet', '#9264C8'], ['Burnt Copper', '#C77942']]);
+  assert.match(rp.MENS_ROLES[0].desc, /scarred gator.*gold fang.*heavy chain/);
+  assert.match(rp.MENS_ROLES[1].desc, /beat-up outboard/);
+  assert.match(rp.MENS_ROLES[2].desc, /gambler’s hat.*winning hand/);
+  assert.match(rp.MENS_ROLES[3].desc, /hammered copper still/);
+});
+test('mens banner exact owner bytes; panel banner above, names in order, valid', () => {
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(rp.MENS_BANNER)).digest('hex');
+  assert.equal(hash, '14c7d15cf9935739384d55b0ad1e6225d5f6bb8666fe82ac8486698c5ba2cbad');
+  const p = rp.panelPayload(fakeCtx(), 'mens');
+  assert.deepEqual(panelPost.validatePayload(p), []);
+  assert.equal(p.files[0].name, 'mens-role-picker-banner.jpg');
+  assert.equal(p.embeds[0].data.image.url, 'attachment://mens-role-picker-banner.jpg');
+  assert.match(p.embeds[1].data.description,
+    /🐊 Goldjaw · ⚙️ Mud Motor · ♠️ Bayou Cardsharp · 🥃 Backwoods Shiner/);
+  const ids = p.components.flatMap(r => r.components).map(b => b.data.custom_id);
+  assert.deepEqual(ids, ['rolepicker:mens:toggle:goldjaw', 'rolepicker:mens:toggle:mud-motor',
+    'rolepicker:mens:toggle:bayou-cardsharp', 'rolepicker:mens:toggle:backwoods-shiner',
+    'rolepicker:mens:pick']);
+  // women's payload unchanged
+  const w = rp.panelPayload(fakeCtx());
+  assert.equal(w.files[0].name, 'role-picker-banner.jpg');
+  assert.ok(w.components.flatMap(r => r.components).every(b => !b.data.custom_id.includes('mens')));
+});
+test('mens: admin posts+pins throne only, re-run edits, separate state from womens', async () => {
+  const ctx = fakeCtx(); const guild = fakeGuild();
+  await rp.handleRolePickerCommand(ctx, fakeInteraction(guild), 'mens');
+  assert.equal(guild._sent.length, 1);
+  await rp.handleRolePickerCommand(ctx, fakeInteraction(guild), 'mens');
+  assert.equal(guild._sent.length, 1); assert.equal(guild._sent[0].edits, 1);
+  await rp.handleRolePickerCommand(ctx, fakeInteraction(guild)); // women's separate post
+  assert.equal(guild._sent.length, 2);
+  const noChan = fakeCtx({ config: {} });
+  const ix = fakeInteraction(fakeGuild());
+  await rp.handleRolePickerCommand(noChan, ix, 'mens');
+  assert.match(ix._replies[0].content, /Set the Croc Throne channel/);
+});
+test('mens toggle adopts/creates with badge colour, toggles off, hierarchy ephemeral', async () => {
+  const ctx = fakeCtx(); const guild = fakeGuild();
+  const ix = fakeInteraction(guild, { customId: 'rolepicker:mens:toggle:goldjaw' });
+  await rp.handleRolePickerComponent(ctx, ix);
+  assert.equal(guild._created[0].name, '🐊 Goldjaw');
+  assert.equal(guild._created[0].color, 0xD4A638);
+  assert.match(ix._replies[0].content, /Goldjaw.*yours/);
+  const ix2 = fakeInteraction(guild, { customId: 'rolepicker:mens:toggle:goldjaw' });
+  ix2._memberRoles.add(guild._roles[0].id);
+  await rp.handleRolePickerComponent(ctx, ix2);
+  assert.match(ix2._replies[0].content, /taken off/);
+  const high = fakeGuild([Object.assign(fakeRole('⚙️ Mud Motor'), { position: 99 })]);
+  const ix3 = fakeInteraction(high, { customId: 'rolepicker:mens:toggle:mud-motor' });
+  await rp.handleRolePickerComponent(ctx, ix3);
+  assert.match(ix3._replies[0].content, /above it/); assert.equal(ix3._replies[0].ephemeral, true);
+});
+test('mens Pick for Us admin-only, applies badge colours to only the 4 mens roles', async () => {
+  const ctx = fakeCtx(); const other = fakeRole('Unrelated');
+  const guild = fakeGuild([other]);
+  const ix = fakeInteraction(guild, { customId: 'rolepicker:mens:pick' });
+  await rp.handleRolePickerComponent(ctx, ix);
+  assert.match(ix._replies[0].content, /#D4A638/); assert.match(ix._replies[0].content, /#C77942/);
+  assert.equal(other.colour, null);
+  assert.deepEqual(guild._roles.slice(1).map(r => r.colour), [0xD4A638, 0x368D85, 0x9264C8, 0xC77942]);
+  const denied = fakeInteraction(fakeGuild(), { customId: 'rolepicker:mens:pick' });
+  await rp.handleRolePickerComponent(fakeCtx({ isAdmin: false }), denied);
+  assert.match(denied._replies[0].content, /crown only/);
 });
