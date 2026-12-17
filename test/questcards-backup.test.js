@@ -69,3 +69,42 @@ test('backup export/import roundtrip + hash validation + snapshot', async () => 
   const store3 = new Store(path.join(dir, 'store2.json'));
   assert.strictEqual(store3.data.users['111'].swampBucks, 777);
 });
+test('backup import refreshes live config via onImport (clanChannelId)', async () => {
+  const { CONFIG_KEYS } = require('../src/setup');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-'));
+  const store = new Store(path.join(dir, 'store.json'));
+  // Live config object as index.js holds it: wiring blank pre-import.
+  const config = {};
+  const applyEffectiveConfig = () => { const eff = store.getConfig(); for (const k of CONFIG_KEYS) config[k] = eff[k]; };
+  applyEffectiveConfig();
+  assert.strictEqual(config.clanChannelId, null);
+  const hdr = { 'x-backup-secret': 's3cret' };
+  const data = JSON.parse(JSON.stringify(store.data));
+  data.config.clanChannelId = '1570505854073962536';
+  data.config.storeChannelId = '1582847461712732211';
+  const payload = JSON.stringify({ sha256: sha256(JSON.stringify(data)), data });
+  // Failed import (bad hash) must not fire the refresh.
+  let calls = 0;
+  const counting = () => { calls++; applyEffectiveConfig(); };
+  let res = mockRes();
+  const bad = JSON.stringify({ sha256: 'deadbeef', data });
+  await handleBackupHttp(store, 's3cret', { method: 'POST', headers: hdr, [Symbol.asyncIterator]: () => bodyChunks(bad) }, res, '/backup/import', counting);
+  assert.strictEqual(res.code, 400); assert.strictEqual(calls, 0);
+  assert.strictEqual(config.clanChannelId, null);
+  // Good import: callback fires, live config reflects imported wiring.
+  res = mockRes();
+  await handleBackupHttp(store, 's3cret', { method: 'POST', headers: hdr, [Symbol.asyncIterator]: () => bodyChunks(payload) }, res, '/backup/import', counting);
+  assert.strictEqual(res.code, 200);
+  assert.strictEqual(JSON.parse(res.body).configRefreshed, true);
+  assert.strictEqual(calls, 1);
+  assert.strictEqual(config.clanChannelId, '1570505854073962536');
+  assert.strictEqual(config.storeChannelId, '1582847461712732211');
+  // Export does not fire it; a throwing refresh does not fail the import.
+  res = mockRes();
+  await handleBackupHttp(store, 's3cret', { method: 'GET', headers: hdr }, res, '/backup/export', counting);
+  assert.strictEqual(res.code, 200); assert.strictEqual(calls, 1);
+  res = mockRes();
+  await handleBackupHttp(store, 's3cret', { method: 'POST', headers: hdr, [Symbol.asyncIterator]: () => bodyChunks(payload) }, res, '/backup/import', () => { throw new Error('boom'); });
+  assert.strictEqual(res.code, 200);
+  assert.strictEqual(JSON.parse(res.body).configRefreshed, false);
+});
