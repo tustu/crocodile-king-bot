@@ -49,6 +49,7 @@ const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, stor
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
 const quiltLib = require('./quilt'); // Stitched in the Swamp community quilt
 const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by username, auto-claimed
+const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 
 const store = new Store();
 const tz = config.timezone;
@@ -1580,6 +1581,11 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if (interaction.isButton() && (interaction.customId || '').startsWith('rolepicker:')) {
+    try { await rolePickerLib.handleRolePickerComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) }), interaction); }
+    catch (e) { console.error('[crocodile-king] role picker error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The role picker hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('throne:')) {
     try { await throneLib.handleThroneComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) }), interaction); }
@@ -1676,7 +1682,10 @@ async function handleInteraction(interaction) {
       await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'throne') {
-      await throneLib.handleThroneCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+      let throneSub = null;
+      try { throneSub = interaction.options.getSubcommand(); } catch { /* fall through to lounge */ }
+      if (throneSub === 'roles') await rolePickerLib.handleRolePickerCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+      else await throneLib.handleThroneCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'boosterwall') {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
