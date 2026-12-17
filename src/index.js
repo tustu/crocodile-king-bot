@@ -51,6 +51,7 @@ const quiltLib = require('./quilt'); // Stitched in the Swamp community quilt
 const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by username, auto-claimed
 const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by username, auto-claimed
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
+const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
 
 const store = new Store();
 const tz = config.timezone;
@@ -378,6 +379,7 @@ async function maybeAwardBoosterPack(member) {
   const rec = store.user(member.id);
   if (!lootLib.boosterPackEligible(rec, true, new Date(), tz)) return false;
   rec.lastBoostPackMonth = lootLib.monthKeyInHalifax(new Date(), tz);
+  store.save(); // stamp before pay/announce: restart/import can never double-pay
   const monthName = lootLib.monthNameInHalifax(new Date(), tz);
   await bucksBridge.adjust(rec, BOOSTER_PACK.bucks, 'booster pack');
   lootLib.addItem(rec, lootLib.RAID_PASS, BOOSTER_PACK.raidPasses);
@@ -606,7 +608,6 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(boosterSweep, 60 * 1000);
   setInterval(voiceTick, 60 * 1000);
   setInterval(questAnnouncementSweep, 60 * 1000);
-  if (config.autoEvents) setInterval(autoEventSweep, 30 * 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });
@@ -710,10 +711,10 @@ async function unverifiedSweep() {
       // into the welcome channel; cut 2026-11-18 by the owner.
       rec.reminderStage = 1; changed = true;
     } else if (ageMs >= 2 * 60 * 60 * 1000 && rec.reminderStage < 2) {
-      rec.reminderStage = 2; changed = true;
+      rec.reminderStage = 2; changed = true; store.save(); // stamp before send
       await modNudge('modNudge2h', rec, guild);
     } else if (ageMs >= 24 * 60 * 60 * 1000 && rec.reminderStage < 3) {
-      rec.reminderStage = 3; changed = true;
+      rec.reminderStage = 3; changed = true; store.save(); // stamp before send
       await modNudge('modRenudge24h', rec, guild);
     }
   }
@@ -845,25 +846,21 @@ async function voiceTick() {
   store.save();
 }
 
-/* ---------------- daily quest announcement ---------------- */
-let lastQuestAnnounceKey = null;
+/* ---------------- daily quest announcement ----------------
+ * Once per Halifax day, dedupe persisted in the books (announces.js):
+ * stamped + saved before sending, so deploy/restart/books-import can
+ * never re-post it (owner 2026-12-17, posted 12:00/2:00/2:06). */
 async function questAnnouncementSweep() {
   const today = xpLib.dateKeyInHalifax(new Date(), tz);
-  if (lastQuestAnnounceKey === today) return;
-  lastQuestAnnounceKey = today;
-  if (!config.questChannelId) return; // silent if unset, checked once a day
-  const ch = await fetchChannel(config.questChannelId, 'QUEST_CHANNEL_ID');
-  if (ch && ch.isTextBased()) {
-    const q = content.questForDate(today);
-    await ch.send(line('dailyQuest', { quest: q.label }, today.length)).catch(() => {});
-  }
+  const q = content.questForDate(today);
+  await announcesLib.questAnnouncementSweep({
+    store, config, fetchChannel, today,
+    questLabel: q.label, text: line('dailyQuest', { quest: q.label }, today.length),
+  });
 }
-async function autoEventSweep() {
-  const chId = config.announceChannelId || config.kingChannelId || config.questChannelId;
-  if (!chId || activeEvents.has(chId)) return;
-  const ch = await fetchChannel(chId, 'ANNOUNCE_CHANNEL_ID');
-  if (ch && ch.isTextBased()) await spawnEvent(ch, 'swamp boss', null);
-}
+/* No auto-events (owner 2026-12-17: 'We will do clans when we want not
+ * be forced to by u' - same for events/daily pushes). Events spawn
+ * only when a member/admin starts one. */
 async function spawnEvent(channel, kind, startedBy) {
   const msg = await channel.send(line('eventSpawn', {}, Date.now())).catch(() => null);
   if (!msg) return null;

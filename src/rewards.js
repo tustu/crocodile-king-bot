@@ -2889,13 +2889,13 @@ async function rewardsSweep(ctx) {
   }
   for (const s of state.dropSchedule || []) {
     if (!s.done && s.at <= now) {
-      s.done = true; changed = true;
+      s.done = true; changed = true; save(ctx); // stamp before spawn: restart/import never re-drops
       await spawnDrop(ctx, guild, s.reward, s.stock, { createdBy: 'schedule' });
     }
   }
   for (const s of state.boxSchedule || []) {
     if (!s.done && s.at <= now) {
-      s.done = true; changed = true;
+      s.done = true; changed = true; save(ctx); // stamp before spawn
       await spawnBox(ctx, guild, s.design, s.stock, { createdBy: 'schedule', source: 'scheduled drop' });
     }
   }

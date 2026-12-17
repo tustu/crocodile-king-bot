@@ -123,7 +123,7 @@ function panelPayload(ctx) {
       `👑 Crown held by **${holder ? holder.name : "King's Court"}** — steal it before midnight!`,
       'Fair scoring: standings rank by XP per member, so smaller clans have a real chance. Spam/AFK/alts earn nothing.',
     ].join('\n'))
-    .setFooter({ text: 'Daily winner 11:59 PM Atlantic · Weekly championship Sundays · Virtual points only' });
+    .setFooter({ text: 'Play when you want - no auto posts · Standings on the panel · Virtual points only' });
   const btn = (id, label) => new ButtonBuilder().setCustomId(`clan:${id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
   const labels = [
     ['daily', '⚔️ Daily Challenge'], ['rewards', '🎁 Clan Rewards'], ['leaderboard', '🏆 Leaderboard'], ['factions', '⚔️ Factions Leaderboard'], ['missions', '📜 Daily Missions'],
@@ -389,18 +389,21 @@ async function handleClanComponent(ctx, interaction) {
   await eph('🐊 /clan daily to play, /clan standings for the table.'); return true;
 }
 async function clanSweep(ctx, guild) {
+  /* Owner 2026-12-17: "We will do clans when we want not be forced to
+   * by u." NO auto clan posts ever: no after-dark push, no daily/
+   * weekly/monthly winner announcements, no random rivalry/bounty
+   * spam. Clan runs only when members/admin use the panel/commands.
+   * Standings still calculate silently (on demand in standings());
+   * the sweep only records history/trophies/hall in the books, once
+   * per period via the persisted fired keys, and posts NOTHING. */
   const s = stateOf(ctx); const now = atlanticParts();
   const fire = async (key, fn) => { if (s.fired[key]) return; s.fired[key] = true; ctx.store.save(); await fn(); };
-  if (now.hour === 23 && now.minute >= 0 && now.minute < 30) {
-    await fire(`afterdark-${now.date}`, () => announce(ctx, guild, '🌙 **Swamp After Dark!** Late-night clan challenge is live — /clan daily before midnight!', true));
-  }
   if (now.hour === 23 && now.minute >= 59) {
     await fire(`daily-${now.date}`, async () => {
       const day = s.daily[now.date] || { points: {} };
       const winner = CLANS.map(c => ({ c, pts: (day.points || {})[c.id] || 0 })).sort((a, b) => b.pts - a.pts)[0];
-      const line = `🏆 Daily winner ${now.date}: ${winner.c.emoji} **${winner.c.name}** (+${winner.pts} XP today)`;
-      s.history.push(line); ctx.store.save();
-      await announce(ctx, guild, line, true);
+      s.history.push(`🏆 Daily winner ${now.date}: ${winner.c.emoji} **${winner.c.name}** (+${winner.pts} XP today)`);
+      ctx.store.save();
     });
   }
   if (now.weekday === 'Sun' && now.hour === 20) {
@@ -408,19 +411,6 @@ async function clanSweep(ctx, guild) {
       const winner = standings(ctx)[0];
       const line = `👑 Weekly champions ${now.date}: ${winner.emoji} **${winner.name}** — Rulers of the Swamp!`;
       s.trophies.push(line); s.history.push(line); ctx.store.save();
-      await announce(ctx, guild, `${line}\n🏆 Trophy on the clan wall of fame + exclusive mystery boxes via the panel.`, true);
-      // Adopt Rulers of the Swamp role by exact name if it exists.
-      try {
-        const role = guild && guild.roles.cache.find(r => r.name === 'Rulers of the Swamp');
-        if (role) {
-          const members = await guild.members.fetch().catch(() => null);
-          if (members) for (const m of members.values()) {
-            const rec = ctx.store.data.users[m.id];
-            if (rec && rec.faction === winner.id && !m.user.bot) await m.roles.add(role).catch(() => {});
-            else if (m.roles.cache.has(role.id)) await m.roles.remove(role).catch(() => {});
-          }
-        }
-      } catch { /* role best effort */ }
     });
   }
   const [y, m, d] = now.date.split('-').map(Number);
@@ -428,14 +418,9 @@ async function clanSweep(ctx, guild) {
   if (d === lastDay && now.hour === 21) {
     await fire(`monthly-${y}-${m}`, async () => {
       const winner = standings(ctx)[0];
-      const line = `🏛️ ${now.date.slice(0, 7)} Hall of Legends: ${winner.emoji} **${winner.name}**`;
-      s.hallOfLegends.push(line); ctx.store.save();
-      await announce(ctx, guild, line, true);
+      s.hallOfLegends.push(`🏛️ ${now.date.slice(0, 7)} Hall of Legends: ${winner.emoji} **${winner.name}**`);
+      ctx.store.save();
     });
-  }
-  // Random Bayou Bounty announcement, rate-limited inside announce().
-  if (Math.random() < 0.01) {
-    await announce(ctx, guild, '💰 **Bayou Bounty!** A random clan challenge just surfaced — /clan daily, first clan to splash wins the glory!');
   }
 }
 module.exports = {
