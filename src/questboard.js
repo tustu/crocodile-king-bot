@@ -57,9 +57,21 @@ function panelPayload() {
 /** Fake chat-input interaction wrapping the button tap, so the existing
  *  command handler runs unchanged. Reply forced ephemeral (private). */
 function fakeCommand(interaction, commandName, sub, opts = {}) {
-  const reply = (payload) => {
-    const p = typeof payload === 'string' ? { content: payload } : { ...payload };
-    return interaction.reply({ ...p, ephemeral: true });
+  /* Reply state machine over the real button interaction: first
+   * reply/defer answers it, later editReply/followUp must not call
+   * interaction.reply again (InteractionAlreadyReplied). */
+  let state = 'fresh'; // fresh -> replied | deferred
+  const norm = (payload) => typeof payload === 'string' ? { content: payload } : { ...payload };
+  const reply = async (payload) => {
+    const p = norm(payload);
+    if (state === 'fresh') { state = 'replied'; return interaction.reply({ ...p, ephemeral: true }); }
+    if (state === 'deferred') { state = 'replied'; return interaction.editReply(p); }
+    return interaction.followUp({ ...p, ephemeral: true });
+  };
+  const deferReply = async () => {
+    if (state !== 'fresh') return;
+    state = 'deferred';
+    if (interaction.deferReply) await interaction.deferReply({ ephemeral: true });
   };
   return {
     ...interaction,
@@ -67,7 +79,6 @@ function fakeCommand(interaction, commandName, sub, opts = {}) {
     user: interaction.user, member: interaction.member, guild: interaction.guild,
     channelId: interaction.channelId, channel: interaction.channel,
     memberPermissions: interaction.memberPermissions,
-    replied: false, deferred: false,
     isChatInputCommand: () => true, isButton: () => false,
     isStringSelectMenu: () => false, isAnySelectMenu: () => false,
     isRoleSelectMenu: () => false, isChannelSelectMenu: () => false,
@@ -81,8 +92,10 @@ function fakeCommand(interaction, commandName, sub, opts = {}) {
     },
     reply,
     followUp: reply,
-    deferReply: async () => {},
+    deferReply,
     editReply: reply,
+    get replied() { return state === 'replied'; },
+    get deferred() { return state === 'deferred'; },
   };
 }
 async function dispatch(ctx, interaction, commandName, sub, opts) {
@@ -96,7 +109,8 @@ async function handleQuestPanelCommand(ctx, interaction) {
   const s = stateOf(ctx); let msg = null;
   if (s.panelMessageId && s.panelChannelId === ctx.config.questChannelId) {
     const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.questChannelId, s.panelMessageId, 'quest-board');
-    if (old) msg = await old.edit(panelPayload()).catch((e) => { console.warn(`[panelpost] quest-board edit failed: ${panelPost.describeError(e)}`); return null; });
+    if (old) { const r = await panelPost.editPanel(old, panelPayload(), 'quest-board');
+      if (r.msg) msg = r.msg; else if (!r.gone) return eph(`Could not refresh the quest board: ${r.error}`); }
   }
   if (msg) return eph('Quest board already posted - refreshed in place, no duplicate.');
   const posted = await panelPost.postPanel(interaction.guild, ctx.config.questChannelId, panelPayload(), 'quest-board');

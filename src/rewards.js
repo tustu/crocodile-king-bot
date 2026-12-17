@@ -2185,7 +2185,8 @@ async function publishShowcases(ctx, guild, channelId) {
   const editOrPost = async (msgId, payload) => {
     if (msgId && state.showcase.channelId === targetId && guild) {
       const { msg: old } = await panelPost.fetchPanelMessage(guild, targetId, msgId, 'showcase');
-      if (old) { const edited = await old.edit(payload).catch((e) => { lastError = panelPost.describeError(e); console.warn(`[panelpost] showcase edit failed: ${lastError}`); return null; }); if (edited) return edited; }
+      if (old) { const r = await panelPost.editPanel(old, payload, 'showcase');
+        if (r.msg) return r.msg; lastError = r.error; if (!r.gone) return null; }
     }
     const posted = await postToSetChannelResult(ctx, guild, targetId, payload, 'showcase');
     if (!posted.msg) lastError = posted.error;
@@ -2235,7 +2236,8 @@ async function handleAdmin(ctx, interaction) {
       let msg = null;
       if (state.showcase.gamesMessageId && state.showcase.gamesChannelId === targetId) {
         const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, targetId, state.showcase.gamesMessageId, 'showcase-games');
-        if (old) msg = await old.edit({ embeds: [gEmbed] }).catch((e) => { console.warn(`[panelpost] showcase-games edit failed: ${panelPost.describeError(e)}`); return null; });
+        if (old) { const r = await panelPost.editPanel(old, { embeds: [gEmbed] }, 'showcase-games');
+          if (r.msg) msg = r.msg; else if (!r.gone) { await reply(interaction, eph(`🎮 The King could not refresh the mini games post: ${r.error}`)); return true; } }
       }
       let postError = null;
       if (!msg) { const posted = await postToSetChannelResult(ctx, interaction.guild, targetId, { embeds: [gEmbed] }, 'showcase-games'); msg = posted.msg; postError = posted.error; }

@@ -48,6 +48,7 @@ const panelPost = require('./panelpost');
 const blackMarketLib = require('./blackmarket'); // THE SWAMP BLACK MARKET, store channel only
 const activityCodes = require('./activitycodes'); // activity-earned redeem codes, private only
 const quiltLib = require('./quilt'); // Stitched in the Swamp community quilt
+const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by username, auto-claimed
 
 const store = new Store();
 const tz = config.timezone;
@@ -67,6 +68,9 @@ function applyEffectiveConfig() {
   return eff;
 }
 applyEffectiveConfig();
+// Founder King gifts (2000 Bucks x6): seeded once into the books,
+// never re-seeded after claim (seed marker persists in store.json).
+if (kingGiftLib.ensureSeeded(store)) store.save();
 
 /* Rewards & Drops context: everything src/rewards.js may touch, and
  * nothing else. No DMs, posts only in set channels (enforced there). */
@@ -77,6 +81,15 @@ function rewardsCtx(extra = {}) {
     applyConfig: applyEffectiveConfig,
     ...extra,
   };
+}
+
+/* King gifts: claim on any activity. Only recipients pay the async
+ * cost - hasPending is a synchronous books check for everyone else. */
+async function maybeClaimKingGift(user, guild) {
+  try {
+    if (!user || user.bot || !kingGiftLib.hasPending(store, user.username)) return;
+    await kingGiftLib.claimForUser(rewardsCtx(), user, guild);
+  } catch (e) { console.warn('[kinggift] claim failed:', e.message); }
 }
 
 /* ---------------- health server (Hugging Face Spaces style) ---------------- */
@@ -621,6 +634,7 @@ client.on(Events.GuildCreate, async (guild) => {
 
 /* ---------------- welcome + verification ---------------- */
 client.on(Events.GuildMemberAdd, async (member) => {
+  await maybeClaimKingGift(member.user, member.guild);
   const rec = store.user(member.id);
   rec.joinedAt = member.joinedAt ? member.joinedAt.getTime() : Date.now();
   rec.verified = isVerifiedMember(member);
@@ -640,6 +654,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 client.on(Events.GuildMemberUpdate, async (oldM, newM) => {
+  await maybeClaimKingGift(newM.user, newM.guild);
   if (!isVerifiedMember(oldM) && isVerifiedMember(newM)) await markVerified(newM);
   // Boost detection path 1 of 2: premiumSince just set/changed, or the
   // booster role just appeared. The month gate inside keeps it to one pack.
@@ -712,6 +727,7 @@ async function modNudge(stage, rec, guild) {
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild) return;
   if (message.author.bot) { await bumpLib.handleBumpMessage({ config, fetchChannel }, message).catch(() => {}); return; }
+  await maybeClaimKingGift(message.author, message.guild);
   const rec = store.user(message.author.id);
   if (!rec.joinedAt) rec.joinedAt = message.member && message.member.joinedAt ? message.member.joinedAt.getTime() : Date.now();
   if (!rec.verified && isVerifiedMember(message.member)) { rec.verified = true; }
@@ -768,6 +784,7 @@ client.on(Events.MessageCreate, async (message) => {
 client.on(Events.MessageReactionAdd, async (reaction, user) => {
   if (user.bot) return;
   try { if (reaction.partial) await reaction.fetch(); } catch { return; }
+  await maybeClaimKingGift(user, reaction.message.guild);
   const rec = store.user(user.id);
   resetQuestIfNewDay(rec);
   rec.questProgress.reactions++;
@@ -811,6 +828,7 @@ async function voiceTick() {
     if (!channel.isVoiceBased || !channel.isVoiceBased()) continue;
     for (const [, member] of channel.members) {
       if (member.user.bot) continue;
+      await maybeClaimKingGift(member.user, guild);
       const rec = store.user(member.id);
       resetQuestIfNewDay(rec);
       rec.questProgress.voiceMinutes++;
@@ -1221,7 +1239,9 @@ async function handleProfileComponent(interaction, parsed) {
     let posted = null;
     if (p.postedMessageId && p.postedChannelId === channel.id) {
       const { msg: oldMsg } = await panelPost.fetchPanelMessage(interaction.guild, p.postedChannelId, p.postedMessageId, 'swamp-profiles');
-      if (oldMsg) posted = await oldMsg.edit(payload).catch((e) => { console.warn(`[panelpost] swamp-profiles edit failed: ${panelPost.describeError(e)}`); return null; });
+      if (oldMsg) { const r = await panelPost.editPanel(oldMsg, payload, 'swamp-profiles');
+        if (r.msg) posted = r.msg;
+        else if (!r.gone) { await interaction.editReply({ content: `💾 The King could not refresh your card post: ${r.error}` }); return; } }
     }
     if (!posted) {
       const postedResult = await panelPost.postPanel(interaction.guild, profileChannelId, payload, 'swamp-profiles');
@@ -1519,6 +1539,7 @@ async function runSetupCreate(interaction) {
 }
 
 async function handleInteraction(interaction) {
+  await maybeClaimKingGift(interaction.user, interaction.guild);
   const isSelect = (interaction.isAnySelectMenu && interaction.isAnySelectMenu())
     || interaction.isStringSelectMenu()
     || (interaction.isRoleSelectMenu && interaction.isRoleSelectMenu())
@@ -1645,7 +1666,10 @@ async function handleInteraction(interaction) {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'quilt') {
+    if (cmd === 'kinggift') {
+      await kingGiftLib.handleKingGiftCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'quilt') {
       await quiltLib.handleQuiltCommand(rewardsCtx({ isMod, isAdmin, grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), interaction);
     }
     else if (cmd === 'clan') {

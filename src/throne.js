@@ -223,7 +223,8 @@ async function handleThroneCommand(ctx, interaction) {
     if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — the lounge panel is crown business.');
     if (!ctx.config.throneChannelId) return eph('Set the Croc Throne channel first: /setup panel → Croc Throne page.');
     const s = stateOf(ctx); let msg = null;
-    if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) { const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, 'croc-throne'); if (old) msg = await old.edit(panelPayload(ctx)).catch((e) => { console.warn(`[panelpost] croc-throne edit failed: ${panelPost.describeError(e)}`); return null; }); }
+    if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) { const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, 'croc-throne'); if (old) { const r = await panelPost.editPanel(old, panelPayload(ctx), 'croc-throne');
+      if (r.msg) msg = r.msg; else if (!r.gone) return eph(`Could not refresh the Croc Throne lounge: ${r.error}`); } }
     if (msg) return eph('Croc Throne lounge already posted - refreshed in place, no duplicate.');
     const posted = await postThroneResult(ctx, interaction.guild, panelPayload(ctx)); msg = posted.msg;
     if (!msg) return eph(`Could not post in the set Croc Throne channel: ${posted.error}`);

@@ -410,9 +410,9 @@ async function refreshQuiltMessage(ctx, guild, q) {
   if (q.messageId && ch.messages) {
     const old = await ch.messages.fetch(q.messageId).catch(() => null);
     if (old) {
-      const edited = await old.edit({ ...payload, attachments: [] }).catch(e => ({ error: e }));
-      if (edited && !edited.error) return { ok: true, message: edited, edited: true };
-      if (edited && edited.error) console.warn(`[quilt] edit failed: ${panelPost.describeError(edited.error)}`);
+      const r = await panelPost.editPanel(old, { ...payload, attachments: [] }, 'quilt');
+      if (r.msg) return { ok: true, message: r.msg, edited: true };
+      if (!r.gone) return { ok: false, reason: r.error }; // never duplicate the pinned quilt
     }
   }
   const msg = await ch.send(payload).catch(e => ({ error: e }));

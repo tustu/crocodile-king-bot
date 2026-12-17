@@ -55,8 +55,14 @@ function validatePayload(payload) {
     if (d.description && d.description.length > 4096) problems.push(`embed description ${d.description.length}/4096`);
     if (d.footer && d.footer.text && d.footer.text.length > 2048) problems.push('embed footer over 2048');
     if (d.fields && d.fields.length > 25) problems.push(`${d.fields.length}/25 embed fields`);
+    for (const f of d.fields || []) {
+      if (f.name && f.name.length > 256) problems.push(`embed field name ${f.name.length}/256`);
+      if (f.value && f.value.length > 1024) problems.push(`embed field value ${f.value.length}/1024`);
+    }
+    if (d.author && d.author.name && d.author.name.length > 256) problems.push('embed author over 256');
     total += (d.title || '').length + (d.description || '').length
       + ((d.footer && d.footer.text) || '').length
+      + ((d.author && d.author.name) || '').length
       + (d.fields || []).reduce((n, f) => n + (f.name || '').length + (f.value || '').length, 0);
   }
   if (total > 6000) problems.push(`embeds total ${total}/6000 chars`);
@@ -69,7 +75,13 @@ function validatePayload(payload) {
       const d = (c && c.data) || c || {};
       if (d.label && d.label.length > 80) problems.push(`button label ${d.label.length}/80`);
       if (d.custom_id && d.custom_id.length > 100) problems.push('custom_id over 100');
+      if (d.placeholder && d.placeholder.length > 150) problems.push(`select placeholder ${d.placeholder.length}/150`);
       if (d.options && d.options.length > 25) problems.push(`${d.options.length}/25 select options`);
+      for (const o of d.options || []) {
+        if (o.label && o.label.length > 100) problems.push(`select option label ${o.label.length}/100`);
+        if (o.value && String(o.value).length > 100) problems.push('select option value over 100');
+        if (o.description && o.description.length > 100) problems.push(`select option description ${o.description.length}/100`);
+      }
     }
   }
   if ((payload.files || []).length > 10) problems.push(`${payload.files.length}/10 files`);
@@ -127,4 +139,24 @@ async function fetchPanelMessage(guild, channelId, messageId, label = 'panel') {
   try { return { msg: await channel.messages.fetch(messageId), channel, error: null }; }
   catch (e) { return { msg: null, channel, error: describeError(e) }; }
 }
-module.exports = { describeError, validatePayload, collectCustomIds, duplicateCustomIds, resolveChannel, postPanel, fetchPanelMessage };
+/** Edit an existing panel in place. Returns {msg,error,gone}.
+ *  gone=true only when the old message/channel no longer exists
+ *  (10008/10003) - then reposting is right. Any other edit failure
+ *  must NOT fall through to a fresh post: that duplicates the panel
+ *  in the channel. Caller surfaces `error` ephemerally instead. */
+async function editPanel(old, payload, label = 'panel') {
+  const problems = validatePayload(payload);
+  if (problems.length) {
+    const error = `invalid payload: ${problems.join('; ')}`;
+    console.warn(`[panelpost] ${label}: ${error}`);
+    return { msg: null, error, gone: false };
+  }
+  try { return { msg: await old.edit(payload), error: null, gone: false }; }
+  catch (e) {
+    const gone = e && (e.code === 10008 || e.code === 10003);
+    const error = describeError(e);
+    console.warn(`[panelpost] ${label} edit failed: ${error}${gone ? ' (gone - reposting)' : ''}`);
+    return { msg: null, error, gone };
+  }
+}
+module.exports = { describeError, validatePayload, collectCustomIds, duplicateCustomIds, resolveChannel, postPanel, fetchPanelMessage, editPanel };

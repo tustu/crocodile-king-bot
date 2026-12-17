@@ -98,7 +98,8 @@ async function handleRewardsPanelCommand(ctx, interaction) {
   const s = stateOf(ctx); let msg = null;
   if (s.panelMessageId && s.panelChannelId === ctx.config.rewardsChannelId) {
     const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.rewardsChannelId, s.panelMessageId, 'rewards-board');
-    if (old) msg = await old.edit(panelPayload()).catch((e) => { console.warn(`[panelpost] rewards-board edit failed: ${panelPost.describeError(e)}`); return null; });
+    if (old) { const r = await panelPost.editPanel(old, panelPayload(), 'rewards-board');
+      if (r.msg) msg = r.msg; else if (!r.gone) return eph(`Could not refresh the rewards board: ${r.error}`); }
   }
   if (msg) return eph('Rewards board already posted - refreshed in place, no duplicate.');
   const posted = await panelPost.postPanel(interaction.guild, ctx.config.rewardsChannelId, panelPayload(), 'rewards-board');

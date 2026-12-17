@@ -257,6 +257,12 @@ function buildCommands() {
       .addStringOption(o => o.setName('square').setDescription('Square to clear').setRequired(true)
         .addChoices(...QUILT_SQUARES.map(sq => ({ name: sq, value: sq })))))
     .addSubcommand(s => s.setName('reset').setDescription('Admin: start a fresh quilt in this channel')),
+  admin(new SlashCommandBuilder().setName('kinggift').setDescription('Admin: Swamp Bucks gifts from the King, claimed automatically by username')
+    .addSubcommand(s => s.setName('add').setDescription('Queue a gift for a Discord username - lands when they are next active')
+      .addStringOption(o => o.setName('username').setDescription('Discord username (not display name)').setRequired(true))
+      .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount').setRequired(true).setMinValue(1).setMaxValue(1000000))
+      .addStringOption(o => o.setName('reason').setDescription('Reason shown in the announcement')))
+    .addSubcommand(s => s.setName('list').setDescription('Pending and claimed King gifts'))),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

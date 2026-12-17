@@ -362,8 +362,9 @@ async function handleStorePanel(ctx, interaction) {
   const s = stateOf(ctx);
   if (s.panelMessageId && s.panelChannelId === ctx.config.storeChannelId) {
     const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.storeChannelId, s.panelMessageId, 'black-market');
-    if (old) { const edited = await old.edit(panelPayload()).catch((e) => { console.warn(`[panelpost] black-market edit failed: ${panelPost.describeError(e)}`); return null; });
-      if (edited) return eph('🐊👑 Black Market storefront already posted - refreshed in place, no duplicate.'); }
+    if (old) { const r = await panelPost.editPanel(old, panelPayload(), 'black-market');
+      if (r.msg) return eph('🐊👑 Black Market storefront already posted - refreshed in place, no duplicate.');
+      if (!r.gone) return eph(`Could not refresh the Black Market storefront: ${r.error}`); }
   }
   const { msg, error } = await postMarketResult(ctx, interaction.guild, panelPayload());
   if (!msg) return eph(`Could not post in the set Swamp Store channel: ${error}`);

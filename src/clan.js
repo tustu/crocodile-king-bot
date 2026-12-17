@@ -3,7 +3,8 @@
  * ALL clan posts go ONLY to config.clanChannelId; silent if unset.
  * No DMs. Virtual points/tokens only. Factions = clan membership. */
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
-const { FACTIONS, factionById } = require('./factions');
+const factionsLib = require('./factions');
+const { FACTIONS, factionById } = factionsLib;
 const rewards = require('./rewards');
 const activityCodes = require('./activitycodes');
 const panelPost = require('./panelpost');
@@ -125,15 +126,60 @@ function panelPayload(ctx) {
     .setFooter({ text: 'Daily winner 11:59 PM Atlantic · Weekly championship Sundays · Virtual points only' });
   const btn = (id, label) => new ButtonBuilder().setCustomId(`clan:${id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
   const labels = [
-    ['daily', '⚔️ Daily Challenge'], ['rewards', '🎁 Clan Rewards'], ['leaderboard', '🏆 Leaderboard'], ['missions', '📜 Daily Missions'],
+    ['daily', '⚔️ Daily Challenge'], ['rewards', '🎁 Clan Rewards'], ['leaderboard', '🏆 Leaderboard'], ['factions', '⚔️ Factions Leaderboard'], ['missions', '📜 Daily Missions'],
     ['hall', '🏛️ Hall of Fame'], ['myclan', '👥 My Clan'], ['turf', '🗺️ Turf Wars'], ['inventory', '🎒 Clan Inventory'],
     ['collection', '🃏 Clan Collection'], ['history', '📜 Clan History'], ['steal', '👑 Steal Crown'], ['protect', '🛡️ Protect Crown'],
     ['curse', '💀 Curse Rival'], ['counter', '🔮 Counter Curse'], ['claim', '🎁 Claim Rewards'], ['standings', '🏆 Clan Standings'],
     ['boxes', '📦 Mystery Boxes'], ['mycollection', '🃏 My Collection'], ['hatchlings', '🐊 My Hatchlings'], ['challenges', '📜 Daily Challenges'],
   ];
+  // 21 buttons in Discord's 5 rows: first row 5, the rest 4 each.
   const components = [];
-  for (let i = 0; i < labels.length; i += 4) components.push(new ActionRowBuilder().addComponents(labels.slice(i, i + 4).map(([id, l]) => btn(id, l))));
+  const rowSizes = [5, 4, 4, 4, 4];
+  let at = 0;
+  for (const size of rowSizes) {
+    components.push(new ActionRowBuilder().addComponents(labels.slice(at, at + size).map(([id, l]) => btn(id, l))));
+    at += size;
+  }
   return { embeds: [e], components };
+}
+/** Top members of one faction by XP (level breaks ties). */
+function topMembers(ctx, factionId, limit = 3) {
+  return Object.entries(ctx.store.data.users || {})
+    .filter(([, r]) => r && r.faction === factionId)
+    .map(([id, r]) => ({ id, xp: r.xp || 0, level: r.level || 1 }))
+    .sort((a, b) => b.xp - a.xp || b.level - a.level)
+    .slice(0, limit);
+}
+/**
+ * Factions leaderboard (ephemeral): King's Court / Cypress Clan /
+ * Glowshroom Circle clan points + faction XP pools (this week and
+ * all-time, same books as /faction standings), member counts, and
+ * the top members flying each banner.
+ */
+function factionsLeaderboardPayload(ctx) {
+  const rows = standings(ctx);
+  const pools = factionsLib.standings(ctx.store.data);
+  const weekXp = Object.fromEntries(pools.week.map(r => [r.id, r.xp]));
+  const allXp = Object.fromEntries(pools.allTime.map(r => [r.id, r.xp]));
+  const medals = ['🥇', '🥈', '🥉'];
+  const e = new EmbedBuilder().setColor(0xf1c40f)
+    .setTitle('⚔️ FACTIONS LEADERBOARD')
+    .setDescription(`The three banners of THE SWAMP · week ${pools.weekKey}\nRanked by clan XP per member, so smaller banners have a real chance.`)
+    .setFooter({ text: 'Every XP you earn feeds your faction war chest · /faction standings for the pool table' });
+  rows.forEach((r, i) => {
+    const top = topMembers(ctx, r.id);
+    e.addFields({
+      name: `${medals[i] || ''} ${r.emoji} ${r.name} — ${r.xp.toLocaleString()} clan XP`,
+      value: [
+        `👥 **${r.members}** member${r.members === 1 ? '' : 's'} · ${r.perMember}/member · today +${r.today}`,
+        `⚔️ Faction XP: **${(weekXp[r.id] || 0).toLocaleString()}** this week · **${(allXp[r.id] || 0).toLocaleString()}** all-time`,
+        top.length
+          ? `🏆 Top: ${top.map((m, j) => `${j + 1}. <@${m.id}> (Lv ${m.level} · ${m.xp.toLocaleString()} XP)`).join(' · ')}`
+          : '🏆 Top: no members yet — /faction join to fly this banner.',
+      ].join('\n'),
+    });
+  });
+  return { embeds: [e], ephemeral: true, allowedMentions: { parse: [] } };
 }
 function playPayload(ctx) {
   const today = atlanticParts().date; const game = dailyGame(today);
@@ -202,7 +248,8 @@ async function handleClanCommand(ctx, interaction) {
     let msg = null;
     if (s.panelMessageId && s.panelChannelId === ctx.config.clanChannelId) {
       const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.clanChannelId, s.panelMessageId, 'clan');
-      if (old) msg = await old.edit(panelPayload(ctx)).catch((e) => { console.warn(`[panelpost] clan edit failed: ${panelPost.describeError(e)}`); return null; });
+      if (old) { const r = await panelPost.editPanel(old, panelPayload(ctx), 'clan');
+        if (r.msg) msg = r.msg; else if (!r.gone) return eph(`Could not refresh the clan command centre: ${r.error}`); }
     }
     if (!msg) {
       const posted = await postClanResult(ctx, interaction.guild, panelPayload(ctx)); msg = posted.msg;
@@ -300,6 +347,7 @@ async function handleClanComponent(ctx, interaction) {
   const { u, faction } = userClan(ctx, interaction.user.id);
   const s = stateOf(ctx);
   const eph = (content) => interaction.reply({ content, ephemeral: true });
+  if (action === 'factions') { await interaction.reply(factionsLeaderboardPayload(ctx)); return true; }
   if (action === 'standings' || action === 'leaderboard') {
     await eph(standings(ctx).map((r, i) => `${i + 1}. ${r.emoji} **${r.name}** — ${r.xp} XP (${r.perMember}/member)`).join('\n')); return true;
   }
@@ -324,6 +372,19 @@ async function handleClanComponent(ctx, interaction) {
   }
   if (action === 'protect' || action === 'curse' || action === 'counter') {
     await eph(`Use /clan ${action} for that move.`); return true;
+  }
+  if (action === 'turf') {
+    const rows = standings(ctx);
+    await eph(`🗺️ **Turf Wars** — territory follows the standings:\n`
+      + rows.map((r, i) => `${i + 1}. ${r.emoji} **${r.name}** holds ${r.xp} XP of swamp (${r.perMember}/member)`).join('\n')
+      + `\nPlay ⚔️ Daily Challenge to take ground for your banner.`); return true;
+  }
+  if (action === 'inventory') {
+    const ru = rewards.ensureUserRewards(ctx.store.user(interaction.user.id));
+    const owned = rewards.CLAN_CARDS.filter(c => rewards.ownedCount(ru, c) > 0);
+    await eph(`🎒 **Clan Inventory**\n🪙 Tokens: **${u.tokens}** · 🔥 Streak: **${u.streak} day(s)**`
+      + `\n🐊 Clan collectibles: **${owned.length}/9**${owned.length ? ' — ' + owned.map(c => c.name).join(', ') : ''}`
+      + `\n👑 Crown: **${(clanById(s.crown.holder) || {}).name || "King's Court"}**`); return true;
   }
   await eph('🐊 /clan daily to play, /clan standings for the table.'); return true;
 }
@@ -380,5 +441,6 @@ async function clanSweep(ctx, guild) {
 module.exports = {
   CLANS, GAMES, atlanticParts, dailyGame, blankClan, stateOf, standings,
   addPoints, postClan, announce, panelPayload, playPayload,
+  topMembers, factionsLeaderboardPayload,
   handleClanCommand, handleClanComponent, clanSweep,
 };
