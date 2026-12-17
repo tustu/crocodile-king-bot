@@ -13,6 +13,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBu
 const panelPost = require('./panelpost');
 
 const BANNER = path.join(__dirname, '..', 'assets', 'throne', 'role-picker-banner.jpg');
+const MENS_BANNER = path.join(__dirname, '..', 'assets', 'throne', 'mens-role-picker-banner.jpg');
 /* Owner table, left-to-right as in the banner. First colour in each
  * row is the owner's pick (used when a role is first created). */
 const PICKER_ROLES = [
@@ -33,42 +34,77 @@ const PICKER_ROLES = [
     { name: 'Peach Schnapps', hex: '#FFAB83' },
     { name: 'Spiced Amber', hex: '#DA904A' } ] },
 ];
-const roleById = (id) => PICKER_ROLES.find(r => r.id === id) || null;
+/* Men's badges, left-to-right as in the men's banner. One badge
+ * colour each - Pick for Us applies exactly these. */
+const MENS_ROLES = [
+  { id: 'goldjaw', emoji: '🐊', name: 'Goldjaw',
+    desc: 'A scarred gator flashing a gold fang and a heavy chain',
+    colours: [{ name: 'Old Gold', hex: '#D4A638' }] },
+  { id: 'mud-motor', emoji: '⚙️', name: 'Mud Motor',
+    desc: 'A beat-up outboard that still gets the boat home',
+    colours: [{ name: 'Engine Teal', hex: '#368D85' }] },
+  { id: 'bayou-cardsharp', emoji: '♠️', name: 'Bayou Cardsharp',
+    desc: 'A black gambler’s hat pulled low over a winning hand',
+    colours: [{ name: 'Deep Violet', hex: '#9264C8' }] },
+  { id: 'backwoods-shiner', emoji: '🥃', name: 'Backwoods Shiner',
+    desc: 'A hammered copper still catching the firelight',
+    colours: [{ name: 'Burnt Copper', hex: '#C77942' }] },
+];
+const PICKERS = {
+  womens: { key: 'womens', roles: PICKER_ROLES, banner: BANNER, bannerName: 'role-picker-banner.jpg',
+    stateKey: 'rolePicker', tag: 'role-picker', title: '👑 Croc Throne Role Picker',
+    label: 'Croc Throne role picker', bannerColour: 0xff85bc, embedColour: 0xb45ac9,
+    pickLine: '⭐ **Pick for Us** (admin) rolls a fresh colour for every role from its row.',
+    pickTitle: '⭐ **Pick for Us** — fresh colours rolled from each row:' },
+  mens: { key: 'mens', roles: MENS_ROLES, banner: MENS_BANNER, bannerName: 'mens-role-picker-banner.jpg',
+    stateKey: 'mensRolePicker', tag: 'mens-role-picker', title: '👑 Croc Throne Men’s Role Picker',
+    label: 'Croc Throne men’s role picker', bannerColour: 0xd4a638, embedColour: 0x368d85,
+    intro: 'Pick your Swamp badge. The four men’s badges line up with the banner from left to right.',
+    pickLine: '⭐ **Pick for Us** (admin) applies the badge colours to the four men’s roles.',
+    pickTitle: '⭐ **Pick for Us** — badge colours applied:' },
+};
+const pickerOf = (picker) => (typeof picker === 'string' ? PICKERS[picker] : picker) || PICKERS.womens;
+const roleById = (id, picker) => pickerOf(picker).roles.find(r => r.id === id) || null;
 const fullName = (def) => `${def.emoji} ${def.name}`;
 
-function stateOf(ctx) {
-  if (!ctx.store.data.rolePicker || typeof ctx.store.data.rolePicker !== 'object')
-    ctx.store.data.rolePicker = { panelMessageId: null, panelChannelId: null, lastPick: null };
-  return ctx.store.data.rolePicker;
+function stateOf(ctx, picker) {
+  const key = pickerOf(picker).stateKey;
+  if (!ctx.store.data[key] || typeof ctx.store.data[key] !== 'object')
+    ctx.store.data[key] = { panelMessageId: null, panelChannelId: null, lastPick: null };
+  return ctx.store.data[key];
 }
-function panelPayload(ctx) {
-  const s = stateOf(ctx);
+function panelPayload(ctx, picker) {
+  const pk = pickerOf(picker);
+  const s = stateOf(ctx, pk);
   const files = [];
   const embeds = [];
-  if (fs.existsSync(BANNER)) {
-    files.push(new AttachmentBuilder(BANNER, { name: 'role-picker-banner.jpg' }));
-    embeds.push(new EmbedBuilder().setColor(0xff85bc).setImage('attachment://role-picker-banner.jpg'));
+  if (fs.existsSync(pk.banner)) {
+    files.push(new AttachmentBuilder(pk.banner, { name: pk.bannerName }));
+    embeds.push(new EmbedBuilder().setColor(pk.bannerColour).setImage(`attachment://${pk.bannerName}`));
   }
   const lines = [
-    PICKER_ROLES.map(fullName).join(' · '),
+    pk.roles.map(fullName).join(' · '),
     '',
+    ...(pk.intro ? [pk.intro, ''] : []),
+    ...pk.roles.filter(d => d.desc).map(d => `${fullName(d)} — ${d.desc} (${d.colours[0].name} \`${d.colours[0].hex}\`)`),
+    ...(pk.roles.some(d => d.desc) ? [''] : []),
     'Tap a button to take that role on or off — your own roles only.',
-    '⭐ **Pick for Us** (admin) rolls a fresh colour for every role from its row.',
+    pk.pickLine,
   ];
   if (s.lastPick && Array.isArray(s.lastPick.colours) && s.lastPick.colours.length) {
     lines.push('', '**Current colours**',
       ...s.lastPick.colours.map(c => `${c.emoji} **${c.name}** — ${c.colourName} \`${c.hex}\``));
   }
-  embeds.push(new EmbedBuilder().setColor(0xb45ac9)
-    .setTitle('👑 Croc Throne Role Picker')
+  embeds.push(new EmbedBuilder().setColor(pk.embedColour)
+    .setTitle(pk.title)
     .setDescription(lines.join('\n'))
     .setFooter({ text: 'THE SWAMP 18+ • Croc Throne roles • Tap again to take a role off' }));
   const rows = [
-    new ActionRowBuilder().addComponents(PICKER_ROLES.map(def =>
-      new ButtonBuilder().setCustomId(`rolepicker:toggle:${def.id}`)
+    new ActionRowBuilder().addComponents(pk.roles.map(def =>
+      new ButtonBuilder().setCustomId(pk.key === 'mens' ? `rolepicker:mens:toggle:${def.id}` : `rolepicker:toggle:${def.id}`)
         .setLabel(fullName(def)).setStyle(ButtonStyle.Secondary))),
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('rolepicker:pick')
+      new ButtonBuilder().setCustomId(pk.key === 'mens' ? 'rolepicker:mens:pick' : 'rolepicker:pick')
         .setLabel('⭐ Pick for Us').setStyle(ButtonStyle.Primary)),
   ];
   return { embeds, files, components: rows };
@@ -109,32 +145,34 @@ function friendlyError(e, def) {
     return `the King is missing permission for **${fullName(def)}** — he needs Manage Roles, and his own role must sit above it in Server Settings → Roles`;
   return panelPost.describeError(e);
 }
-async function handleRolePickerCommand(ctx, interaction) {
+async function handleRolePickerCommand(ctx, interaction, picker) {
+  const pk = pickerOf(picker);
   const eph = (content) => interaction.reply({ content, ephemeral: true });
   if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — posting the role picker is crown business.');
   if (!ctx.config.throneChannelId) return eph('Set the Croc Throne channel first: /setup panel → Croc Throne page.');
-  const s = stateOf(ctx);
+  const s = stateOf(ctx, pk);
   if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) {
-    const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, 'role-picker');
+    const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, pk.tag);
     if (old) {
-      const r = await panelPost.editPanel(old, panelPayload(ctx), 'role-picker');
-      if (r.msg) return eph('👑 Croc Throne role picker already posted - refreshed in place, no duplicate.');
+      const r = await panelPost.editPanel(old, panelPayload(ctx, pk), pk.tag);
+      if (r.msg) return eph(`👑 ${pk.label} already posted - refreshed in place, no duplicate.`);
       if (!r.gone) return eph(`Could not refresh the role picker: ${r.error}`);
     }
   }
-  const posted = await panelPost.postPanel(interaction.guild, ctx.config.throneChannelId, panelPayload(ctx), 'role-picker');
+  const posted = await panelPost.postPanel(interaction.guild, ctx.config.throneChannelId, panelPayload(ctx, pk), pk.tag);
   if (!posted.msg) return eph(`Could not post in the set Croc Throne channel: ${posted.error}`);
   s.panelMessageId = posted.msg.id;
   s.panelChannelId = posted.msg.channelId || ctx.config.throneChannelId;
   ctx.store.save();
   try { await posted.msg.pin(); } catch { /* best effort */ }
-  return eph('👑 Croc Throne role picker posted + pinned in the Croc Throne channel.');
+  return eph(`👑 ${pk.label} posted + pinned in the Croc Throne channel.`);
 }
-async function refreshPanel(ctx, guild) {
-  const s = stateOf(ctx);
+async function refreshPanel(ctx, guild, picker) {
+  const pk = pickerOf(picker);
+  const s = stateOf(ctx, pk);
   if (!s.panelMessageId || !s.panelChannelId) return;
-  const { msg } = await panelPost.fetchPanelMessage(guild, s.panelChannelId, s.panelMessageId, 'role-picker');
-  if (msg) await panelPost.editPanel(msg, panelPayload(ctx), 'role-picker');
+  const { msg } = await panelPost.fetchPanelMessage(guild, s.panelChannelId, s.panelMessageId, pk.tag);
+  if (msg) await panelPost.editPanel(msg, panelPayload(ctx, pk), pk.tag);
 }
 async function toggleRole(ctx, interaction, def) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
@@ -154,12 +192,13 @@ async function toggleRole(ctx, interaction, def) {
     ? `${def.emoji} **${def.name}** taken off. Tap again any time to put it back on.`
     : `${def.emoji} **${def.name}** is yours. Wear it royal. 👑`);
 }
-async function pickForUs(ctx, interaction) {
+async function pickForUs(ctx, interaction, picker) {
+  const pk = pickerOf(picker);
   const eph = (content) => interaction.reply({ content, ephemeral: true });
   if (!ctx.isAdmin) return eph('⭐ Pick for Us is for the crown only — admins roll the colours.');
   const random = typeof ctx.random === 'function' ? ctx.random : Math.random;
   const chosen = [], failed = [];
-  for (const def of PICKER_ROLES) {
+  for (const def of pk.roles) {
     const colour = def.colours[Math.min(def.colours.length - 1, Math.floor(random() * def.colours.length))];
     try {
       const role = await ensureRole(interaction.guild, def);
@@ -170,18 +209,24 @@ async function pickForUs(ctx, interaction) {
     } catch (e) { failed.push(`${def.emoji} **${def.name}** — ${friendlyError(e, def)}`); }
   }
   if (chosen.length) {
-    const s = stateOf(ctx);
+    const s = stateOf(ctx, pk);
     s.lastPick = { at: Date.now(), by: interaction.user && interaction.user.id, colours: chosen };
     ctx.store.save();
-    await refreshPanel(ctx, interaction.guild).catch(() => {});
+    await refreshPanel(ctx, interaction.guild, pk).catch(() => {});
   }
-  const lines = ['⭐ **Pick for Us** — fresh colours rolled from each row:'];
+  const lines = [pk.pickTitle];
   for (const c of chosen) lines.push(`${c.emoji} **${c.name}** — ${c.colourName} \`${c.hex}\``);
   if (failed.length) lines.push('', '⚠️ Could not change:', ...failed);
   return eph(lines.join('\n'));
 }
 async function handleRolePickerComponent(ctx, interaction) {
   const id = interaction.customId || '';
+  if (id === 'rolepicker:mens:pick') return pickForUs(ctx, interaction, 'mens');
+  if (id.startsWith('rolepicker:mens:toggle:')) {
+    const def = roleById(id.slice('rolepicker:mens:toggle:'.length), 'mens');
+    if (!def) return interaction.reply({ content: 'That role is not on the picker.', ephemeral: true });
+    return toggleRole(ctx, interaction, def);
+  }
   if (id === 'rolepicker:pick') return pickForUs(ctx, interaction);
   if (id.startsWith('rolepicker:toggle:')) {
     const def = roleById(id.slice('rolepicker:toggle:'.length));
@@ -190,5 +235,5 @@ async function handleRolePickerComponent(ctx, interaction) {
   }
   return interaction.reply({ content: 'The role picker hiccuped — try again.', ephemeral: true });
 }
-module.exports = { PICKER_ROLES, BANNER, roleById, fullName, stateOf, panelPayload,
+module.exports = { PICKER_ROLES, MENS_ROLES, PICKERS, BANNER, MENS_BANNER, roleById, fullName, stateOf, panelPayload,
   ensureRole, hierarchyProblem, handleRolePickerCommand, handleRolePickerComponent, pickForUs, toggleRole };

@@ -1685,6 +1685,7 @@ async function handleInteraction(interaction) {
       let throneSub = null;
       try { throneSub = interaction.options.getSubcommand(); } catch { /* fall through to lounge */ }
       if (throneSub === 'roles') await rolePickerLib.handleRolePickerCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+      else if (throneSub === 'mensroles') await rolePickerLib.handleRolePickerCommand(rewardsCtx({ isMod, isAdmin }), interaction, 'mens');
       else await throneLib.handleThroneCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'boosterwall') {

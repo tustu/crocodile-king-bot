@@ -242,7 +242,8 @@ function buildCommands() {
     .addSubcommand(s => s.setName('seat').setDescription('Take a seat: your avatar on the throne'))
     .addSubcommand(s => s.setName('portrait').setDescription('Generate your personalized Royal Portrait'))
     .addSubcommand(s => s.setName('guestbook').setDescription('Read the royal guestbook'))
-    .addSubcommand(s => s.setName('roles').setDescription('Admin: post + pin the Croc Throne role picker')),
+    .addSubcommand(s => s.setName('roles').setDescription('Admin: post + pin the Croc Throne role picker'))
+    .addSubcommand(s => s.setName('mensroles').setDescription('Admin: post + pin the Croc Throne men’s role picker')),
   new SlashCommandBuilder().setName('quilt').setDescription('Stitched in the Swamp: the community quilt - add your art patch')
     .addSubcommand(s => s.setName('start').setDescription('Admin: post + pin a 4x4 community quilt in this channel'))
     .addSubcommand(s => s.setName('add').setDescription('Stitch your artwork into an open quilt square')
