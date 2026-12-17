@@ -90,7 +90,9 @@ const health = http.createServer((req, res) => {
     return;
   }
   if (pathname.startsWith('/backup/')) {
-    backupLib.handleBackupHttp(store, config.backupSecret, req, res, pathname)
+    // applyEffectiveConfig after import: the live `config` object must
+    // pick up the imported wiring at once, not at next restart.
+    backupLib.handleBackupHttp(store, config.backupSecret, req, res, pathname, applyEffectiveConfig)
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
   }

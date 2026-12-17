@@ -5,7 +5,11 @@
  *  GET  /backup/export  -> { ok, sha256, bytes, data } (data = store object)
  *  POST /backup/import  -> body { sha256, data }; hash validated, current
  *  store snapshotted to data/store.pre-import-<ts>.json first, then the
- *  imported data replaces store.data and is saved atomically. */
+ *  imported data replaces store.data and is saved atomically. The optional
+ *  onImport callback runs after a successful import so the caller can
+ *  refresh anything derived from the old store (index.js passes
+ *  applyEffectiveConfig - without it the live `config` object keeps the
+ *  pre-import wiring, e.g. clanChannelId null, until restart). */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +27,7 @@ function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(obj));
 }
-async function handleBackupHttp(store, secret, req, res, pathname) {
+async function handleBackupHttp(store, secret, req, res, pathname, onImport) {
   if (!secret) { send(res, 503, { ok: false, reason: 'backup_disabled' }); return true; }
   if (!authed(req, secret)) { send(res, 401, { ok: false, reason: 'unauthorized' }); return true; }
   if (pathname === '/backup/export') {
@@ -54,7 +58,15 @@ async function handleBackupHttp(store, secret, req, res, pathname) {
     const { blankStore } = require('./store');
     store.data = Object.assign(blankStore(), body.data);
     store.save();
-    send(res, 200, { ok: true, sha256: sha256(json), bytes: Buffer.byteLength(json), snapshot: snapshot ? path.basename(snapshot) : null });
+    // Refresh derived in-memory state (live config) from the new books.
+    // Import already landed + saved, so a refresh failure is reported in
+    // the response, never turned into a failed import.
+    let configRefreshed = false;
+    if (typeof onImport === 'function') {
+      try { onImport(); configRefreshed = true; }
+      catch (e) { console.error('[backup] post-import refresh failed:', e); }
+    }
+    send(res, 200, { ok: true, sha256: sha256(json), bytes: Buffer.byteLength(json), snapshot: snapshot ? path.basename(snapshot) : null, configRefreshed });
     return true;
   }
   send(res, 404, { ok: false, reason: 'not_found' });
