@@ -182,7 +182,8 @@ test('every panel payload: unique custom_ids', async () => {
   // carousel: every card in every collection (dog cards included)
   for (const key of Object.keys(carousel.COLLECTION_KEYS)) {
     const kind = carousel.COLLECTION_KEYS[key];
-    for (let i = 0; i < rewards.COLLECTIONS[kind].cards.length; i++)
+    const cards = kind === 'organ' ? rewards.ORGANS : rewards.COLLECTIONS[kind].cards;
+    for (let i = 0; i < cards.length; i++)
       assertUnique(`carousel ${key} ${i}`, carousel.carouselPayload(c, 'u1', key, i));
   }
   // old storefront pages
