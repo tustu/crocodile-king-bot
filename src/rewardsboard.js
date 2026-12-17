@@ -153,6 +153,9 @@ async function handleRewardsBoardComponent(ctx, interaction) {
   if (id === 'carousel') {
     const rows = [0, 3, 6].map(i => new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 3).map(([v, label]) =>
       new ButtonBuilder().setCustomId(`rewardsboard:carousel:${v}`).setLabel(label).setStyle(ButtonStyle.Primary))));
+    rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder()
+      .setCustomId('bm:flip:organ:mireheart:back')
+      .setLabel('🔄 Flip Mireheart to Back').setStyle(ButtonStyle.Primary)));
     return eph({ content: '🎠 **Card Carousel** — pick a collection:', components: rows });
   }
   if (id === 'gift' || id === 'trade-offer') {

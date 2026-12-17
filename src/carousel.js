@@ -173,7 +173,9 @@ async function handleCarouselComponent(ctx, interaction) {
       ? new AttachmentBuilder(path.join(ASSET_DIR, rel), { name: path.basename(rel) }) : null;
     await interaction.reply({
       content: `🔊 **${card.name}** signature sound`,
-      files: file ? [file] : [], ephemeral: true,
+      files: file ? [file] : [],
+      ...(card.backFile ? { components: [rewards.organFlipRow()] } : {}),
+      ephemeral: true,
     });
     return true;
   }
@@ -199,6 +201,9 @@ async function handleCarouselComponent(ctx, interaction) {
     await interaction.reply({
       content: `⭐ <@${interaction.user.id}> showcases **${card.name}** (${card.kind === 'organ' ? card.collection : rewards.COLLECTIONS[card.kind].title})`,
       ...p,
+      components: card.backFile ? [new ActionRowBuilder().addComponents(new ButtonBuilder()
+        .setCustomId(cid('flipstill', collection, index, false))
+        .setLabel('🔄 Flip Mireheart to Back').setStyle(ButtonStyle.Primary))] : (p.components || []),
     });
     return true;
   }
@@ -209,6 +214,7 @@ async function handleCarouselComponent(ctx, interaction) {
         Object.entries(rewards.COLLECTIONS).map(([k, c]) => `${c.emoji} ${stats.per[k]}/${c.cards.length}`).join(' · ') +
         ` · 🫀 ${stats.organs}/${rewards.ORGANS.length}` +
         '\nFull view: /collection view',
+      components: [rewards.organFlipRow()],
       ephemeral: true,
     });
     return true;

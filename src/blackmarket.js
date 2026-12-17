@@ -321,6 +321,15 @@ const MENU = [
 function artFile(file, name) {
   return file && fs.existsSync(file) ? new AttachmentBuilder(file, { name }) : null;
 }
+function flipButton(product, side = 'front') {
+  return new ButtonBuilder().setCustomId(`bm:flip:${product.id}:${side === 'back' ? 'front' : 'back'}`)
+    .setLabel(side === 'back' ? '🔄 Flip Mireheart to Front' : '🔄 Flip Mireheart to Back')
+    .setStyle(ButtonStyle.Primary);
+}
+function flipRowsFor(products) {
+  const withBack = (products || []).filter(p => p && p.backArt);
+  return withBack.length ? [new ActionRowBuilder().addComponents(withBack.slice(0, 5).map(p => flipButton(p)))] : [];
+}
 function panelPayload(now = new Date()) {
   const feat = featured(now);
   const deals = dailyDeals(now);
@@ -346,8 +355,11 @@ function panelPayload(now = new Date()) {
   for (let i = 0; i < MENU.length; i += 3)
     rows.push(new ActionRowBuilder().addComponents(MENU.slice(i, i + 3).map(([id, label]) =>
       new ButtonBuilder().setCustomId(`bm:${id}`).setLabel(label).setStyle(ButtonStyle.Primary))));
-  rows.push(new ActionRowBuilder().addComponents(feat.map(p =>
-    new ButtonBuilder().setCustomId(`bm:view:${p.id}`).setLabel(`Buy ${p.name.replace(/^[^\w]+/, '').slice(0, 40)} - ${dealPriceFor(p, now)} SB`.slice(0, 80)).setStyle(ButtonStyle.Success))));
+  rows.push(new ActionRowBuilder().addComponents([
+    ...feat.map(p => new ButtonBuilder().setCustomId(`bm:view:${p.id}`).setLabel(`Buy ${p.name.replace(/^[^\w]+/, '').slice(0, 40)} - ${dealPriceFor(p, now)} SB`.slice(0, 80)).setStyle(ButtonStyle.Success)),
+    ...(feat.some(p => p.backArt) ? feat.filter(p => p.backArt).map(p => flipButton(p))
+      : [flipButton(productById('organ:mireheart'))]),
+  ].slice(0, 5)));
   rows.push(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('bm:dept:royal').setLabel('👑 Royal').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:vault').setLabel('🃏 Vault').setStyle(ButtonStyle.Secondary),
@@ -399,7 +411,7 @@ function browsePayload(rec) {
     .setFooter({ text: `Your balance: ${rec.swampBucks || 0} Swamp Bucks` });
   const menu = new StringSelectMenuBuilder().setCustomId('bm:sel:dept').setPlaceholder('Pick a department…')
     .addOptions(DEPARTMENTS.map(d => ({ label: d.name, value: d.id, description: d.desc })));
-  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu)], ephemeral: true };
+  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), ...flipRowsFor([productById('organ:mireheart')])], ephemeral: true };
 }
 function deptPayload(deptId, rec, page = 0) {
   const d = deptById(deptId) || DEPARTMENTS[0];
@@ -410,7 +422,7 @@ function deptPayload(deptId, rec, page = 0) {
   const e = new EmbedBuilder().setColor(CRIMSON).setTitle(`${d.name} - ${d.desc}`)
     .setDescription(slice.map(p => `**${p.name}** - **${dealPriceFor(p)} SB**${dealPriceFor(p) < p.price ? ` ~~${p.price}~~ 🔥` : ''}${ownedNote(p, rec) ? ` ✅ ${ownedNote(p, rec)}` : ''}`).join('\n') || 'Empty shelves.')
     .setFooter({ text: `Page ${pg + 1}/${pages} • Balance ${rec.swampBucks || 0} SB • Pick below for preview + confirmation` });
-  const rows = [productSelect('bm:sel:product', slice, rec, 'Pick a product…')];
+  const rows = [productSelect('bm:sel:product', slice, rec, 'Pick a product…'), ...flipRowsFor(slice)];
   if (pages > 1) rows.push(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`bm:dept:${d.id}:${Math.max(0, pg - 1)}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(pg === 0),
     new ButtonBuilder().setCustomId(`bm:dept:${d.id}:${Math.min(pages - 1, pg + 1)}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(pg === pages - 1),
@@ -445,10 +457,9 @@ function previewPayload(product, rec, giftToId = null, side = 'front') {
       .setDisabled(!!owned || (rec.swampBucks || 0) < price),
     new ButtonBuilder().setCustomId(`bm:wish:${product.id}`).setLabel(wished ? '💔 Remove Wishlist' : '❤️ Wishlist').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`bm:dept:${product.dept}`).setLabel('↩ Department').setStyle(ButtonStyle.Secondary));
-  if (product.backArt) row.addComponents(
-    new ButtonBuilder().setCustomId(`bm:flip:${product.id}:${side === 'back' ? 'front' : 'back'}`)
-      .setLabel(side === 'back' ? '🔄 Flip to Front' : '🔄 Flip to Back').setStyle(ButtonStyle.Secondary));
-  return { embeds: [e], files, components: [row], ephemeral: true };
+  const components = product.backArt
+    ? [new ActionRowBuilder().addComponents(flipButton(product, side)), row] : [row];
+  return { embeds: [e], files, components, ephemeral: true };
 }
 function inventoryText(rec) {
   const u = rewards.ensureUserRewards(rec);
@@ -470,6 +481,10 @@ function inventoryText(rec) {
     `💰 Balance: **${rec.swampBucks || 0} Swamp Bucks**`].join('\n');
 }
 
+function inventoryPayload(rec) {
+  return { content: inventoryText(rec),
+    components: flipRowsFor(CATALOG.filter(p => p.kind === 'organ')), ephemeral: true };
+}
 /* ---------------- component handler (bm:*) ---------------- */
 async function handleMarketComponent(ctx, interaction) {
   const id = interaction.customId || '';
@@ -529,23 +544,23 @@ async function handleMarketComponent(ctx, interaction) {
     const e = new EmbedBuilder().setColor(CRIMSON).setTitle('🔥 Daily Deals - 25% off till midnight Halifax')
       .setDescription(deals.map(d => `**${d.product.name}** - **${d.dealPrice} SB** ~~${d.product.price}~~`).join('\n'))
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB • Pick for preview + confirmation` });
-    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', deals.map(d => d.product), rec, 'Pick a deal…')], ephemeral: true });
+    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', deals.map(d => d.product), rec, 'Pick a deal…'), ...flipRowsFor(deals.map(d => d.product))], ephemeral: true });
   }
   if (action === 'new') {
     const items = newArrivals();
     const e = new EmbedBuilder().setColor(CRIMSON).setTitle('🆕 New Arrivals')
       .setDescription(items.map(p => `**${p.name}** - **${dealPriceFor(p)} SB**`).join('\n'))
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB` });
-    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', items, rec, 'Pick a new arrival…')], ephemeral: true });
+    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', items, rec, 'Pick a new arrival…'), ...flipRowsFor(items)], ephemeral: true });
   }
   if (action === 'balance') return eph(`💰 **My Balance: ${rec.swampBucks || 0} Swamp Bucks**\nEarn more: /daily, quests, counting, events, games. Swamp Bucks are play money - no cash value, ever.` + activityCodes.balanceCodesText(ctx, rec, interaction.user.id));
-  if (action === 'inventory') return eph(inventoryText(rec));
+  if (action === 'inventory') return interaction.reply(inventoryPayload(rec));
   if (action === 'gift') {
-    const giftable = CATALOG.filter(p => p.giftable && p.price >= 200).slice(0, 25);
+    const giftable = [...CATALOG.filter(p => p.kind === 'organ'), ...CATALOG.filter(p => p.giftable && p.price >= 200 && p.kind !== 'organ')].slice(0, 25);
     const e = new EmbedBuilder().setColor(CRIMSON).setTitle('🎁 Gift Member')
       .setDescription('Pick a gift - you pay in Swamp Bucks, it lands straight in their inventory. No DM, no spam.')
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB` });
-    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:giftitem', giftable, rec, 'Pick a gift…')], ephemeral: true });
+    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:giftitem', giftable, rec, 'Pick a gift…'), ...flipRowsFor(giftable)], ephemeral: true });
   }
   if (action === 'wishlist') {
     const items = m.wishlist.map(productById).filter(Boolean);
@@ -553,12 +568,13 @@ async function handleMarketComponent(ctx, interaction) {
     const e = new EmbedBuilder().setColor(CRIMSON).setTitle('❤️ My Wishlist')
       .setDescription(items.map(p => `**${p.name}** - **${dealPriceFor(p)} SB**${dealPriceFor(p) < p.price ? ' 🔥 deal today!' : ''}`).join('\n'))
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB` });
-    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', items, rec, 'Pick from your wishlist…')], ephemeral: true });
+    return interaction.reply({ embeds: [e], components: [productSelect('bm:sel:product', items, rec, 'Pick from your wishlist…'), ...flipRowsFor(items)], ephemeral: true });
   }
   if (action === 'history') {
     if (!m.history.length) return eph('🧾 No purchases yet - the King\'s ledger is clean.');
-    return eph('🧾 **Purchase History**\n' + m.history.slice(-15).reverse()
-      .map(h => `• ${new Date(h.at).toISOString().slice(0, 10)} ${h.type} **${h.name}**${h.price ? ` - ${h.price} SB` : ''}${h.to ? ` → <@${h.to}>` : ''}${h.from ? ` ← <@${h.from}>` : ''}`).join('\n'));
+    return interaction.reply({ content: '🧾 **Purchase History**\n' + m.history.slice(-15).reverse()
+      .map(h => `• ${new Date(h.at).toISOString().slice(0, 10)} ${h.type} **${h.name}**${h.price ? ` - ${h.price} SB` : ''}${h.to ? ` → <@${h.to}>` : ''}${h.from ? ` ← <@${h.from}>` : ''}`).join('\n'),
+      components: flipRowsFor(m.history.map(h => productById(h.productId)).filter(Boolean)), ephemeral: true });
   }
   if (action === 'redeemform') {
     const modal = new ModalBuilder().setCustomId('bm:modal:redeem').setTitle('🏷️ Redeem Code')
@@ -625,7 +641,8 @@ async function handleMarketComponent(ctx, interaction) {
     const r = await purchase(ctx, interaction, product, { giftToId });
     if (!r.ok) return eph(`🛒 ${r.reason}`);
     m.pendingGift = null; ctx.store.save();
-    return eph(`🛒 **${product.name}** - ${r.price} Swamp Bucks, sold.${giftToId ? ` Gifted to <@${giftToId}>.` : ''} ${r.note}\n💰 New balance: **${r.balance} Swamp Bucks**.`);
+    return interaction.reply({ content: `🛒 **${product.name}** - ${r.price} Swamp Bucks, sold.${giftToId ? ` Gifted to <@${giftToId}>.` : ''} ${r.note}\n💰 New balance: **${r.balance} Swamp Bucks**.`,
+      components: flipRowsFor([product]), ephemeral: true });
   }
   return eph('The market hiccuped - try the storefront again.');
 }
@@ -659,5 +676,5 @@ module.exports = {
   DEAL_DISCOUNT, halifaxKey, dailyDeals, dealPriceFor, featured, newArrivals,
   ensureMarket, stateOf, recordHistory, ownedNote, deliver, purchase,
   MENU, panelPayload, postMarket, handleStorePanel, browsePayload, deptPayload,
-  previewPayload, inventoryText, handleMarketComponent, handleStoreCode,
+  previewPayload, inventoryText, inventoryPayload, flipButton, flipRowsFor, handleMarketComponent, handleStoreCode,
 };

@@ -481,7 +481,14 @@ function cardEmbed(card, owned, side = 'front') {
     r.color);
   const file = attach(rel);
   if (file) e.setImage(`attachment://${path.basename(rel)}`);
-  return { embeds: [e], files: file ? [file] : [] };
+  return { embeds: [e], files: file ? [file] : [], ...(isOrgan ? { components: [organFlipRow(side)] } : {}) };
+}
+function organFlipRow(side = 'front') {
+  const organ = ORGANS[0];
+  return new ActionRowBuilder().addComponents(new ButtonBuilder()
+    .setCustomId(`bm:flip:organ:${organ.key}:${side === 'back' ? 'front' : 'back'}`)
+    .setLabel(side === 'back' ? '🔄 Flip Mireheart to Front' : '🔄 Flip Mireheart to Back')
+    .setStyle(ButtonStyle.Primary));
 }
 function collectionButtons() {
   const btn = (id, label) => new ButtonBuilder().setCustomId(`rewards:${id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
@@ -823,7 +830,7 @@ async function collectionPayload(ctx, guild, targetUser, rec, viewerId) {
   const files = [];
   const poster = attach('posters/my-collection-preview.jpg');
   if (poster) { e.setImage('attachment://my-collection-preview.jpg'); files.push(poster); }
-  return { embeds: [e], files, components: collectionButtons() };
+  return { embeds: [e], files, components: [...collectionButtons(), organFlipRow()] };
 }
 function leaderboardRows(ctx, limit = 10) {
   return Object.entries(ctx.store.data.users || {})
@@ -1094,36 +1101,37 @@ async function handleCollection(ctx, interaction) {
     return true;
   }
   if (sub === 'missing') {
-    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n'))], ephemeral: true });
+    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n') + `\n\n**🫀 Swamp Organs**\n${ORGANS.map(o => cardLine(o, ownedCount(u, o))).join('\n')}`)], components: [organFlipRow()], ephemeral: true });
     return true;
   }
   if (sub === 'duplicates') {
-    const dupes = ALL_CARDS.filter(c => ownedCount(u, c) > 1)
+    const dupes = [...ALL_CARDS, ...ORGANS].filter(c => ownedCount(u, c) > 1)
       .map(c => `${rarityById(c.rarity).emoji} **${c.name}** ×${ownedCount(u, c)} (${ownedCount(u, c) - 1} spare)`);
-    await reply(interaction, eph(dupes.length
+    await reply(interaction, { content: dupes.length
       ? `🔄 Duplicates you can trade or gift:\n${dupes.join('\n')}\nUse /trade offer or /gift card.`
-      : 'No duplicates yet - every card you own is your only copy.'));
+      : 'No duplicates yet - every card you own is your only copy.', components: [organFlipRow()], ephemeral: true });
     return true;
   }
   if (sub === 'rare') {
-    const rare = ALL_CARDS.filter(c => RARITY_RANK[c.rarity] >= RARITY_RANK.rare && ownedCount(u, c) > 0);
+    const rare = [...ALL_CARDS, ...ORGANS].filter(c => RARITY_RANK[c.rarity] >= RARITY_RANK.rare && ownedCount(u, c) > 0);
     await reply(interaction, {
       embeds: [embed('💎 Your rare collectibles',
         rare.length ? rare.map(c => cardLine(c, ownedCount(u, c))).join('\n') : 'No Rare-or-better cards yet.')],
-      components: collectionButtons(),
+      components: [...collectionButtons(), organFlipRow()],
     });
     return true;
   }
   if (sub === 'stats') {
     const stats = collectionStats(u);
-    await reply(interaction, eph([
+    await reply(interaction, { content: [
       `🃏 Collectibles: **${stats.total}/${stats.totalPossible}** (${stats.percent}%) - ${Object.entries(COLLECTIONS).map(([k, c]) => `${c.title} ${stats.per[k]}/${c.cards.length}`).join(', ')}`,
       `🎁 Boxes won: **${u.boxesWon}** · Drops won: **${u.dropsWon}**`,
       `🔢 Correct counts: **${u.counts}** (highest ${u.highestCount}) · Counting Bucks earned: **${u.countingBucks}**`,
       `🔄 Trades done: **${u.tradesDone}** · Gifts given: **${u.giftsGiven}**`,
       `🎉 Events attended: **${u.eventsAttended}** · Events hosted: **${u.hostCount}**`,
       `🏆 Titles owned: **${(rec.unlockedTitles || []).length}**`,
-    ].join('\n')));
+      `🫀 Swamp Organs: **${stats.organs}/${ORGANS.length}**${stats.organCopies ? ` (${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ')})` : ''}`,
+    ].join('\n'), components: [organFlipRow()], ephemeral: true });
     return true;
   }
   if (sub === 'leaderboard') {
@@ -1139,11 +1147,12 @@ async function handleCollection(ctx, interaction) {
     const items = Object.entries(u.items).filter(([, n]) => n > 0)
       .map(([id, n]) => `🎟️ **${(itemById(id) || {}).name || id}** ×${n} - redeem with /reward redeem`);
     const stats = collectionStats(u);
-    await reply(interaction, eph([
+    await reply(interaction, { content: [
       `${Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title} ${stats.per[k]}/${c.cards.length}`).join(' · ')} · 🎁 Boxes ${stats.boxes}`,
+      `🫀 Swamp Organs: ${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ') || 'none yet - Collectible Vault'}`,
       items.length ? items.join('\n') : 'No reward items held. Win drops, boxes and events to earn them.',
       u.vipUntil > Date.now() ? `👑 VIP Access until <t:${Math.floor(u.vipUntil / 1000)}:f>` : null,
-    ].filter(Boolean).join('\n')));
+    ].filter(Boolean).join('\n'), components: [organFlipRow()], ephemeral: true });
     return true;
   }
   if (sub === 'privacy') {
@@ -2941,13 +2950,13 @@ async function handleRewardsCommand(ctx, interaction) {
 
 module.exports = {
   RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS, CLAN_CARDS,
-  COLLECTIONS, ALL_CARDS, ORGANS, organById, cardById, findCard, cardEmbed, recOf, embed, attach,
+  COLLECTIONS, ALL_CARDS, ORGANS, organById, organFlipRow, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,
   blankRewardsState, blankUserRewards, ensureRewardsState, ensureUserRewards,
   oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
-  parseRewardSpec, rewardLabel, collectionButtons, HELP_LINES, REWARD_COMMANDS,
+  parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, rewardsSweep,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,

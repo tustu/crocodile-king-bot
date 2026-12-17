@@ -9,7 +9,7 @@
  *  announced once in the rewards channel (announce fallback, silent
  *  if neither set, pinging only the recipient). No DMs. */
 const path = require('path');
-const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const panelPost = require('./panelpost');
 const rewards = require('./rewards');
 const { normalizeUsername } = require('./kinggift');
@@ -88,6 +88,9 @@ async function announceClaim(ctx, guild, user, grants) {
   } catch { /* art is decoration; the grant already landed */ }
   const { msg, error } = await panelPost.postPanel(guild, channelId, {
     content, embeds: [e], files,
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
+      .setCustomId(`bm:flip:organ:${organ.key}:back`)
+      .setLabel('🔄 Flip Mireheart to Back').setStyle(ButtonStyle.Primary))],
     allowedMentions: { users: [String(user.id)] },
   }, 'organ-gift');
   return { announced: !!msg, error: error || null };
