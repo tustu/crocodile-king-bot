@@ -62,9 +62,9 @@ test('seat card renders animated GIF + still PNG', async () => {
   const png = await throne.renderThroneCard({ throne: t, username: 'Test', still: true, portrait: true });
   assert.ok(png.name.endsWith('.png') && png.attachment.length > 1000);
 });
-test('/throne command registered, 75 total', () => {
+test('/throne command registered, 78 total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 75);
+  assert.equal(cmds.length, 78);
   const c = cmds.find(x => x.name === 'throne');
-  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook']);
+  assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles']);
 });
