@@ -180,7 +180,7 @@ test('zero-config: summary + missing list work on a blank config', () => {
   assert.ok(text.includes('not set'));
   assert.ok(text.includes('Verification reminders:** OFF'));
   const missing = setup.missingFields(blank);
-  assert.equal(missing.length, setup.SETUP_FIELDS.length + 6 + 3, 'every field + 6 level roles + 3 faction roles missing');
+  assert.equal(missing.length, setup.SETUP_FIELDS.filter(f => !f.optional).length + 6 + 3, 'every field + 6 level roles + 3 faction roles missing');
   const full = setup.seedHomeConfig(blank, {
     ...Object.fromEntries(setup.SETUP_FIELDS.map(f => [f.key, 'x'])),
     levelRoleIds: { '1': 'a', '5': 'a', '10': 'a', '20': 'a', '35': 'a', '50': 'a' },
@@ -191,8 +191,8 @@ test('zero-config: summary + missing list work on a blank config', () => {
 });
 
 /* ---------- registration shape ---------- */
-test('/setup is registered (75 top-level commands) with panel/show/create/reset', () => {
-  // 75
+test('/setup is registered (79 top-level commands) with panel/show/create/reset', () => {
+  // 79
   const setupCmd = commands.find(c => c.name === 'setup');
   assert.ok(setupCmd, 'setup command exists');
   const subs = setupCmd.options.map(o => o.name).sort();
