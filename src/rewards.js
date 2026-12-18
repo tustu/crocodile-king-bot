@@ -146,7 +146,35 @@ const ORGANS = [{
   superpower: { name: 'BLACKWATER PULSE',
     desc: 'One beat sends violet ripples across the marsh, revealing every hidden creature the water touches.' },
   file: 'organs/mireheart-front.jpg', backFile: 'organs/mireheart-back.jpg',
-  sheetFile: 'organs/mireheart-sheet.jpg', assetId: 'SWAMP-ORGAN-MIREHEART',
+  sheetFile: 'organs/mireheart-sheet.jpg', assetId: 'SWAMP-ORGAN-MIREHEART', flipName: 'Mireheart',
+}, {
+  id: 'organ-cypress-bellows', key: 'cypress-bellows', kind: 'organ', name: 'Cypress Bellows',
+  collection: 'Swamp Organs Collection', rarity: 'legendary', organType: 'LUNGS',
+  lore: 'They breathe mist across the marsh.', hp: 32, attack: 7, level: 1, xp: '0/100',
+  special: { name: 'Fog Veil', charge: 3, desc: 'Deal 6 damage. Block 3 damage this round.' },
+  file: 'organs/cypress-bellows-front.jpg', backFile: 'organs/cypress-bellows-back.jpg',
+  sheetFile: 'organs/cypress-bellows-sheet.jpg', assetId: 'SWAMP-ORGAN-CYPRESS-BELLOWS',
+}, {
+  id: 'organ-blackwater-kidney', key: 'blackwater-kidney', kind: 'organ', name: 'Blackwater Kidney',
+  collection: 'Swamp Organs Collection', rarity: 'legendary', organType: 'KIDNEY',
+  lore: 'It sifts stray heartbeats from the silt.', hp: 34, attack: 7, level: 1, xp: '0/100',
+  special: { name: 'Marsh Siphon', charge: 3, desc: 'Deal 6 damage. Heal for damage dealt.' },
+  file: 'organs/blackwater-kidney-front.jpg', backFile: 'organs/blackwater-kidney-back.jpg',
+  sheetFile: 'organs/blackwater-kidney-sheet.jpg', assetId: 'SWAMP-ORGAN-BLACKWATER-KIDNEY',
+}, {
+  id: 'organ-moonshine-filter', key: 'moonshine-filter', kind: 'organ', name: 'Moonshine Filter',
+  collection: 'Swamp Organs Collection', rarity: 'legendary', organType: 'LIVER',
+  lore: 'It drinks the poison from the blackwater.', hp: 38, attack: 6, level: 1, xp: '0/100',
+  special: { name: 'Bitter Cure', charge: 3, desc: 'Heal 8 HP and clear one lingering effect.' },
+  file: 'organs/moonshine-filter-front.jpg', backFile: 'organs/moonshine-filter-back.jpg',
+  sheetFile: 'organs/moonshine-filter-sheet.jpg', assetId: 'SWAMP-ORGAN-MOONSHINE-FILTER',
+}, {
+  id: 'organ-glowshroom-cortex', key: 'glowshroom-cortex', kind: 'organ', name: 'Glowshroom Cortex',
+  collection: 'Swamp Organs Collection', rarity: 'legendary', organType: 'BRAIN',
+  lore: 'Its buried thoughts light the mushroom rings.', hp: 30, attack: 8, level: 1, xp: '0/100',
+  special: { name: 'Spore Shock', charge: 3, desc: 'Deal 7 damage and drain 1 charge.' },
+  file: 'organs/glowshroom-cortex-front.jpg', backFile: 'organs/glowshroom-cortex-back.jpg',
+  sheetFile: 'organs/glowshroom-cortex-sheet.jpg', assetId: 'SWAMP-ORGAN-GLOWSHROOM-CORTEX',
 }];
 const organById = (id) => ORGANS.find(o => o.id === id || o.key === id) || null;
 const COLLECTIONS = {
@@ -463,6 +491,18 @@ function cardLine(card, owned) {
   const r = rarityById(card.rarity);
   return `${owned > 0 ? '✅' : '🔒'} ${r.emoji} **${card.name}** - ${r.name}${owned > 1 ? ` ×${owned}` : ''}`;
 }
+function organDetailLines(organ) {
+  if (!organ) return [];
+  const lines = [];
+  if (organ.organType) lines.push(`**Organ:** ${organ.organType}`);
+  if (organ.powerXp) lines.push(`**Power XP:** ${organ.powerXp}`);
+  if (organ.hp !== undefined) lines.push(`**HP ${organ.hp} · ATTACK ${organ.attack}**`);
+  if (organ.level !== undefined) lines.push(`**LEVEL ${organ.level} · XP ${organ.xp}**`);
+  if (organ.lore) lines.push(`*Organ Lore:* ${organ.lore}`);
+  if (organ.superpower) lines.push(`**Superpower - ${organ.superpower.name}:** ${organ.superpower.desc}`);
+  if (organ.special) lines.push(`**SPECIAL • ${organ.special.charge} CHARGE - ${organ.special.name}:** ${organ.special.desc}`);
+  return lines;
+}
 function cardEmbed(card, owned, side = 'front') {
   const r = rarityById(card.rarity);
   const isOrgan = card.kind === 'organ';
@@ -471,9 +511,8 @@ function cardEmbed(card, owned, side = 'front') {
   const e = embed(
     `${col.emoji} ${card.name}${side === 'back' && card.backFile ? ' (back)' : ''}`,
     [`**Collection:** ${col.title}`,
-     isOrgan ? `**Power XP:** ${card.powerXp}` : `**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`,
-     ...(isOrgan ? [`*Organ Lore:* ${card.lore}`,
-       `**Superpower - ${card.superpower.name}:** ${card.superpower.desc}`] : []),
+     ...(isOrgan ? organDetailLines(card)
+       : [`**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`]),
      `**Asset ID:** \`${card.assetId}\``,
      owned > 0 ? `**In your collection:** ${owned}`
        : isOrgan ? '**Locked** - buy it in the Black Market Collectible Vault.'
@@ -481,14 +520,22 @@ function cardEmbed(card, owned, side = 'front') {
     r.color);
   const file = attach(rel);
   if (file) e.setImage(`attachment://${path.basename(rel)}`);
-  return { embeds: [e], files: file ? [file] : [], ...(isOrgan ? { components: [organFlipRow(side)] } : {}) };
+  return { embeds: [e], files: file ? [file] : [], ...(isOrgan ? { components: [organFlipRow(card, side)] } : {}) };
 }
-function organFlipRow(side = 'front') {
-  const organ = ORGANS[0];
-  return new ActionRowBuilder().addComponents(new ButtonBuilder()
+function organFlipButton(organ, side = 'front') {
+  const labelName = organ.flipName || organ.name;
+  return new ButtonBuilder()
     .setCustomId(`bm:flip:organ:${organ.key}:${side === 'back' ? 'front' : 'back'}`)
-    .setLabel(side === 'back' ? '🔄 Flip Mireheart to Front' : '🔄 Flip Mireheart to Back')
-    .setStyle(ButtonStyle.Primary));
+    .setLabel(`🔄 Flip ${labelName} to ${side === 'back' ? 'Front' : 'Back'}`.slice(0, 80))
+    .setStyle(ButtonStyle.Primary);
+}
+/** organFlipRow() = one flip button for EVERY organ (generic surfaces);
+ *  organFlipRow(organ, side) = that card's flip (specific surfaces). */
+function organFlipRow(organOrSide = 'front', side = 'front') {
+  if (organOrSide && typeof organOrSide === 'object')
+    return new ActionRowBuilder().addComponents(organFlipButton(organOrSide, side));
+  return new ActionRowBuilder().addComponents(
+    ORGANS.slice(0, 5).map(o => organFlipButton(o, organOrSide)));
 }
 function collectionButtons() {
   const btn = (id, label) => new ButtonBuilder().setCustomId(`rewards:${id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
@@ -2950,7 +2997,7 @@ async function handleRewardsCommand(ctx, interaction) {
 
 module.exports = {
   RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS, CLAN_CARDS,
-  COLLECTIONS, ALL_CARDS, ORGANS, organById, organFlipRow, cardById, findCard, cardEmbed, recOf, embed, attach,
+  COLLECTIONS, ALL_CARDS, ORGANS, organById, organDetailLines, organFlipButton, organFlipRow, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,
   blankRewardsState, blankUserRewards, ensureRewardsState, ensureUserRewards,

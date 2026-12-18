@@ -106,7 +106,9 @@ function buildCatalog() {
   for (const organ of rewards.ORGANS)
     out.push({ dept: 'vault', id: `organ:${organ.key}`, name: `🫀 ${organ.name}`,
       price: CARD_PRICE[organ.rarity] || CARD_PRICE.legendary,
-      desc: `${organ.collection} · Power XP ${organ.powerXp} · ${organ.superpower.name}`,
+      desc: organ.powerXp
+        ? `${organ.collection} · Power XP ${organ.powerXp} · ${organ.superpower.name}`
+        : `${organ.collection} · ${organ.organType} · HP ${organ.hp} · ATTACK ${organ.attack} · ${organ.special.name}`,
       kind: 'organ', ref: organ.id, giftable: true, isNew: true,
       art: path.join(__dirname, '..', 'assets', 'rewards', organ.file),
       backArt: path.join(__dirname, '..', 'assets', 'rewards', organ.backFile) });
@@ -233,7 +235,7 @@ async function deliver(ctx, product, rec, interaction, member) {
   switch (product.kind) {
     case 'card': { const card = rewards.cardById(product.ref); rewards.grantCard(u, card); return `${card.name} is in your collection.`; }
     case 'organ': { const organ = rewards.organById(product.ref); const n = rewards.grantOrgan(u, organ);
-      return `${organ.name} (${organ.collection}, Power XP ${organ.powerXp}) is in your collection${n > 1 ? ` - copy ×${n}, duplicates count` : ''}.`; }
+      return `${organ.name} (${organ.collection}${organ.powerXp ? `, Power XP ${organ.powerXp}` : `, ${organ.organType}`}) is in your collection${n > 1 ? ` - copy ×${n}, duplicates count` : ''}.`; }
     case 'box': u.boxes[product.ref] = (u.boxes[product.ref] || 0) + 1; return 'Sealed box in your inventory - /mysterybox reveal when ready.';
     case 'rewardItem': u.items[product.ref] = (u.items[product.ref] || 0) + 1; return 'In your inventory - redeem it any time.';
     case 'role': {
@@ -322,14 +324,21 @@ function artFile(file, name) {
   return file && fs.existsSync(file) ? new AttachmentBuilder(file, { name }) : null;
 }
 function flipButton(product, side = 'front') {
+  const organ = rewards.organById(product.ref);
+  const labelName = organ ? (organ.flipName || organ.name) : product.name;
   return new ButtonBuilder().setCustomId(`bm:flip:${product.id}:${side === 'back' ? 'front' : 'back'}`)
-    .setLabel(side === 'back' ? '🔄 Flip Mireheart to Front' : '🔄 Flip Mireheart to Back')
+    .setLabel(`🔄 Flip ${labelName} to ${side === 'back' ? 'Front' : 'Back'}`.slice(0, 80))
     .setStyle(ButtonStyle.Primary);
 }
 function flipRowsFor(products) {
-  const withBack = (products || []).filter(p => p && p.backArt);
-  return withBack.length ? [new ActionRowBuilder().addComponents(withBack.slice(0, 5).map(p => flipButton(p)))] : [];
+  const seen = new Set();
+  const withBack = (products || []).filter(p => p && p.backArt && !seen.has(p.id) && seen.add(p.id));
+  const rows = [];
+  for (let i = 0; i < withBack.length; i += 5)
+    rows.push(new ActionRowBuilder().addComponents(withBack.slice(i, i + 5).map(p => flipButton(p))));
+  return rows;
 }
+const organProducts = () => CATALOG.filter(p => p.kind === 'organ');
 function panelPayload(now = new Date()) {
   const feat = featured(now);
   const deals = dailyDeals(now);
@@ -352,14 +361,12 @@ function panelPayload(now = new Date()) {
   ];
   embeds[2].setFooter({ text: `THE SWAMP 18+ • Swamp Bucks only, no cash value • Deals + featured rotate midnight Halifax • ${halifaxKey(now)}` });
   const rows = [];
-  for (let i = 0; i < MENU.length; i += 3)
-    rows.push(new ActionRowBuilder().addComponents(MENU.slice(i, i + 3).map(([id, label]) =>
+  for (let i = 0; i < MENU.length; i += 5)
+    rows.push(new ActionRowBuilder().addComponents(MENU.slice(i, i + 5).map(([id, label]) =>
       new ButtonBuilder().setCustomId(`bm:${id}`).setLabel(label).setStyle(ButtonStyle.Primary))));
-  rows.push(new ActionRowBuilder().addComponents([
-    ...feat.map(p => new ButtonBuilder().setCustomId(`bm:view:${p.id}`).setLabel(`Buy ${p.name.replace(/^[^\w]+/, '').slice(0, 40)} - ${dealPriceFor(p, now)} SB`.slice(0, 80)).setStyle(ButtonStyle.Success)),
-    ...(feat.some(p => p.backArt) ? feat.filter(p => p.backArt).map(p => flipButton(p))
-      : [flipButton(productById('organ:mireheart'))]),
-  ].slice(0, 5)));
+  rows.push(new ActionRowBuilder().addComponents(
+    feat.map(p => new ButtonBuilder().setCustomId(`bm:view:${p.id}`).setLabel(`Buy ${p.name.replace(/^[^\w]+/, '').slice(0, 40)} - ${dealPriceFor(p, now)} SB`.slice(0, 80)).setStyle(ButtonStyle.Success))));
+  rows.push(...flipRowsFor(organProducts())); // flip every Swamp Organ, always
   rows.push(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('bm:dept:royal').setLabel('👑 Royal').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:vault').setLabel('🃏 Vault').setStyle(ButtonStyle.Secondary),
@@ -411,7 +418,7 @@ function browsePayload(rec) {
     .setFooter({ text: `Your balance: ${rec.swampBucks || 0} Swamp Bucks` });
   const menu = new StringSelectMenuBuilder().setCustomId('bm:sel:dept').setPlaceholder('Pick a department…')
     .addOptions(DEPARTMENTS.map(d => ({ label: d.name, value: d.id, description: d.desc })));
-  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), ...flipRowsFor([productById('organ:mireheart')])], ephemeral: true };
+  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), ...flipRowsFor(organProducts())], ephemeral: true };
 }
 function deptPayload(deptId, rec, page = 0) {
   const d = deptById(deptId) || DEPARTMENTS[0];
@@ -432,8 +439,7 @@ function deptPayload(deptId, rec, page = 0) {
 function organPreviewText(product) {
   const organ = rewards.organById(product.ref);
   if (!organ) return '';
-  return `\n\n**Power XP ${organ.powerXp}**\n*Organ Lore:* ${organ.lore}`
-    + `\n\n**Superpower - ${organ.superpower.name}:** ${organ.superpower.desc}`
+  return '\n\n' + rewards.organDetailLines(organ).join('\n')
     + '\n\n🔄 Flip button shows the card back.';
 }
 function previewPayload(product, rec, giftToId = null, side = 'front') {

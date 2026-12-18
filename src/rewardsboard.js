@@ -8,6 +8,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   AttachmentBuilder, UserSelectMenuBuilder, ModalBuilder,
   TextInputBuilder, TextInputStyle } = require('discord.js');
 const panelPost = require('./panelpost');
+const rewards = require('./rewards');
 const { fakeCommand } = require('./questboard');
 
 const ACTIONS = [
@@ -153,9 +154,7 @@ async function handleRewardsBoardComponent(ctx, interaction) {
   if (id === 'carousel') {
     const rows = [0, 3, 6].map(i => new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 3).map(([v, label]) =>
       new ButtonBuilder().setCustomId(`rewardsboard:carousel:${v}`).setLabel(label).setStyle(ButtonStyle.Primary))));
-    rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder()
-      .setCustomId('bm:flip:organ:mireheart:back')
-      .setLabel('🔄 Flip Mireheart to Back').setStyle(ButtonStyle.Primary)));
+    rows.push(rewards.organFlipRow()); // flip every Swamp Organ
     return eph({ content: '🎠 **Card Carousel** — pick a collection:', components: rows });
   }
   if (id === 'gift' || id === 'trade-offer') {

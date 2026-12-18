@@ -77,12 +77,11 @@ function carouselPayload(ctx, userId, collKey, index, flipped = false, animate =
   const e = new EmbedBuilder()
     .setTitle(`${col.emoji} ${col.title} - ${i + 1}/${cards.length}`)
     .setDescription([
-      `**${card.name}** - ${r.emoji} ${r.name}${card.powerXp ? ` · Power XP ${card.powerXp}` : ''}`,
+      `**${card.name}** - ${r.emoji} ${r.name}${card.powerXp ? ` · Power XP ${card.powerXp}` : ''}${card.organType ? ` · ${card.organType} · HP ${card.hp} · ATTACK ${card.attack} · LEVEL ${card.level} · XP ${card.xp}` : ''}`,
       owned > 0 ? `✅ In your collection ×${owned}`
         : card.kind === 'organ' ? '🔒 Locked - buy it in the Black Market Collectible Vault'
         : '🔒 Locked - win it from a Mystery Box',
-      ...(card.lore ? [`*Organ Lore:* ${card.lore}`,
-        `**Superpower - ${card.superpower.name}:** ${card.superpower.desc}`] : []),
+      ...(card.kind === 'organ' ? rewards.organDetailLines(card).filter(l => !l.startsWith('**Power XP') && !l.startsWith('**Organ:**') && !l.startsWith('**HP ') && !l.startsWith('**LEVEL ')) : []),
       flipped ? '🔄 Card back - flip again to see the front.' : '🔄 Flip it, 🔊 hear its sound, ⭐ showcase it.',
     ].join('\n'))
     .setColor(r.color)
@@ -174,7 +173,7 @@ async function handleCarouselComponent(ctx, interaction) {
     await interaction.reply({
       content: `🔊 **${card.name}** signature sound`,
       files: file ? [file] : [],
-      ...(card.backFile ? { components: [rewards.organFlipRow()] } : {}),
+      ...(card.backFile ? { components: [rewards.organFlipRow(card)] } : {}),
       ephemeral: true,
     });
     return true;
@@ -203,7 +202,7 @@ async function handleCarouselComponent(ctx, interaction) {
       ...p,
       components: card.backFile ? [new ActionRowBuilder().addComponents(new ButtonBuilder()
         .setCustomId(cid('flipstill', collection, index, false))
-        .setLabel('🔄 Flip Mireheart to Back').setStyle(ButtonStyle.Primary))] : (p.components || []),
+        .setLabel(`🔄 Flip ${card.flipName || card.name} to Back`.slice(0, 80)).setStyle(ButtonStyle.Primary))] : (p.components || []),
     });
     return true;
   }
