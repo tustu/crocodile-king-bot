@@ -58,9 +58,9 @@ test('/setswamproles registered admin/mod, 81 commands total', () => {
   assert.ok(c.default_member_permissions, 'gated by default member permissions');
 });
 
-test('panels: clan 3, country 19, gaming 22, vibe 20, smoke 5, music 5, exact order ends', () => {
+test('panels: clan 3, country 19, gaming 22, vibe 14 colours only, age 4, gender 2, smoke 5, music 5', () => {
   assert.deepEqual(sr.PANELS.map(p => [p.key, p.roles.length]),
-    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 20], ['smoke', 5], ['music', 5]]);
+    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 14], ['age', 4], ['gender', 2], ['smoke', 5], ['music', 5]]);
   const country = sr.panelByKey('country').roles.map(x => x.label);
   assert.equal(country[0], '🇵🇭 Philippines ・ Isla Afterglow');
   assert.equal(country[18], '🇨🇦 Canada ・ Maple Kush');
@@ -69,7 +69,15 @@ test('panels: clan 3, country 19, gaming 22, vibe 20, smoke 5, music 5, exact or
   assert.equal(gaming[21], '🖥️ PC ・ Overclocked on Swamp Gas');
   const vibe = sr.panelByKey('vibe').roles.map(x => x.label);
   assert.equal(vibe[0], '🍷 Crimson ・ Blood Moon Kush');
-  assert.equal(vibe[19], '👸 Queen ・ Queen of Voodoo Bloom');
+  assert.equal(vibe[13], '🖤 Onyx ・ Blackwater Resin');
+  assert.ok(!vibe.some(x => /18–20|King ・|Queen ・/.test(x)), 'age/king/queen not with colours');
+  assert.deepEqual(sr.panelByKey('age').roles.map(x => x.label),
+    ['✨ 18–20 ・ Neon Fireflies', '🌙 21–30 ・ Midnight Haze Crew',
+     '🍯 30–40 ・ Bayou Resin Reserve', '🌲 50–60 ・ Old Growth OGs']);
+  assert.deepEqual(sr.panelByKey('gender').roles.map(x => x.label),
+    ['👑 King ・ King of Cypress Kush', '👸 Queen ・ Queen of Voodoo Bloom']);
+  assert.equal(sr.panelByKey('age').banner, 'age-roles.jpg');
+  assert.equal(sr.panelByKey('gender').banner, 'gender-roles.jpg', 'owner gender banner');
   assert.deepEqual(sr.panelByKey('smoke').roles.map(x => x.label),
     ['🍃 Backwoods Roller', '🫧 Bogwater Bong Ripper', '🍯 Bayou Dabber',
      '🚐 Hotbox Heron', '🔥 Cypress Joint Chief']);
@@ -80,9 +88,9 @@ test('panels: clan 3, country 19, gaming 22, vibe 20, smoke 5, music 5, exact or
   assert.equal(sr.panelByKey('music').banner, 'music-roles.jpg');
 });
 
-test('all six banners stored exact in assets/roles', () => {
+test('all eight banners stored exact in assets/roles', () => {
   for (const f of ['clan-roles.jpg', 'vibe-roles.jpg', 'smoke-roles.jpg',
-    'music-roles.jpg', 'gaming-roles.jpg', 'country-roles.jpg'])
+    'music-roles.jpg', 'gaming-roles.jpg', 'country-roles.jpg', 'age-roles.jpg', 'gender-roles.jpg'])
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'roles', f)), f);
 });
 
@@ -90,8 +98,17 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   for (const panel of sr.PANELS) {
     const p = sr.panelPayload(panel);
     assert.deepEqual(panelPost.validatePayload(p), [], panel.key);
-    assert.equal(p.files.length, 1);
-    assert.match(p.embeds[0].data.image.url, new RegExp(panel.banner.replace('.', '\\.')));
+    const bannerOnDisk = panel.banner && fs.existsSync(path.join(__dirname, '..', 'assets', 'roles', panel.banner));
+    if (bannerOnDisk) {
+      assert.equal(p.files.length, 1, panel.key);
+      assert.match(p.embeds[0].data.image.url, new RegExp(panel.banner.replace('.', '\\.')));
+    } else {
+      // Banner file missing: no invented art, embed header only.
+      assert.equal(p.files.length, 0, panel.key);
+      assert.equal(p.embeds.length, 1, panel.key);
+      assert.equal(p.embeds[0].data.title, panel.title);
+      assert.ok([0xd4a017, 0x2e8b57].includes(p.embeds[0].data.color), panel.key);
+    }
     const ids = panelPost.collectCustomIds(p);
     assert.equal(ids.length, panel.roles.length);
     assert.equal(new Set(ids).size, ids.length);
@@ -99,16 +116,16 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 8 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
+test('command posts+pins 10 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
-  assert.equal(guild._sent.length, 8, 'clan/country/gaming/vibe/smoke/music + womens + mens');
+  assert.equal(guild._sent.length, 10, 'clan/country/gaming/vibe/age/gender/smoke/music + womens + mens');
   assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'roles-chan'));
   assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
   assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
-    ['clan', 'country', 'gaming', 'music', 'smoke', 'vibe']);
+    ['age', 'clan', 'country', 'gaming', 'gender', 'music', 'smoke', 'vibe']);
   assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'roles-chan');
   assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'roles-chan');
   assert.match(ix.replies[0].content, /posted \+ pinned/);
@@ -116,7 +133,7 @@ test('command posts+pins 8 panels in king-coms-and-roles only (not CROC-THRONE),
   assert.match(ix.replies[0].content, /Men’s Roles/);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix2);
-  assert.equal(guild._sent.length, 8, 'no duplicates on re-run');
+  assert.equal(guild._sent.length, 10, 'no duplicates on re-run');
   assert.ok(guild._sent.every(m => m.edits === 1));
   assert.match(ix2.replies[0].content, /refreshed/);
 });
@@ -130,7 +147,7 @@ test('womens/mens king panels: exact banners, throne buttons, throne state untou
   ctx.store.data.mensRolePicker = { panelMessageId: 'throne-m', panelChannelId: 'throne-chan', lastPick: null };
   const guild = fakeGuild();
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  const [womens, mens] = guild._sent.slice(6);
+  const [womens, mens] = guild._sent.slice(8);
   assert.match(womens.payload.embeds[0].data.image.url, /role-picker-banner\.jpg/);
   assert.match(mens.payload.embeds[0].data.image.url, /mens-role-picker-banner\.jpg/);
   assert.deepEqual(panelPost.collectCustomIds(womens.payload),
@@ -207,6 +224,22 @@ test('smoke/music buttons toggle exact roles on self', async () => {
   assert.equal(ix2.replies[0].ephemeral, true);
 });
 
+test('age/gender buttons toggle exact roles on self, separate from colours', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const ix = fakeInteraction(guild, { customId: 'swamproles:toggle:age:1' });
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(guild._created[0].name, '🌙 21–30 ・ Midnight Haze Crew');
+  assert.equal(ix.memberRoles.size, 1);
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(ix.memberRoles.size, 0);
+  const ix2 = fakeInteraction(guild, { customId: 'swamproles:toggle:gender:1' });
+  await sr.handleSwampRolesComponent(ctx, ix2);
+  assert.equal(guild._created[1].name, '👸 Queen ・ Queen of Voodoo Bloom');
+  assert.equal(ix2.memberRoles.size, 1);
+  assert.equal(ix2.replies[0].ephemeral, true);
+});
+
 test('clan button uses saved faction wiring, never creates a duplicate', async () => {
   const ctx = fakeCtx();
   const wired = { id: 'faction-kc', name: "King's Court", position: 1, editable: true, managed: false };
@@ -237,7 +270,7 @@ test('stale panels saved in CROC-THRONE repost fresh in king-coms-and-roles', as
   ctx.store.data.rolePicker = { kingPanelMessageId: 'old2', kingPanelChannelId: 'king-chan', lastPick: null };
   const guild = fakeGuild();
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  assert.equal(guild._sent.length, 8);
+  assert.equal(guild._sent.length, 10);
   assert.ok(guild._sent.every(m => m.channelId === 'roles-chan'));
   assert.equal(ctx.store.data.swampRoles.panels.clan.channelId, 'roles-chan');
   assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
