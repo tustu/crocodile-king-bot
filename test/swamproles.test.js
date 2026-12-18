@@ -1,0 +1,146 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const sr = require('../src/swamproles');
+const panelPost = require('../src/panelpost');
+const { buildCommands } = require('../src/deploy-commands');
+
+function fakeCtx(extra = {}) {
+  const data = { users: {} };
+  return { store: { data, save() {} },
+    config: { kingChannelId: 'king-chan', factionRoleIds: { 'kings-court': 'faction-kc' } },
+    isAdmin: true, isMod: true, ...extra };
+}
+function fakeGuild(existing = []) {
+  const roles = [...existing];
+  const created = [], sent = [];
+  const channel = { id: 'king-chan',
+    send: async (p) => { const m = { id: `m${sent.length + 1}`, channelId: 'king-chan', payload: p,
+      pinned: false, pin: async () => { m.pinned = true; },
+      edit: async (np) => { m.payload = np; m.edits = (m.edits || 0) + 1; return m; } };
+      sent.push(m); return m; },
+    messages: { fetch: async (id) => sent.find(m => m.id === id)
+      || (() => { throw Object.assign(new Error('Unknown Message'), { code: 10008 }); })() } };
+  return { roles: { cache: Object.assign(new Map(roles.map(x => [x.id, x])),
+        { find: (fn) => roles.find(fn) || null }),
+      create: async (opts) => { const role = { id: `r${roles.length + 1}`, name: opts.name,
+          color: opts.color, position: 1, editable: true, managed: false };
+        roles.push(role); created.push(opts); return role; } },
+    channels: { fetch: async (id) => (id === 'king-chan' ? channel : null),
+      cache: new Map([['king-chan', channel]]) },
+    members: { me: { roles: { highest: { position: 50 } } } },
+    _roles: roles, _created: created, _sent: sent };
+}
+function fakeInteraction(guild, extra = {}) {
+  const replies = [];
+  const memberRoles = new Set();
+  return { guild, user: { id: 'u1', username: 'Test' }, replies, memberRoles,
+    member: { roles: { cache: { has: (id) => memberRoles.has(id) },
+      add: async (role) => { memberRoles.add(role.id); },
+      remove: async (role) => { memberRoles.delete(role.id); } } },
+    reply: async (p) => { replies.push(p); return p; }, ...extra };
+}
+
+test('/setswamproles registered admin/mod, 81 commands total', () => {
+  const cmds = buildCommands();
+  assert.equal(cmds.length, 81);
+  const c = cmds.find(x => x.name === 'setswamproles');
+  assert.ok(c);
+  assert.ok(c.default_member_permissions, 'gated by default member permissions');
+});
+
+test('panels: clan 3, country 19, gaming 22, vibe 20, exact order ends', () => {
+  assert.deepEqual(sr.PANELS.map(p => [p.key, p.roles.length]),
+    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 20]]);
+  const country = sr.panelByKey('country').roles.map(x => x.label);
+  assert.equal(country[0], '🇵🇭 Philippines ・ Isla Afterglow');
+  assert.equal(country[18], '🇨🇦 Canada ・ Maple Kush');
+  const gaming = sr.panelByKey('gaming').roles.map(x => x.label);
+  assert.equal(gaming[0], '🎯 Call of Duty ・ Kush & Clutch');
+  assert.equal(gaming[21], '🖥️ PC ・ Overclocked on Swamp Gas');
+  const vibe = sr.panelByKey('vibe').roles.map(x => x.label);
+  assert.equal(vibe[0], '🍷 Crimson ・ Blood Moon Kush');
+  assert.equal(vibe[19], '👸 Queen ・ Queen of Voodoo Bloom');
+  // No invented Smoke/Music panels.
+  assert.equal(sr.panelByKey('smoke'), null);
+  assert.equal(sr.panelByKey('music'), null);
+});
+
+test('all six banners stored exact in assets/roles', () => {
+  for (const f of ['clan-roles.jpg', 'vibe-roles.jpg', 'smoke-roles.jpg',
+    'music-roles.jpg', 'gaming-roles.jpg', 'country-roles.jpg'])
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'roles', f)), f);
+});
+
+test('panel payloads valid: banner on top, buttons underneath, unique ids', () => {
+  for (const panel of sr.PANELS) {
+    const p = sr.panelPayload(panel);
+    assert.deepEqual(panelPost.validatePayload(p), [], panel.key);
+    assert.equal(p.files.length, 1);
+    assert.match(p.embeds[0].data.image.url, new RegExp(panel.banner.replace('.', '\\.')));
+    const ids = panelPost.collectCustomIds(p);
+    assert.equal(ids.length, panel.roles.length);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(p.components.length <= 5);
+  }
+});
+
+test('command posts+pins 4 panels in king channel only, re-run edits in place', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const ix = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(ctx, ix);
+  assert.equal(guild._sent.length, 4);
+  assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'king-chan'));
+  assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
+    ['clan', 'country', 'gaming', 'vibe']);
+  assert.match(ix.replies[0].content, /posted \+ pinned/);
+  const ix2 = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(ctx, ix2);
+  assert.equal(guild._sent.length, 4, 'no duplicates on re-run');
+  assert.ok(guild._sent.every(m => m.edits === 1));
+  assert.match(ix2.replies[0].content, /refreshed/);
+});
+
+test('unset king channel or non-admin posts nowhere', async () => {
+  const guild = fakeGuild();
+  const ix = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(fakeCtx({ config: {} }), ix);
+  assert.equal(guild._sent.length, 0);
+  assert.match(ix.replies[0].content, /post nowhere/);
+  const ix2 = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(fakeCtx({ isAdmin: false, isMod: false }), ix2);
+  assert.equal(guild._sent.length, 0);
+  assert.match(ix2.replies[0].content, /Admins only/);
+});
+
+test('button toggles role on self, creates with colour, ephemeral', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const ix = fakeInteraction(guild, { customId: 'swamproles:toggle:country:18' });
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(guild._created.length, 1);
+  assert.equal(guild._created[0].name, '🇨🇦 Canada ・ Maple Kush');
+  assert.equal(ix.memberRoles.size, 1);
+  assert.equal(ix.replies[0].ephemeral, true);
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(ix.memberRoles.size, 0, 'second tap takes it off');
+  assert.equal(guild._created.length, 1, 'adopted, not recreated');
+  // Colour role gets its own colour.
+  const ix2 = fakeInteraction(guild, { customId: 'swamproles:toggle:vibe:0' });
+  await sr.handleSwampRolesComponent(ctx, ix2);
+  assert.equal(guild._created[1].name, '🍷 Crimson ・ Blood Moon Kush');
+  assert.equal(guild._created[1].color, 0xdc143c);
+});
+
+test('clan button uses saved faction wiring, never creates a duplicate', async () => {
+  const ctx = fakeCtx();
+  const wired = { id: 'faction-kc', name: "King's Court", position: 1, editable: true, managed: false };
+  const guild = fakeGuild([wired]);
+  const ix = fakeInteraction(guild, { customId: 'swamproles:toggle:clan:0' });
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(guild._created.length, 0);
+  assert.ok(ix.memberRoles.has('faction-kc'));
+});
