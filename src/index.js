@@ -52,6 +52,7 @@ const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by usern
 const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by username, auto-claimed
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
+const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + Dillon only (owner 2026-12-17)
 
 const store = new Store();
 const tz = config.timezone;
@@ -608,6 +609,8 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(boosterSweep, 60 * 1000);
   setInterval(voiceTick, 60 * 1000);
   setInterval(questAnnouncementSweep, 60 * 1000);
+  setInterval(() => { swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message)); }, 60 * 1000);
+  swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message));
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });
@@ -857,6 +860,12 @@ async function questAnnouncementSweep() {
     store, config, fetchChannel, today,
     questLabel: q.label, text: line('dailyQuest', { quest: q.label }, today.length),
   });
+}
+/* Daily SWAMP REMINDER: private DM to Lucky + Dillon only, 7:30 AM EST. */
+async function swampReminderSweep() {
+  const guild = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first();
+  if (!guild) return;
+  await remindersLib.reminderSweep({ store, guild, fetchUser: (id) => client.users.fetch(id) });
 }
 /* No auto-events (owner 2026-12-17: 'We will do clans when we want not
  * be forced to by u' - same for events/daily pushes). Events spawn
