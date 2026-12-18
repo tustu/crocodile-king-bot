@@ -145,34 +145,56 @@ function friendlyError(e, def) {
     return `the King is missing permission for **${fullName(def)}** — he needs Manage Roles, and his own role must sit above it in Server Settings → Roles`;
   return panelPost.describeError(e);
 }
+/* Panel slots: the original Croc Throne panel (panelMessageId) and
+ * the king's commands channel copy posted by /setswamproles
+ * (kingPanelMessageId). Same picker state (incl. lastPick colours)
+ * drives both; neither slot ever overwrites the other. */
+const SLOTS = {
+  throne: { idKey: 'panelMessageId', chanKey: 'panelChannelId' },
+  king: { idKey: 'kingPanelMessageId', chanKey: 'kingPanelChannelId' },
+};
+/** Post+pins (or refreshes in place) one picker panel in a channel.
+ *  Returns { status: 'posted'|'refreshed'|'failed', error? }. */
+async function postPickerPanel(ctx, guild, picker, channelId, slot) {
+  const pk = pickerOf(picker);
+  const { idKey, chanKey } = SLOTS[slot] || SLOTS.throne;
+  const s = stateOf(ctx, pk);
+  if (s[idKey] && s[chanKey] === channelId) {
+    const { msg: old } = await panelPost.fetchPanelMessage(guild, channelId, s[idKey], pk.tag);
+    if (old) {
+      const r = await panelPost.editPanel(old, panelPayload(ctx, pk), pk.tag);
+      if (r.msg) return { status: 'refreshed' };
+      if (!r.gone) return { status: 'failed', error: r.error };
+    }
+  }
+  const posted = await panelPost.postPanel(guild, channelId, panelPayload(ctx, pk), pk.tag);
+  if (!posted.msg) return { status: 'failed', error: posted.error };
+  s[idKey] = posted.msg.id;
+  s[chanKey] = posted.msg.channelId || channelId;
+  ctx.store.save();
+  try { await posted.msg.pin(); } catch { /* best effort */ }
+  return { status: 'posted' };
+}
 async function handleRolePickerCommand(ctx, interaction, picker) {
   const pk = pickerOf(picker);
   const eph = (content) => interaction.reply({ content, ephemeral: true });
   if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — posting the role picker is crown business.');
   if (!ctx.config.throneChannelId) return eph('Set the Croc Throne channel first: /setup panel → Croc Throne page.');
-  const s = stateOf(ctx, pk);
-  if (s.panelMessageId && s.panelChannelId === ctx.config.throneChannelId) {
-    const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, ctx.config.throneChannelId, s.panelMessageId, pk.tag);
-    if (old) {
-      const r = await panelPost.editPanel(old, panelPayload(ctx, pk), pk.tag);
-      if (r.msg) return eph(`👑 ${pk.label} already posted - refreshed in place, no duplicate.`);
-      if (!r.gone) return eph(`Could not refresh the role picker: ${r.error}`);
-    }
-  }
-  const posted = await panelPost.postPanel(interaction.guild, ctx.config.throneChannelId, panelPayload(ctx, pk), pk.tag);
-  if (!posted.msg) return eph(`Could not post in the set Croc Throne channel: ${posted.error}`);
-  s.panelMessageId = posted.msg.id;
-  s.panelChannelId = posted.msg.channelId || ctx.config.throneChannelId;
-  ctx.store.save();
-  try { await posted.msg.pin(); } catch { /* best effort */ }
+  const r = await postPickerPanel(ctx, interaction.guild, pk, ctx.config.throneChannelId, 'throne');
+  if (r.status === 'refreshed')
+    return eph(`👑 ${pk.label} already posted - refreshed in place, no duplicate.`);
+  if (r.status === 'failed')
+    return eph(`Could not post in the set Croc Throne channel: ${r.error}`);
   return eph(`👑 ${pk.label} posted + pinned in the Croc Throne channel.`);
 }
 async function refreshPanel(ctx, guild, picker) {
   const pk = pickerOf(picker);
   const s = stateOf(ctx, pk);
-  if (!s.panelMessageId || !s.panelChannelId) return;
-  const { msg } = await panelPost.fetchPanelMessage(guild, s.panelChannelId, s.panelMessageId, pk.tag);
-  if (msg) await panelPost.editPanel(msg, panelPayload(ctx, pk), pk.tag);
+  for (const { idKey, chanKey } of Object.values(SLOTS)) {
+    if (!s[idKey] || !s[chanKey]) continue;
+    const { msg } = await panelPost.fetchPanelMessage(guild, s[chanKey], s[idKey], pk.tag);
+    if (msg) await panelPost.editPanel(msg, panelPayload(ctx, pk), pk.tag);
+  }
 }
 async function toggleRole(ctx, interaction, def) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
@@ -236,4 +258,5 @@ async function handleRolePickerComponent(ctx, interaction) {
   return interaction.reply({ content: 'The role picker hiccuped — try again.', ephemeral: true });
 }
 module.exports = { PICKER_ROLES, MENS_ROLES, PICKERS, BANNER, MENS_BANNER, roleById, fullName, stateOf, panelPayload,
-  ensureRole, hierarchyProblem, handleRolePickerCommand, handleRolePickerComponent, pickForUs, toggleRole };
+  ensureRole, hierarchyProblem, handleRolePickerCommand, handleRolePickerComponent, pickForUs, toggleRole,
+  postPickerPanel, refreshPanel };

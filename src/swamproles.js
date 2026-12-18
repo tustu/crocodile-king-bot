@@ -10,11 +10,15 @@
  * swamp palette - builder-chosen, owner can recolour). Other bots'
  * roles are never touched. Smoke/Music banners are stored in
  * assets/roles/ but their panels wait for the owner's role lists -
- * no roles invented for them. */
+ * no roles invented for them. The women's + men's Croc Throne role
+ * pickers are also posted+pinned here (exact banners, same toggle
+ * buttons, shared picker state) via rolepicker.postPickerPanel -
+ * their throne-channel panels and saved state stay untouched. */
 const fs = require('fs');
 const path = require('path');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
 const panelPost = require('./panelpost');
+const rolePicker = require('./rolepicker');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'roles');
 /* Builder-chosen swamp palette for non-colour roles (flagged). */
@@ -178,6 +182,15 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
     ctx.store.save();
     try { await posted.msg.pin(); } catch { /* best effort */ }
     done.push(`${panel.title} posted + pinned`);
+  }
+  /* Women's + men's throne role pickers, same exact banners/buttons,
+   * king-channel slot in their existing picker state. */
+  for (const key of ['womens', 'mens']) {
+    const pk = rolePicker.PICKERS[key];
+    const label = key === 'womens' ? '🎀 Women’s Roles' : '🐊 Men’s Roles';
+    const r = await rolePicker.postPickerPanel(ctx, interaction.guild, pk, channelId, 'king');
+    if (r.status === 'failed') failed.push(`${label}: ${r.error}`);
+    else done.push(`${label} ${r.status === 'refreshed' ? 'refreshed' : 'posted + pinned'}`);
   }
   const parts = [];
   if (done.length) parts.push(`👑 Swamp Roles in the king's commands channel: ${done.join(' · ')}.`);
