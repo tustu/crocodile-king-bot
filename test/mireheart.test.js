@@ -98,7 +98,7 @@ test('carousel: organs collection, payload, inspect flip-still toggle', async ()
   const ctx = fakeCtx(store);
   const p = carousel.carouselPayload(ctx, 'u1', 'organs', 0, false);
   assert.equal(p.card.name, 'THE MIREHEART');
-  assert.match(p.embeds[0].data.title, /Swamp Organs Collection - 1\/1/);
+  assert.match(p.embeds[0].data.title, /Swamp Organs Collection - 1\/5/);
   assert.match(p.embeds[0].data.description, /Power XP 850/);
   assert.equal(p.fileName, 'mireheart-front.jpg');
   const cmds = buildCommands();
