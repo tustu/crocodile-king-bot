@@ -13,7 +13,9 @@
  * exact name or created (colour roles get their colour; the rest a
  * swamp palette - builder-chosen, owner can recolour). Other bots'
  * roles are never touched. Smoke + Music panels use the owner's
- * exact banners and role lists. The women's + men's Croc Throne role
+ * exact banners and role lists. Vibe Roles is the 14 colours only;
+ * Age Roles and King/Queen gender roles are their own separate
+ * panels, each with the owner's exact banner on top. The women's + men's Croc Throne role
  * pickers are also posted+pinned here (exact banners, same toggle
  * buttons, shared picker state) via rolepicker.postPickerPanel -
  * their throne-channel panels and saved state stay untouched. */
@@ -80,14 +82,18 @@ const PANELS = [
         r('🌸 Pink ・ Pink Kush in Bloom', 0xffc0cb), r('🍄 Brown ・ Muddy Shroom Cap', 0x8b5a2b),
         r('👻 Ghost White ・ Ghost of the Hotbox', 0xf8f8ff), r('🖤 Onyx ・ Blackwater Resin', 0x0f0f0f),
       ] },
-      { name: 'Age', roles: [
-        r('✨ 18–20 ・ Neon Fireflies'), r('🌙 21–30 ・ Midnight Haze Crew'),
-        r('🍯 30–40 ・ Bayou Resin Reserve'), r('🌲 50–60 ・ Old Growth OGs'),
-      ] },
-      { name: 'Gender', roles: [
-        r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
-      ] },
     ] },
+  /* Age and King/Queen are separate roles - they do not go with the
+   * colours. Both use the owner's exact banners. */
+  { key: 'age', title: '🎂 Age Roles', banner: 'age-roles.jpg', colour: 0xd4a017,
+    sections: [{ name: 'Age', roles: [
+      r('✨ 18–20 ・ Neon Fireflies'), r('🌙 21–30 ・ Midnight Haze Crew'),
+      r('🍯 30–40 ・ Bayou Resin Reserve'), r('🌲 50–60 ・ Old Growth OGs'),
+    ] }] },
+  { key: 'gender', title: '👑 King / Queen Roles', banner: 'gender-roles.jpg', colour: 0x2e8b57,
+    sections: [{ name: 'King / Queen', roles: [
+      r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
+    ] }] },
   { key: 'smoke', title: '💨 Smoke Roles', banner: 'smoke-roles.jpg', colour: 0xe25822,
     sections: [{ name: 'Smoke', roles: [
       r('🍃 Backwoods Roller'), r('🫧 Bogwater Bong Ripper'),
@@ -172,8 +178,8 @@ function buttonLabel(label) {
 function panelPayload(panel) {
   const files = [];
   const embeds = [];
-  const bannerPath = path.join(ASSET_DIR, panel.banner);
-  if (fs.existsSync(bannerPath)) {
+  const bannerPath = panel.banner ? path.join(ASSET_DIR, panel.banner) : null;
+  if (bannerPath && fs.existsSync(bannerPath)) {
     files.push(new AttachmentBuilder(bannerPath, { name: panel.banner }));
     embeds.push(new EmbedBuilder().setColor(panel.colour).setImage(`attachment://${panel.banner}`));
   }
