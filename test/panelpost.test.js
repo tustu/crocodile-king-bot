@@ -127,13 +127,14 @@ test('duplicate custom_id: validator flags it, postPanel refuses before send', a
   assert.equal(r.msg, null); assert.match(r.error, /duplicate custom_id/); assert.equal(ch.sends, 0);
 });
 
-test('store panel: bm:browse once, bm:browse:all handled same as browse', async () => {
+test('store panel: bm:browse once, Flip Lighters picker, old bm:browse:all still handled', async () => {
   const payload = bm.panelPayload();
   assertUnique('store panel', payload);
   assert.deepEqual(pp.validatePayload(payload), []);
   const ids = pp.collectCustomIds(payload);
   assert.equal(ids.filter(id => id === 'bm:browse').length, 1);
-  assert.ok(ids.includes('bm:browse:all'));
+  assert.ok(ids.includes('bm:fliplighters')); // lighter flips picker (5-row panel)
+  assert.ok(!ids.includes('bm:browse:all'));
   for (const id of ['bm:browse', 'bm:browse:all']) {
     const c = boardCtx(); const i = captureIx(id);
     await bm.handleMarketComponent(c, i);
@@ -182,7 +183,7 @@ test('every panel payload: unique custom_ids', async () => {
   // carousel: every card in every collection (dog cards included)
   for (const key of Object.keys(carousel.COLLECTION_KEYS)) {
     const kind = carousel.COLLECTION_KEYS[key];
-    const cards = kind === 'organ' ? rewards.ORGANS : rewards.COLLECTIONS[kind].cards;
+    const cards = kind === 'organ' ? rewards.ORGANS : kind === 'lighter' ? rewards.LIGHTERS : rewards.COLLECTIONS[kind].cards;
     for (let i = 0; i < cards.length; i++)
       assertUnique(`carousel ${key} ${i}`, carousel.carouselPayload(c, 'u1', key, i));
   }
