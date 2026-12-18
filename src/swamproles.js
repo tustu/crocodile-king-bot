@@ -8,9 +8,8 @@
  * role on the clicker only, ephemeral confirm. Roles are adopted by
  * exact name or created (colour roles get their colour; the rest a
  * swamp palette - builder-chosen, owner can recolour). Other bots'
- * roles are never touched. Smoke/Music banners are stored in
- * assets/roles/ but their panels wait for the owner's role lists -
- * no roles invented for them. The women's + men's Croc Throne role
+ * roles are never touched. Smoke + Music panels use the owner's
+ * exact banners and role lists. The women's + men's Croc Throne role
  * pickers are also posted+pinned here (exact banners, same toggle
  * buttons, shared picker state) via rolepicker.postPickerPanel -
  * their throne-channel panels and saved state stay untouched. */
@@ -85,6 +84,18 @@ const PANELS = [
         r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
       ] },
     ] },
+  { key: 'smoke', title: '💨 Smoke Roles', banner: 'smoke-roles.jpg', colour: 0xe25822,
+    sections: [{ name: 'Smoke', roles: [
+      r('🍃 Backwoods Roller'), r('🫧 Bogwater Bong Ripper'),
+      r('🍯 Bayou Dabber'), r('🚐 Hotbox Heron'),
+      r('🔥 Cypress Joint Chief'),
+    ] }] },
+  { key: 'music', title: '🎧 Music Roles', banner: 'music-roles.jpg', colour: 0x2e8b57,
+    sections: [{ name: 'Music', roles: [
+      r('🔊 Bayou Basshead'), r('🎙️ Cypress Cypher MC'),
+      r('🎸 Sludge Riff Junkie'), r('💿 Gator Crate Digger'),
+      r('🎧 Swamp After Dark DJ'),
+    ] }] },
 ];
 /* Flat role list per panel, index = button index. */
 for (const p of PANELS) p.roles = p.sections.flatMap(s => s.roles);
