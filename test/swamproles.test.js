@@ -84,16 +84,18 @@ test('/setswamproles registered admin/mod, 81 commands total', () => {
   assert.ok(c.default_member_permissions, 'gated by default member permissions');
 });
 
-test('panels: clan 3, country 19, gaming 22, vibe 14 colours only, age 4, gender 2, smoke 5, music 5', () => {
+test('panels: clan 3, country 19, gamer 14, sports 5, console 3, colors 14, smoke 5, music 5, age 4, gender 2', () => {
   assert.deepEqual(sr.PANELS.map(p => [p.key, p.roles.length]),
-    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 14], ['age', 4], ['gender', 2], ['smoke', 5], ['music', 5]]);
+    [['clan', 3], ['country', 19], ['gamer', 14], ['sports', 5], ['console', 3], ['colors', 14], ['smoke', 5], ['music', 5], ['age', 4], ['gender', 2]]);
   const country = sr.panelByKey('country').roles.map(x => x.label);
   assert.equal(country[0], '🇵🇭 Philippines ・ Isla Afterglow');
   assert.equal(country[18], '🇨🇦 Canada ・ Maple Kush');
-  const gaming = sr.panelByKey('gaming').roles.map(x => x.label);
+  const gaming = sr.panelByKey('gamer').roles.map(x => x.label);
   assert.equal(gaming[0], '🎯 Call of Duty ・ Kush & Clutch');
-  assert.equal(gaming[21], '🖥️ PC ・ Overclocked on Swamp Gas');
-  const vibe = sr.panelByKey('vibe').roles.map(x => x.label);
+  assert.equal(gaming[13], '🐊 GTA ・ Five Star Swamp Rat');
+  assert.equal(sr.panelByKey('sports').roles[0].label, '🏈 Football ・ Fourth & Twenty');
+  assert.equal(sr.panelByKey('console').roles[2].label, '🖥️ PC ・ Overclocked on Swamp Gas');
+  const vibe = sr.panelByKey('colors').roles.map(x => x.label);
   assert.equal(vibe[0], '🍷 Crimson ・ Blood Moon Kush');
   assert.equal(vibe[13], '🖤 Onyx ・ Blackwater Resin');
   assert.ok(!vibe.some(x => /18–20|King ・|Queen ・/.test(x)), 'age/king/queen not with colours');
@@ -114,9 +116,9 @@ test('panels: clan 3, country 19, gaming 22, vibe 14 colours only, age 4, gender
   assert.equal(sr.panelByKey('music').banner, 'music-roles.jpg');
 });
 
-test('all eight banners stored exact in assets/roles', () => {
-  for (const f of ['clan-roles.jpg', 'vibe-roles.jpg', 'smoke-roles.jpg',
-    'music-roles.jpg', 'gaming-roles.jpg', 'country-roles.jpg', 'age-roles.jpg', 'gender-roles.jpg'])
+test('all banners stored exact in assets/roles', () => {
+  for (const f of ['clan-roles.jpg', 'colors-roles.jpg', 'smoke-roles.jpg',
+    'music-roles.jpg', 'gamer-roles.jpg', 'sports-roles.jpg', 'console-roles.jpg', 'country-roles.jpg', 'age-roles.jpg', 'gender-roles.jpg'])
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'roles', f)), f);
 });
 
@@ -142,16 +144,16 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 10 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
+test('command posts+pins 12 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
-  assert.equal(guild._sent.length, 10, 'clan/country/gaming/vibe/age/gender/smoke/music + womens + mens');
+  assert.equal(guild._sent.length, 12, 'clan/country/gamer/sports/console/colors/smoke/music/age/gender + womens + mens');
   assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'roles-chan'));
   assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
   assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
-    ['age', 'clan', 'country', 'gaming', 'gender', 'music', 'smoke', 'vibe']);
+    ['age', 'clan', 'colors', 'console', 'country', 'gamer', 'gender', 'music', 'smoke', 'sports']);
   assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'roles-chan');
   assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'roles-chan');
   assert.match(ix.replies[0].content, /posted \+ pinned/);
@@ -159,7 +161,7 @@ test('command posts+pins 10 panels in king-coms-and-roles only (not CROC-THRONE)
   assert.match(ix.replies[0].content, /Men’s Roles/);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix2);
-  assert.equal(guild._sent.length, 10, 'no duplicates on re-run');
+  assert.equal(guild._sent.length, 12, 'no duplicates on re-run');
   assert.ok(guild._sent.every(m => m.edits === 1));
   assert.match(ix2.replies[0].content, /refreshed/);
 });
@@ -173,7 +175,7 @@ test('womens/mens king panels: exact banners, throne buttons, throne state untou
   ctx.store.data.mensRolePicker = { panelMessageId: 'throne-m', panelChannelId: 'throne-chan', lastPick: null };
   const guild = fakeGuild();
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  const [womens, mens] = guild._sent.slice(8);
+  const [womens, mens] = guild._sent.slice(10);
   assert.match(womens.payload.embeds[0].data.image.url, /role-picker-banner\.jpg/);
   assert.match(mens.payload.embeds[0].data.image.url, /mens-role-picker-banner\.jpg/);
   assert.deepEqual(panelPost.collectCustomIds(womens.payload),
@@ -228,7 +230,7 @@ test('button toggles role on self, creates with colour, ephemeral', async () => 
   assert.equal(ix.memberRoles.size, 0, 'second tap takes it off');
   assert.equal(guild._created.length, 1, 'adopted, not recreated');
   // Colour role gets its own colour.
-  const ix2 = fakeInteraction(guild, { customId: 'swamproles:toggle:vibe:0' });
+  const ix2 = fakeInteraction(guild, { customId: 'swamproles:toggle:colors:0' });
   await sr.handleSwampRolesComponent(ctx, ix2);
   assert.equal(guild._created[1].name, '🍷 Crimson ・ Blood Moon Kush');
   assert.equal(guild._created[1].color, 0xdc143c);
@@ -297,41 +299,43 @@ test('lost state: duplicates adopted + deleted, one of each, others untouched', 
   // Smoke + Vibe + Women's each posted twice (owner screenshots).
   const smoke1 = guild._seed(sr.panelPayload(sr.panelByKey('smoke')), { pinned: true, createdTimestamp: 10 });
   const smoke2 = guild._seed(sr.panelPayload(sr.panelByKey('smoke')), { createdTimestamp: 20 });
-  const vibe1 = guild._seed(sr.panelPayload(sr.panelByKey('vibe')), { pinned: true, createdTimestamp: 11 });
-  const vibe2 = guild._seed(sr.panelPayload(sr.panelByKey('vibe')), { pinned: true, createdTimestamp: 21 });
+  const legacyPayload = (key, title, banner) => ({ embeds: [{ title, image: { url: `attachment://${banner}` } }],
+    components: [{ components: [{ customId: `swamproles:toggle:${key}:0` }] }] });
+  const vibe1 = guild._seed(legacyPayload('vibe', '🎨 Vibe Roles', 'vibe-roles.jpg'), { pinned: true, createdTimestamp: 11 });
+  const vibe2 = guild._seed(legacyPayload('vibe', '🎨 Vibe Roles', 'vibe-roles.jpg'), { pinned: true, createdTimestamp: 21 });
+  const oldGaming = guild._seed(legacyPayload('gaming', '🎮 Gaming Roles', 'gaming-roles.jpg'), { pinned: true, createdTimestamp: 13 });
   const women1 = guild._seed(rp.panelPayload(ctx, rp.PICKERS.womens), { pinned: true, createdTimestamp: 12 });
   const women2 = guild._seed(rp.panelPayload(ctx, rp.PICKERS.womens), { createdTimestamp: 22 });
   // Never deleted: a user message and another bot's message that look
   // like panels, and a non-panel message from the King himself.
   const userMsg = guild._seed(sr.panelPayload(sr.panelByKey('smoke')),
     { author: { id: 'u9', bot: false }, createdTimestamp: 30 });
-  const otherBot = guild._seed(sr.panelPayload(sr.panelByKey('vibe')),
+  const otherBot = guild._seed(legacyPayload('vibe', '🎨 Vibe Roles', 'vibe-roles.jpg'),
     { author: { id: 'other-bot', bot: true }, createdTimestamp: 31 });
   const kingChat = guild._seed({ content: 'Bump done, royalty!', embeds: [], components: [] },
     { createdTimestamp: 32 });
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
   // Keepers: pinned + oldest, edited to current, adopted into state.
-  for (const keeper of [smoke1, vibe1, women1]) {
+  for (const keeper of [smoke1, women1]) {
     assert.equal(keeper.deleted, false);
     assert.equal(keeper.edits, 1);
     assert.equal(keeper.pinned, true);
   }
   assert.equal(ctx.store.data.swampRoles.panels.smoke.messageId, smoke1.id);
-  assert.equal(ctx.store.data.swampRoles.panels.vibe.messageId, vibe1.id);
-  assert.equal(ctx.store.data.rolePicker.kingPanelMessageId, women1.id);
+    assert.equal(ctx.store.data.rolePicker.kingPanelMessageId, women1.id);
   // Duplicates deleted, everything else untouched.
-  for (const dup of [smoke2, vibe2, women2]) assert.equal(dup.deleted, true);
+  for (const dup of [smoke2, vibe1, vibe2, oldGaming, women2]) assert.equal(dup.deleted, true, 'duplicates + old combined gaming/vibe deleted');
   for (const safe of [userMsg, otherBot, kingChat]) assert.equal(safe.deleted, false);
-  // Remaining 7 categories posted once: 9 seeded + 7 = 16, 3 deleted.
-  assert.equal(guild._sent.length, 16);
+  // Remaining categories posted once: 10 seeded + 10 new = 20, 5 deleted.
+  assert.equal(guild._sent.length, 20);
   assert.equal(guild._sent.filter(m => !m.deleted && m.author.id === 'bot1'
-    && sr.classifyPanelMessage(m)).length, 10, 'exactly one panel per category');
-  assert.match(ix.replies[0].content, /Removed 3 duplicate panels/);
+    && sr.classifyPanelMessage(m) && !sr.classifyPanelMessage(m).startsWith('legacy:')).length, 12, 'exactly one panel per category');
+  assert.match(ix.replies[0].content, /Removed 5 duplicate panels/);
   // Re-run: still one of each, nothing new posted or deleted.
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  assert.equal(guild._sent.length, 16);
-  assert.equal(guild._sent.filter(m => m.deleted).length, 3);
+  assert.equal(guild._sent.length, 20);
+  assert.equal(guild._sent.filter(m => m.deleted).length, 5);
 });
 
 test('classify: buttons decisive, title+banner fallback, mixed/unknown never', () => {
@@ -344,7 +348,7 @@ test('classify: buttons decisive, title+banner fallback, mixed/unknown never', (
   const titleOnly = { embeds: [{ title: '💨 Smoke Roles' }], components: [], attachments: [] };
   assert.equal(sr.classifyPanelMessage(titleOnly), null);
   const mixed = guild._seed({ embeds: [], components: [
-    { components: [{ customId: 'swamproles:toggle:smoke:0' }, { customId: 'swamproles:toggle:vibe:0' }] }] });
+    { components: [{ customId: 'swamproles:toggle:smoke:0' }, { customId: 'swamproles:toggle:colors:0' }] }] });
   assert.equal(sr.classifyPanelMessage(mixed), null);
   const unknown = guild._seed({ embeds: [], components: [
     { components: [{ customId: 'quest:claim' }] }] });
@@ -358,9 +362,21 @@ test('stale panels saved in CROC-THRONE repost fresh in king-coms-and-roles', as
   ctx.store.data.rolePicker = { kingPanelMessageId: 'old2', kingPanelChannelId: 'king-chan', lastPick: null };
   const guild = fakeGuild();
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  assert.equal(guild._sent.length, 10);
+  assert.equal(guild._sent.length, 12);
   assert.ok(guild._sent.every(m => m.channelId === 'roles-chan'));
   assert.equal(ctx.store.data.swampRoles.panels.clan.channelId, 'roles-chan');
   assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
   assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'roles-chan');
+});
+
+test('every role has matching emoji in button + role name', () => {
+  const rp = require('../src/rolepicker');
+  for (const panel of sr.PANELS) {
+    const payload = sr.panelPayload(panel);
+    const labels = payload.components.flatMap(r => r.components.map(c => c.data.label));
+    assert.deepEqual(labels, panel.roles.map(x => x.label), panel.key);
+    for (const label of labels) assert.match(label, /^[\p{Extended_Pictographic}\p{Regional_Indicator}⚙♠]/u, label);
+  }
+  for (const key of ['womens', 'mens']) for (const def of rp.PICKERS[key].roles)
+    assert.match(`${def.emoji} ${def.name}`, /^[\p{Extended_Pictographic}\p{Regional_Indicator}⚙♠]/u);
 });
