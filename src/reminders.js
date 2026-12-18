@@ -5,12 +5,14 @@
  * in the books BEFORE sending, so deploy/import/restart never repeats.
  * If the bot was down at 7:30, it sends once later the same Eastern day. */
 const path = require('path');
-const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 const RECIPIENTS = ['lucky', 'dillon'];
 const TZ = 'America/New_York';
 const IMAGE = path.join(__dirname, '..', 'assets', 'reminders', 'swamp-reminder.png');
 const GOLD = 0xd4a017;
+const CLAIM_BUCKS = 1000;
+const CLAIM_XP = 100;
 
 function easternParts(now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -26,6 +28,7 @@ function ensure(store) {
   const r = store.data.reminders;
   if (!r.recipients || typeof r.recipients !== 'object') r.recipients = {};
   if (!r.sent || typeof r.sent !== 'object') r.sent = {};
+  if (!r.claims || typeof r.claims !== 'object') r.claims = {};
   return r;
 }
 function normalizeName(value) {
@@ -101,7 +104,12 @@ async function resolveRecipients(store, guild) {
   }
   return r.recipients;
 }
-function reminderPayload(name) {
+function claimCustomId(date, name) { return `reminder:claim:${date}:${name}`; }
+function parseClaimCustomId(customId) {
+  const m = /^reminder:claim:(\d{4}-\d{2}-\d{2}):(lucky|dillon)$/.exec(String(customId || ''));
+  return m ? { date: m[1], name: m[2] } : null;
+}
+function reminderPayload(name, date = easternParts().date) {
   const embed = new EmbedBuilder()
     .setColor(GOLD)
     .setTitle('🟢 SWAMP REMINDER 🟢')
@@ -113,10 +121,16 @@ function reminderPayload(name) {
       '🟢 Bump the server daily',
       '',
       '@irish_tanker @redapting',
+      '',
+      `🟢 Follow through, then tap **✅ Done** below — **${CLAIM_BUCKS.toLocaleString('en-US')} Swamp Bucks + ${CLAIM_XP} XP**, once today.`,
     ].join('\n'))
     .setImage('attachment://swamp-reminder.png')
     .setFooter({ text: 'THE SWAMP · daily 7:30 AM EST' });
-  return { embeds: [embed], files: [new AttachmentBuilder(IMAGE, { name: 'swamp-reminder.png' })] };
+  const row = new ActionRowBuilder().addComponents(new ButtonBuilder()
+    .setCustomId(claimCustomId(date, name))
+    .setLabel(`✅ Done — Claim ${CLAIM_BUCKS.toLocaleString('en-US')} SB + ${CLAIM_XP} XP`)
+    .setStyle(ButtonStyle.Success));
+  return { embeds: [embed], files: [new AttachmentBuilder(IMAGE, { name: 'swamp-reminder.png' })], components: [row] };
 }
 /** deps: { store, guild, now?, fetchUser?, log? } fetchUser(id)->{send} */
 async function reminderSweep({ store, guild, now = new Date(), fetchUser, log = console }) {
@@ -140,7 +154,7 @@ async function reminderSweep({ store, guild, now = new Date(), fetchUser, log = 
       else if (fetchUser) target = await fetchUser(rec.userId);
       else if (guild && guild.members && guild.members.fetch) target = await guild.members.fetch(rec.userId);
       if (!target || !target.send) throw new Error('recipient not reachable');
-      await target.send(reminderPayload(name));
+      await target.send(reminderPayload(name, date));
       r.sent[key].status = 'sent';
     } catch (e) {
       r.sent[key].status = 'failed';
@@ -152,4 +166,34 @@ async function reminderSweep({ store, guild, now = new Date(), fetchUser, log = 
   }
   return done;
 }
-module.exports = { RECIPIENTS, TZ, IMAGE, easternParts, isDue, matches, valueMatches, resolveRecipients, reminderPayload, reminderSweep };
+
+/** ✅ Done claim from the reminder DM. Only that recipient, once per
+ * Eastern date: stamp saved BEFORE granting, so no double-pay ever.
+ * deps: { store, bucksBridge, awardXp } - awardXp(userId, xp). */
+async function handleReminderClaim({ store, bucksBridge, awardXp }, interaction) {
+  const parsed = parseClaimCustomId(interaction && interaction.customId);
+  if (!parsed) return false;
+  const { date, name } = parsed;
+  const r = ensure(store);
+  const rec = r.recipients[name];
+  const reply = (content) => interaction.reply({ content, ephemeral: true }).catch(() => {});
+  if (!rec || !rec.userId || String(interaction.user && interaction.user.id) !== String(rec.userId)) {
+    await reply('🟢 That claim button belongs to the other reminder recipient.');
+    return true;
+  }
+  const key = `${date}:${name}`;
+  if (r.claims[key]) {
+    await reply(`🟢 Already claimed for ${date} — ${CLAIM_BUCKS.toLocaleString('en-US')} Swamp Bucks + ${CLAIM_XP} XP was paid once.`);
+    return true;
+  }
+  r.claims[key] = { at: Date.now(), userId: rec.userId, status: 'claimed' };
+  store.save(); // stamp BEFORE grant - never double-pays
+  const userRec = store.user(rec.userId);
+  await bucksBridge.adjust(userRec, CLAIM_BUCKS, 'reminder follow-through', `reminder-claim:${date}:${name}`);
+  await awardXp(rec.userId, CLAIM_XP);
+  r.claims[key].status = 'paid';
+  store.save();
+  await reply(`✅ Done! **+${CLAIM_BUCKS.toLocaleString('en-US')} Swamp Bucks + ${CLAIM_XP} XP** for following through today. 🐊`);
+  return true;
+}
+module.exports = { CLAIM_BUCKS, CLAIM_XP, claimCustomId, parseClaimCustomId, handleReminderClaim, RECIPIENTS, TZ, IMAGE, easternParts, isDue, matches, valueMatches, resolveRecipients, reminderPayload, reminderSweep };

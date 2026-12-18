@@ -481,7 +481,7 @@ async function awardXp(userId, baseXp, opts = {}) {
     // announce/king channels and NEVER to the channel where the XP was
     // earned: an unset level-ups channel means silent (XP, Bucks, loot and
     // titles are still awarded), never a ping in a chat channel.
-    const chId = config.levelUpChannelId;
+    const chId = opts.silent ? null : config.levelUpChannelId; // silent: no channel post (reminder claim)
     const ch = chId ? await fetchChannel(chId, 'LEVELUP_CHANNEL_ID') : null;
     if (ch && ch.isTextBased()) {
       for (const l of levelsGained) {
@@ -1565,6 +1565,12 @@ async function handleInteraction(interaction) {
       }
       return;
     }
+  }
+  if (interaction.isButton() && (interaction.customId || '').startsWith('reminder:claim:')) {
+    try { await remindersLib.handleReminderClaim({ store, bucksBridge,
+      awardXp: async (userId, xp) => { await awardXp(userId, xp, { silent: true, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }, interaction); }
+    catch (e) { console.error('[reminder] claim error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The claim hiccuped. Nothing was double-paid.', ephemeral: true }).catch(() => {}); }
+    return;
   }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('bm:')) {
