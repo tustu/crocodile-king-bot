@@ -84,6 +84,17 @@ function ornamentFit(deco, imgW, imgH, r) {
   return { sx, sy, sw, sh, dw: sw * k, dh: sh * k };
 }
 
+/* Cream tag printed at the bottom of every decoration image. */
+const TAG_CROP = [0.035, 0.553, 0.965, 0.957];
+/** Tag hung attached directly under a filled circle, small enough to
+ *  fit between rows (never reaching the next circle or the sign). */
+function tagFit(imgW, imgH, size) {
+  const [x0, y0, x1, y1] = TAG_CROP;
+  const dw = size * 0.100;
+  return { sx: x0 * imgW, sy: y0 * imgH, sw: (x1 - x0) * imgW,
+    sh: (y1 - y0) * imgH, dw, dh: dw * ((y1 - y0) / (x1 - x0)) };
+}
+
 /* ---------------- rendering ---------------- */
 const imageCache = new Map();
 async function assetImage(file) {
@@ -144,6 +155,16 @@ async function renderTree(t, { size = 1024 } = {}) {
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
     ctx.strokeStyle = 'rgba(120,72,0,.9)'; ctx.lineWidth = Math.max(1, size * 0.0016);
     ctx.beginPath(); ctx.arc(cx, cy, r + size * 0.004, 0, 7); ctx.stroke();
+    ctx.restore();
+    // Exact cream tag from the ornament, attached directly underneath
+    // its circle on a little gold loop, small enough to fit the row gap.
+    const tag = tagFit(img.width, img.height, size);
+    const tx = cx - tag.dw / 2, ty = cy + r + size * 0.004;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245,197,24,.95)'; ctx.lineWidth = Math.max(1.5, size * 0.0022);
+    ctx.beginPath(); ctx.moveTo(cx, cy + r - size * 0.002); ctx.lineTo(cx, ty + size * 0.004); ctx.stroke();
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = size * 0.008; ctx.shadowOffsetY = size * 0.004;
+    ctx.drawImage(img, tag.sx, tag.sy, tag.sw, tag.sh, tx, ty, tag.dw, tag.dh);
     ctx.restore();
   }
   return c.toBuffer('image/png');
@@ -293,7 +314,7 @@ async function handleTreeComponent(ctx, interaction) {
 }
 module.exports = {
   DECORATIONS, HOOKS, SPOTS, decorationById, halifaxDate, treeOf,
-  filledCount, isFull, newTreeState, claimPick, renderTree, ornamentFit,
+  filledCount, isFull, newTreeState, claimPick, renderTree, ornamentFit, tagFit, TAG_CROP,
   treePayload, galleryPayload, confirmPayload, refreshTreeMessage,
   handleStartCommand, handleTreeComponent,
 };
