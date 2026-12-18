@@ -7,11 +7,12 @@
  * name from the guild channel list, preferred over kingChannelId;
  * not found = ephemeral notice, posts nowhere, NEVER a throne /
  * kingChannelId / chat fallback.
- * Re-run edits each panel in place, no duplicates: before posting
- * it scans king-coms-and-roles (pinned + recent + saved ids),
- * adopts the existing panel per category even if saved state was
- * lost on a deploy/import, and deletes duplicate copies of its
- * OWN panels only - never user, other-bot or non-panel messages.
+ * Every run first deletes ALL existing bot role-panel posts in
+ * king-coms-and-roles (pinned + recent + saved ids scan, all
+ * categories incl. legacy Gaming/Vibe), then posts+pins exactly
+ * ONE fresh post per banner category - 12 total, no duplicates
+ * ever. Only its OWN panels are deleted - never user, other-bot
+ * or non-panel messages.
  * Banner image on
  * top of each panel, role buttons underneath; a click toggles that
  * role on the clicker only, ephemeral confirm. Roles are adopted by
@@ -21,7 +22,7 @@
  * exact banners and role lists. Gaming is split into Gamer /
  * Sports-Interest / Gaming Console panels, Colors its own panel,
  * all with the owner's exact list images; old combined Gaming/Vibe
- * panels are deleted as duplicates once the new keepers post.
+ * panels are cleared with the rest before the fresh set posts.
  * Age Roles and King/Queen gender roles are their own separate
  * panels, each with the owner's exact banner on top. The women's + men's Croc Throne role
  * pickers are also posted+pinned here (exact banners, same toggle
@@ -238,22 +239,21 @@ function hierarchyProblem(guild, role) {
     return `**${role.name}** sits at or above the Crocodile King's own role — move his role above it in Server Settings → Roles, then try again`;
   return null;
 }
-/* ---- Duplicate-panel cleanup -------------------------------------
- * Panel message ids live in saved state; a deploy/import that loses
- * them used to make /setswamproles post a second copy of every
- * panel (owner screenshots: Smoke Roles twice, Vibe Roles twice).
- * So every run first scans king-coms-and-roles - pinned messages,
- * recent history and any saved panel ids - identifies the King's
- * OWN panels by their button ids (or exact embed title + banner),
- * keeps ONE per category (pinned first, then oldest), adopts it
- * into state so it is edited to current, and deletes the duplicate
- * copies once the keeper has refreshed. A message is only ever
- * deleted when its author is this bot AND it classifies cleanly as
- * one category's panel; user messages, other bots' messages and
- * non-panel bot messages are never touched. */
+/* ---- Clear-then-post ------------------------------------------
+ * Owner order: clear ALL the role posts, then one fresh post per
+ * banner. Every run first scans king-coms-and-roles - pinned
+ * messages, recent history and any saved panel ids - identifies
+ * the King's OWN panels by their button ids (or exact embed title
+ * + banner), deletes every one of them (all 12 categories plus
+ * legacy Gaming/Vibe), and only then posts+pins exactly one fresh
+ * panel per category. A message is only ever deleted when its
+ * author is this bot AND it classifies cleanly as a role panel;
+ * user messages, other bots' messages and non-panel bot messages
+ * are never touched. If an old panel cannot be deleted, its
+ * category is not reposted - never two of the same banner. */
 const PICKER_KEYS = ['womens', 'mens'];
 /* Old combined panels replaced by split ones: classified as
- * legacy so dedupe deletes them once new keepers are posted. */
+ * legacy so the clear removes them with everything else. */
 const LEGACY = [
   { key: 'legacy:gaming', title: '🎮 Gaming Roles', banner: 'gaming-roles.jpg', replacedBy: ['gamer', 'sports', 'console'] },
   { key: 'legacy:vibe', title: '🎨 Vibe Roles', banner: 'vibe-roles.jpg', replacedBy: ['colors'] },
@@ -327,13 +327,14 @@ function savedPanelIds(ctx, state, channelId) {
   return out;
 }
 /** Scan pinned + recent (5x100) + saved ids in the target channel.
- *  Returns { keepers: Map key->msg, duplicates: Map key->[msg] }.
- *  With no verifiable bot id, returns empty - nothing is adopted or
- *  deleted on a guess. */
+ *  Returns { panels: Map key->[msg] } - EVERY bot role panel found,
+ *  current categories and legacy alike, for the clear step.
+ *  With no verifiable bot id, returns empty - nothing is deleted
+ *  on a guess. */
 async function scanExistingPanels(ctx, interaction, target, state) {
-  const keepers = new Map(), duplicates = new Map();
+  const panels = new Map();
   const botId = botIdOf(ctx, interaction);
-  if (!botId || !target || !target.messages) return { keepers, duplicates };
+  if (!botId || !target || !target.messages) return { panels };
   const found = new Map(); // id -> { msg, pinned }
   const add = (msg, pinned) => {
     if (!msg || !msg.id) return;
@@ -385,15 +386,8 @@ async function scanExistingPanels(ctx, interaction, target, state) {
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push({ msg, pinned });
   }
-  const age = (m) => (typeof m.createdTimestamp === 'number' ? m.createdTimestamp
-    : Number(String(m.id).slice(0, 15)) || 0);
-  for (const [key, list] of byKey) {
-    list.sort((a, b) => (b.pinned - a.pinned) || (age(a.msg) - age(b.msg)));
-    if (key.startsWith('legacy:')) { duplicates.set(key, list.map(x => x.msg)); continue; }
-    keepers.set(key, list[0].msg);
-    if (list.length > 1) duplicates.set(key, list.slice(1).map(x => x.msg));
-  }
-  return { keepers, duplicates };
+  for (const [key, list] of byKey) panels.set(key, list.map(x => x.msg));
+  return { panels };
 }
 async function handleSetSwampRolesCommand(ctx, interaction) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
@@ -406,82 +400,58 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
   const state = stateOf(ctx);
   state.channelId = channelId;
   state.channelName = target.name || 'king-coms-and-roles';
-  /* Adopt the panel already in the channel per category (state may
-   * have been lost on a deploy/import); duplicates of the King's
-   * own panels are deleted below, once their keeper has refreshed. */
-  const { keepers, duplicates } = await scanExistingPanels(ctx, interaction, target, state);
-  for (const panel of PANELS) {
-    const keeper = keepers.get(panel.key);
-    if (keeper) state.panels[panel.key] = { messageId: keeper.id, channelId };
-  }
-  for (const key of PICKER_KEYS) {
-    const keeper = keepers.get(key);
-    if (keeper) {
-      const s = rolePicker.stateOf(ctx, rolePicker.PICKERS[key]);
-      s.kingPanelMessageId = keeper.id;
-      s.kingPanelChannelId = channelId;
-    }
-  }
-  ctx.store.save();
+  /* Clear first: delete EVERY existing bot role panel in the
+   * channel - all categories, legacy Gaming/Vibe included - then
+   * post exactly one fresh panel per banner. Nothing else in the
+   * channel is touched. */
+  const { panels: existing } = await scanExistingPanels(ctx, interaction, target, state);
   const done = [], failed = [];
-  let removedDuplicates = 0;
-  const cleanupDuplicates = async (key, title) => {
-    const keeper = keepers.get(key);
-    if (keeper && !keeper.pinned && typeof keeper.pin === 'function') {
-      try { await keeper.pin(); keeper.pinned = true; } catch { /* best effort */ }
-    }
-    for (const dup of duplicates.get(key) || []) {
-      try { await dup.delete(); removedDuplicates++; }
-      catch (e) { failed.push(`${title} duplicate could not be deleted: ${panelPost.describeError(e)}`); }
-    }
+  const blocked = new Set(); // categories whose old panel would not delete
+  let cleared = 0;
+  const titleOf = (key) => {
+    const d = categoryDescriptors().find(x => x.key === key);
+    return d ? d.title : key;
   };
-  for (const panel of PANELS) {
-    const saved = state.panels[panel.key];
-    let handled = false, handledOk = false;
-    if (saved && saved.messageId && saved.channelId === channelId) {
-      const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, channelId, saved.messageId, `swamp-roles-${panel.key}`);
-      if (old) {
-        const res = await panelPost.editPanel(old, panelPayload(panel), `swamp-roles-${panel.key}`);
-        if (res.msg) { done.push(`${panel.title} refreshed`); handled = true; handledOk = true; }
-        else if (!res.gone) { failed.push(`${panel.title}: ${res.error}`); handled = true; }
+  for (const [key, msgs] of existing) {
+    for (const msg of msgs) {
+      try { await msg.delete(); cleared++; }
+      catch (e) {
+        blocked.add(key);
+        failed.push(`${titleOf(key)} old panel could not be deleted: ${panelPost.describeError(e)}`);
       }
     }
-    if (handled) {
-      // Duplicates go only once the keeper itself refreshed - a
-      // failed keeper never costs the channel its working panel.
-      if (handledOk) await cleanupDuplicates(panel.key, panel.title);
-      continue;
-    }
+  }
+  /* Saved panel ids point at the cleared posts - drop them so the
+   * fresh set is posted, never edited into a deleted message.
+   * Throne picker slots and all other saved state stay untouched. */
+  state.panels = {};
+  for (const key of PICKER_KEYS) {
+    const ps = rolePicker.stateOf(ctx, rolePicker.PICKERS[key]);
+    if (ps.kingPanelChannelId === channelId) { ps.kingPanelMessageId = null; ps.kingPanelChannelId = null; }
+  }
+  ctx.store.save();
+  for (const panel of PANELS) {
+    if (blocked.has(panel.key)) continue; // old copy still there - never two
     const posted = await panelPost.postPanel(interaction.guild, channelId, panelPayload(panel), `swamp-roles-${panel.key}`);
     if (!posted.msg) { failed.push(`${panel.title}: ${posted.error}`); continue; }
     state.panels[panel.key] = { messageId: posted.msg.id, channelId: posted.msg.channelId || channelId };
     ctx.store.save();
     try { await posted.msg.pin(); } catch { /* best effort */ }
     done.push(`${panel.title} posted + pinned`);
-    await cleanupDuplicates(panel.key, panel.title);
-  }
-  /* Old combined Gaming/Vibe panels: delete once every replacement
-   * panel posted/refreshed successfully. */
-  for (const leg of LEGACY) {
-    const ok = leg.replacedBy.every(k => done.some(d => d.startsWith(panelByKey(k).title)));
-    if (ok) await cleanupDuplicates(leg.key, leg.title);
   }
   /* Women's + men's throne role pickers, same exact banners/buttons,
    * king-channel slot in their existing picker state. */
-  for (const key of ['womens', 'mens']) {
-    const pk = rolePicker.PICKERS[key];
+  for (const key of PICKER_KEYS) {
     const label = key === 'womens' ? '🎀 Women’s Roles' : '🐊 Men’s Roles';
-    const r = await rolePicker.postPickerPanel(ctx, interaction.guild, pk, channelId, 'king');
+    if (blocked.has(key)) continue;
+    const r = await rolePicker.postPickerPanel(ctx, interaction.guild, rolePicker.PICKERS[key], channelId, 'king');
     if (r.status === 'failed') failed.push(`${label}: ${r.error}`);
-    else {
-      done.push(`${label} ${r.status === 'refreshed' ? 'refreshed' : 'posted + pinned'}`);
-      await cleanupDuplicates(key, label);
-    }
+    else done.push(`${label} posted + pinned`);
   }
   const parts = [];
   if (done.length) parts.push(`👑 Swamp Roles in <#${channelId}> (king-coms-and-roles): ${done.join(' · ')}.`);
-  if (removedDuplicates)
-    parts.push(`Removed ${removedDuplicates} duplicate panel${removedDuplicates === 1 ? '' : 's'} - one of each now.`);
+  if (cleared)
+    parts.push(`Cleared ${cleared} old role panel${cleared === 1 ? '' : 's'} first - one post per banner now.`);
   if (failed.length) parts.push(`Could not post: ${failed.join(' · ')}`);
   return eph(parts.join('\n') || 'Nothing posted.');
 }
