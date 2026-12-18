@@ -11,18 +11,43 @@ function fakeCtx(extra = {}) {
   const data = { users: {} };
   return { store: { data, save() {} },
     config: { kingChannelId: 'king-chan', factionRoleIds: { 'kings-court': 'faction-kc' } },
+    client: { user: { id: 'bot1' } },
     isAdmin: true, isMod: true, ...extra };
 }
 function fakeGuild(existing = [], opts = {}) {
   const roles = [...existing];
   const created = [], sent = [];
+  let seq = 0;
+  const mkMsg = (channelId, p, extra = {}) => {
+    const m = { id: extra.id || `m${++seq}`, channelId, payload: p,
+      author: extra.author || { id: 'bot1', bot: true },
+      embeds: (p && p.embeds) || [], components: (p && p.components) || [],
+      attachments: extra.attachments || [],
+      pinned: !!extra.pinned, deleted: false,
+      createdTimestamp: extra.createdTimestamp ?? (1000 + seq),
+      pin: async () => { m.pinned = true; },
+      delete: async () => { m.deleted = true; return m; },
+      edit: async (np) => { m.payload = np; m.embeds = np.embeds || [];
+        m.components = np.components || []; m.edits = (m.edits || 0) + 1; return m; } };
+    sent.push(m); return m;
+  };
   const mkChannel = (id, name, type = 0) => ({ id, name, type,
-    send: async (p) => { const m = { id: `m${sent.length + 1}`, channelId: id, payload: p,
-      pinned: false, pin: async () => { m.pinned = true; },
-      edit: async (np) => { m.payload = np; m.edits = (m.edits || 0) + 1; return m; } };
-      sent.push(m); return m; },
-    messages: { fetch: async (mid) => sent.find(m => m.id === mid && m.channelId === id)
-      || (() => { throw Object.assign(new Error('Unknown Message'), { code: 10008 }); })() } });
+    send: async (p) => mkMsg(id, p),
+    messages: {
+      fetch: async (arg) => {
+        if (arg && typeof arg === 'object') { // recent history page
+          const live = sent.filter(m => m.channelId === id && !m.deleted
+            && (!arg.before || m.createdTimestamp < (sent.find(x => x.id === arg.before)?.createdTimestamp ?? Infinity)));
+          return new Map([...live].reverse().slice(0, arg.limit || 50).map(m => [m.id, m]));
+        }
+        const m = sent.find(x => x.id === arg && x.channelId === id && !x.deleted);
+        if (!m) throw Object.assign(new Error('Unknown Message'), { code: 10008 });
+        return m;
+      },
+      fetchPins: async () => ({ hasMore: false,
+        items: sent.filter(m => m.channelId === id && m.pinned && !m.deleted)
+          .map(m => ({ pinnedTimestamp: m.createdTimestamp, message: m })) }),
+    } });
   /* king-chan = CROC-THRONE (saved kingChannelId); roles-chan is the
    * separate king-coms-and-roles channel the panels belong in. */
   const throne = mkChannel('king-chan', '👑・CROC-THRONE');
@@ -37,8 +62,9 @@ function fakeGuild(existing = [], opts = {}) {
         ? new Map(all.map(c => [c.id, c]))
         : all.find(c => c.id === id) || null),
       cache: new Map(all.map(c => [c.id, c])) },
-    members: { me: { roles: { highest: { position: 50 } } } },
-    _roles: roles, _created: created, _sent: sent };
+    members: { me: { id: 'bot1', user: { id: 'bot1' }, roles: { highest: { position: 50 } } } },
+    _roles: roles, _created: created, _sent: sent,
+    _seed: (p, extra) => mkMsg('roles-chan', p, extra) };
 }
 function fakeInteraction(guild, extra = {}) {
   const replies = [];
@@ -262,6 +288,68 @@ test('channel name variants resolve, throne/other names never do', async () => {
     assert.equal(await sr.resolveSwampRolesChannel(guild), null, name);
   }
   assert.equal(sr.normalizeChannelName('📄・King-Coms-and-Roles'), 'king coms and roles');
+});
+
+test('lost state: duplicates adopted + deleted, one of each, others untouched', async () => {
+  const rp = require('../src/rolepicker');
+  const ctx = fakeCtx(); // no saved panel state at all (deploy/import loss)
+  const guild = fakeGuild();
+  // Smoke + Vibe + Women's each posted twice (owner screenshots).
+  const smoke1 = guild._seed(sr.panelPayload(sr.panelByKey('smoke')), { pinned: true, createdTimestamp: 10 });
+  const smoke2 = guild._seed(sr.panelPayload(sr.panelByKey('smoke')), { createdTimestamp: 20 });
+  const vibe1 = guild._seed(sr.panelPayload(sr.panelByKey('vibe')), { pinned: true, createdTimestamp: 11 });
+  const vibe2 = guild._seed(sr.panelPayload(sr.panelByKey('vibe')), { pinned: true, createdTimestamp: 21 });
+  const women1 = guild._seed(rp.panelPayload(ctx, rp.PICKERS.womens), { pinned: true, createdTimestamp: 12 });
+  const women2 = guild._seed(rp.panelPayload(ctx, rp.PICKERS.womens), { createdTimestamp: 22 });
+  // Never deleted: a user message and another bot's message that look
+  // like panels, and a non-panel message from the King himself.
+  const userMsg = guild._seed(sr.panelPayload(sr.panelByKey('smoke')),
+    { author: { id: 'u9', bot: false }, createdTimestamp: 30 });
+  const otherBot = guild._seed(sr.panelPayload(sr.panelByKey('vibe')),
+    { author: { id: 'other-bot', bot: true }, createdTimestamp: 31 });
+  const kingChat = guild._seed({ content: 'Bump done, royalty!', embeds: [], components: [] },
+    { createdTimestamp: 32 });
+  const ix = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(ctx, ix);
+  // Keepers: pinned + oldest, edited to current, adopted into state.
+  for (const keeper of [smoke1, vibe1, women1]) {
+    assert.equal(keeper.deleted, false);
+    assert.equal(keeper.edits, 1);
+    assert.equal(keeper.pinned, true);
+  }
+  assert.equal(ctx.store.data.swampRoles.panels.smoke.messageId, smoke1.id);
+  assert.equal(ctx.store.data.swampRoles.panels.vibe.messageId, vibe1.id);
+  assert.equal(ctx.store.data.rolePicker.kingPanelMessageId, women1.id);
+  // Duplicates deleted, everything else untouched.
+  for (const dup of [smoke2, vibe2, women2]) assert.equal(dup.deleted, true);
+  for (const safe of [userMsg, otherBot, kingChat]) assert.equal(safe.deleted, false);
+  // Remaining 7 categories posted once: 9 seeded + 7 = 16, 3 deleted.
+  assert.equal(guild._sent.length, 16);
+  assert.equal(guild._sent.filter(m => !m.deleted && m.author.id === 'bot1'
+    && sr.classifyPanelMessage(m)).length, 10, 'exactly one panel per category');
+  assert.match(ix.replies[0].content, /Removed 3 duplicate panels/);
+  // Re-run: still one of each, nothing new posted or deleted.
+  await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
+  assert.equal(guild._sent.length, 16);
+  assert.equal(guild._sent.filter(m => m.deleted).length, 3);
+});
+
+test('classify: buttons decisive, title+banner fallback, mixed/unknown never', () => {
+  const guild = fakeGuild();
+  const smoke = guild._seed(sr.panelPayload(sr.panelByKey('smoke')));
+  assert.equal(sr.classifyPanelMessage(smoke), 'smoke');
+  const titleBanner = { embeds: [{ title: '💨 Smoke Roles', image: { url: 'https://cdn/smoke-roles.jpg' } }],
+    components: [], attachments: [] };
+  assert.equal(sr.classifyPanelMessage(titleBanner), 'smoke');
+  const titleOnly = { embeds: [{ title: '💨 Smoke Roles' }], components: [], attachments: [] };
+  assert.equal(sr.classifyPanelMessage(titleOnly), null);
+  const mixed = guild._seed({ embeds: [], components: [
+    { components: [{ customId: 'swamproles:toggle:smoke:0' }, { customId: 'swamproles:toggle:vibe:0' }] }] });
+  assert.equal(sr.classifyPanelMessage(mixed), null);
+  const unknown = guild._seed({ embeds: [], components: [
+    { components: [{ customId: 'quest:claim' }] }] });
+  assert.equal(sr.classifyPanelMessage(unknown), null);
+  assert.equal(sr.classifyPanelMessage({ content: 'hi', embeds: [], components: [] }), null);
 });
 
 test('stale panels saved in CROC-THRONE repost fresh in king-coms-and-roles', async () => {
