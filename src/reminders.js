@@ -28,25 +28,76 @@ function ensure(store) {
   if (!r.sent || typeof r.sent !== 'object') r.sent = {};
   return r;
 }
+function normalizeName(value) {
+  return String(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+}
+function nameTokens(value) {
+  const raw = String(value).normalize('NFKD').replace(/\p{M}/gu, '');
+  const tokens = [];
+  for (const chunk of raw.match(/[\p{L}\p{N}]+/gu) || []) {
+    // Split decorations glued to the name: lucky123, 123lucky, LuckyDog.
+    const split = chunk
+      .replace(/([\p{Ll}\p{N}])([\p{Lu}])/gu, '$1 $2')
+      .replace(/([\p{Lu}]+)([\p{Lu}][\p{Ll}])/gu, '$1 $2')
+      .replace(/([\p{L}])([\p{N}])/gu, '$1 $2')
+      .replace(/([\p{N}])([\p{L}])/gu, '$1 $2');
+    tokens.push(...split.toLowerCase().split(/\s+/).filter(Boolean));
+  }
+  return tokens;
+}
+function valueMatches(value, name) {
+  if (typeof value !== 'string' || !value) return false;
+  const n = normalizeName(name);
+  if (nameTokens(value).includes(n)) return true;
+  const compact = normalizeName(value).replace(/[^\p{L}\p{N}]/gu, '');
+  // Common username decoration, e.g. xXluckyXx / xxdillon. This is still
+  // boundary-anchored: unlucky and luckyy do not match.
+  return new RegExp(`^x+${n}x*$|^${n}x+$`).test(compact);
+}
 function matches(member, name) {
-  const n = name.toLowerCase();
   const vals = [member.user && member.user.username, member.user && member.user.globalName, member.displayName, member.nickname];
-  return vals.some(v => typeof v === 'string' && v.toLowerCase() === n);
+  return vals.some(v => valueMatches(v, name));
+}
+function memberList(collection) {
+  if (!collection) return [];
+  if (Array.isArray(collection)) return collection;
+  if (typeof collection.values === 'function') return [...collection.values()];
+  return [];
 }
 async function resolveRecipients(store, guild) {
   const r = ensure(store);
   const missing = RECIPIENTS.filter(name => !r.recipients[name] || !r.recipients[name].userId);
-  if (missing.length && guild) {
-    let members = guild.members && guild.members.cache ? [...guild.members.cache.values()] : [];
-    const find = (name) => members.find(m => matches(m, name));
-    if (missing.some(name => !find(name)) && guild.members && guild.members.fetch) {
-      try { const fetched = await guild.members.fetch(); members = [...fetched.values()]; } catch { /* cache only */ }
+  if (missing.length && guild && guild.members) {
+    const byId = new Map();
+    const add = (members) => {
+      for (const m of memberList(members)) {
+        const id = m && (m.id || (m.user && m.user.id));
+        if (id) byId.set(String(id), m);
+      }
+    };
+    add(guild.members.cache);
+    if (typeof guild.members.search === 'function') {
+      for (const name of missing) {
+        try { add(await guild.members.search({ query: name, limit: 10 })); } catch { /* cache/fetch below */ }
+      }
     }
+    if (typeof guild.members.fetch === 'function') {
+      try { add(await guild.members.fetch()); } catch { /* cache/search only */ }
+    }
+    const members = [...byId.values()];
+    const candidates = {};
+    for (const name of missing) candidates[name] = members.filter(m => matches(m, name));
+    let changed = false;
     for (const name of missing) {
-      const m = find(name);
-      if (m) r.recipients[name] = { userId: m.id || m.user.id, username: m.user.username, resolvedAt: Date.now() };
+      if (candidates[name].length !== 1) continue; // ambiguous or absent: resolve nobody
+      const m = candidates[name][0];
+      const userId = String(m.id || m.user.id);
+      // One account matching both names is ambiguous too.
+      if (missing.some(other => other !== name && candidates[other].some(x => String(x.id || x.user.id) === userId))) continue;
+      r.recipients[name] = { userId, username: m.user && m.user.username, resolvedAt: Date.now() };
+      changed = true;
     }
-    if (missing.some(name => r.recipients[name])) store.save();
+    if (changed) store.save();
   }
   return r.recipients;
 }
@@ -101,4 +152,4 @@ async function reminderSweep({ store, guild, now = new Date(), fetchUser, log = 
   }
   return done;
 }
-module.exports = { RECIPIENTS, TZ, IMAGE, easternParts, isDue, matches, resolveRecipients, reminderPayload, reminderSweep };
+module.exports = { RECIPIENTS, TZ, IMAGE, easternParts, isDue, matches, valueMatches, resolveRecipients, reminderPayload, reminderSweep };
