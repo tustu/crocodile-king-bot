@@ -16,19 +16,19 @@ const panelPost = require('./panelpost');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'christmas');
 const DECORATIONS = [
-  { id: 'gator', name: 'Gator', emoji: '🐊', file: 'gator.jpg',
+  { id: 'gator', name: 'Gator', emoji: '🐊', file: 'gator.jpg', crop: [0.195, 0.060, 0.725, 0.520],
     line: 'Save this little gator a spot on your tree.' },
-  { id: 'frog-picker', name: 'Frog Picker', emoji: '🐸', file: 'frog-picker.jpg',
+  { id: 'frog-picker', name: 'Frog Picker', emoji: '🐸', file: 'frog-picker.jpg', crop: [0.200, 0.065, 0.785, 0.515],
     line: 'Save this little picker a spot on your tree.' },
-  { id: 'firefly-lantern', name: 'Firefly Lantern', emoji: '🏮', file: 'firefly-lantern.jpg',
+  { id: 'firefly-lantern', name: 'Firefly Lantern', emoji: '🏮', file: 'firefly-lantern.jpg', crop: [0.270, 0.090, 0.730, 0.520],
     line: 'A little bayou light for your Christmas night.' },
-  { id: 'glowshrooms', name: 'Glowshrooms', emoji: '🍄', file: 'glowshrooms.jpg',
+  { id: 'glowshrooms', name: 'Glowshrooms', emoji: '🍄', file: 'glowshrooms.jpg', crop: [0.215, 0.080, 0.785, 0.525],
     line: 'Let these glowshrooms light up your tree.' },
-  { id: 'moonshine-jug', name: 'Moonshine Jug', emoji: '🏺', file: 'moonshine-jug.jpg',
+  { id: 'moonshine-jug', name: 'Moonshine Jug', emoji: '🏺', file: 'moonshine-jug.jpg', crop: [0.315, 0.080, 0.685, 0.520],
     line: 'A little Christmas shine from the bayou.' },
-  { id: 'rabbit', name: 'Rabbit', emoji: '🐇', file: 'rabbit.jpg',
+  { id: 'rabbit', name: 'Rabbit', emoji: '🐇', file: 'rabbit.jpg', crop: [0.210, 0.070, 0.790, 0.515],
     line: 'Save this little rabbit a spot on your tree.' },
-  { id: 'snowy-heron', name: 'Snowy Heron', emoji: '🦢', file: 'snowy-heron.jpg',
+  { id: 'snowy-heron', name: 'Snowy Heron', emoji: '🦢', file: 'snowy-heron.jpg', crop: [0.230, 0.090, 0.770, 0.525],
     line: 'Save this snowy heron a spot on your tree.' },
 ];
 const decorationById = (id) => DECORATIONS.find(d => d.id === id) || null;
@@ -73,6 +73,17 @@ function claimPick(t, { userId, username, decoration, date }) {
   return { ok: true, index: idx, decoration: deco, full: isFull(t) };
 }
 
+
+/** Contain-fit: source crop box (fractions) holding the WHOLE ornament,
+ *  destination size scaled so the box corners sit inside radius r. */
+function ornamentFit(deco, imgW, imgH, r) {
+  const [x0, y0, x1, y1] = deco.crop || [0.2, 0.06, 0.8, 0.52];
+  const sx = x0 * imgW, sy = y0 * imgH, sw = (x1 - x0) * imgW, sh = (y1 - y0) * imgH;
+  // destination px per source px, box corners within circle (background corners may clip, ornament does not):
+  const k = (r * 1.18) / (Math.hypot(sw, sh) / 2);
+  return { sx, sy, sw, sh, dw: sw * k, dh: sh * k };
+}
+
 /* ---------------- rendering ---------------- */
 const imageCache = new Map();
 async function assetImage(file) {
@@ -94,12 +105,23 @@ async function renderTree(t, { size = 1024 } = {}) {
   const r = size * 0.052;
   for (let i = 0; i < SPOTS; i++) {
     const spot = spots[i];
-    if (!spot) continue;
-    const deco = decorationById(spot.decoration);
-    if (!deco) continue;
-    const img = await assetImage(deco.file);
+    const deco = spot ? decorationById(spot.decoration) : null;
     const [hx, hy] = HOOKS[i];
     const cx = hx * size, cy = hy * size + r + size * 0.012;
+    if (!deco) {
+      // Empty gold circle hanging on the hook until a member picks.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(245,197,24,.95)'; ctx.lineWidth = Math.max(2, size * 0.003);
+      ctx.beginPath(); ctx.moveTo(cx, hy * size); ctx.lineTo(cx, cy - r); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7);
+      ctx.fillStyle = 'rgba(6,24,16,.45)'; ctx.fill();
+      ctx.strokeStyle = '#f5c518'; ctx.lineWidth = Math.max(3, size * 0.005); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,72,0,.9)'; ctx.lineWidth = Math.max(1, size * 0.0016);
+      ctx.beginPath(); ctx.arc(cx, cy, r + size * 0.004, 0, 7); ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+    const img = await assetImage(deco.file);
     // string from hook to ornament
     ctx.save();
     ctx.strokeStyle = 'rgba(245,197,24,.95)'; ctx.lineWidth = Math.max(2, size * 0.003);
@@ -107,11 +129,15 @@ async function renderTree(t, { size = 1024 } = {}) {
     ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = size * 0.012; ctx.shadowOffsetY = size * 0.006;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = '#111827'; ctx.fill();
     ctx.restore();
-    // circular crop of the ornament (top-centre of the exact art)
+    // Whole ornament contain-fit inside the gold circle: per-decoration
+    // crop box holds the full ornament, scaled so its corners stay
+    // inside the circle - nothing clipped by the ring.
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
-    const sr = img.width * 0.255, scx = img.width * 0.5, scy = img.height * 0.27;
-    ctx.drawImage(img, scx - sr, scy - sr, sr * 2, sr * 2, cx - r, cy - r, r * 2, r * 2);
+    ctx.fillStyle = '#0b1f14'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    const fit = ornamentFit(deco, img.width, img.height, r);
+    ctx.drawImage(img, fit.sx, fit.sy, fit.sw, fit.sh,
+      cx - fit.dw / 2, cy - fit.dh / 2, fit.dw, fit.dh);
     ctx.restore();
     ctx.save();
     ctx.strokeStyle = '#f5c518'; ctx.lineWidth = Math.max(3, size * 0.005);
@@ -267,7 +293,7 @@ async function handleTreeComponent(ctx, interaction) {
 }
 module.exports = {
   DECORATIONS, HOOKS, SPOTS, decorationById, halifaxDate, treeOf,
-  filledCount, isFull, newTreeState, claimPick, renderTree,
+  filledCount, isFull, newTreeState, claimPick, renderTree, ornamentFit,
   treePayload, galleryPayload, confirmPayload, refreshTreeMessage,
   handleStartCommand, handleTreeComponent,
 };
