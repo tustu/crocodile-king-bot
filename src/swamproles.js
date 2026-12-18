@@ -1,8 +1,12 @@
 'use strict';
 /** /setswamproles - ADDITIVE module, nothing existing replaced.
- * Admin/mod posts+pins the Swamp role panels ONLY in the set king
- * channel (config.kingChannelId, the King's commands channel).
- * Unset = ephemeral notice, posts nowhere, never a chat fallback.
+ * Admin/mod posts+pins the Swamp role panels ONLY in the channel
+ * named king-coms-and-roles (owner screenshot, under Swamp
+ * Factions - a separate channel from CROC-THRONE, which is the
+ * saved config.kingChannelId). Resolved by normalized channel
+ * name from the guild channel list, preferred over kingChannelId;
+ * not found = ephemeral notice, posts nowhere, NEVER a throne /
+ * kingChannelId / chat fallback.
  * Re-run edits each panel in place, no duplicates. Banner image on
  * top of each panel, role buttons underneath; a click toggles that
  * role on the clicker only, ephemeral confirm. Roles are adopted by
@@ -107,6 +111,60 @@ function stateOf(ctx) {
   if (!ctx.store.data.swampRoles.panels) ctx.store.data.swampRoles.panels = {};
   return ctx.store.data.swampRoles;
 }
+/** "📄・king-coms-and-roles" / "King Coms and Roles" /
+ *  "king's coms and roles" all normalize to the same key. */
+function normalizeChannelName(name) {
+  return String(name || '')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+const TARGET_CHANNEL_KEYS = new Set([
+  'king coms and roles', 'kings coms and roles',
+  'king comms and roles', 'kings comms and roles',
+]);
+function isTargetChannelName(name) {
+  return TARGET_CHANNEL_KEYS.has(normalizeChannelName(name));
+}
+function channelListValues(list) {
+  if (!list) return [];
+  if (Array.isArray(list)) return list;
+  if (typeof list.values === 'function') {
+    try { return [...list.values()]; } catch { return []; }
+  }
+  if (typeof list[Symbol.iterator] === 'function') {
+    try { return [...list].map(x => (Array.isArray(x) ? x[1] : x)); } catch { return []; }
+  }
+  return [];
+}
+/** Resolve king-coms-and-roles by name. Fetches the guild channel
+ *  list (cache alone can miss a renamed/new channel), merges cache,
+ *  exact normalized-name match only. config.kingChannelId
+ *  (CROC-THRONE) is never used as a fallback. Returns channel|null. */
+async function resolveSwampRolesChannel(guild) {
+  if (!guild || !guild.channels) return null;
+  const byId = new Map();
+  const add = (ch) => { if (ch && ch.id && !byId.has(String(ch.id))) byId.set(String(ch.id), ch); };
+  if (typeof guild.channels.fetch === 'function') {
+    try { channelListValues(await guild.channels.fetch()).forEach(add); }
+    catch { /* fall through to cache */ }
+  }
+  channelListValues(guild.channels.cache).forEach(add);
+  const matches = [...byId.values()].filter(ch =>
+    isTargetChannelName(ch.name)
+    // Text/announcement only when the type is known (0/5); a
+    // category/voice/forum with this name is not the panel home.
+    && (ch.type === undefined || ch.type === null || ch.type === 0 || ch.type === 5));
+  if (!matches.length) return null;
+  matches.sort((a, b) =>
+    (String(b.name).trim().toLowerCase() === 'king-coms-and-roles')
+      - (String(a.name).trim().toLowerCase() === 'king-coms-and-roles')
+    || ((a.position ?? 0) - (b.position ?? 0)));
+  return matches[0];
+}
 function buttonLabel(label) {
   const s = String(label);
   return s.length <= 80 ? s : s.slice(0, 79) + '…';
@@ -171,9 +229,15 @@ function hierarchyProblem(guild, role) {
 async function handleSetSwampRolesCommand(ctx, interaction) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
   if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — posting the Swamp Roles is crown business.');
-  const channelId = ctx.config && ctx.config.kingChannelId;
-  if (!channelId) return eph('No king channel is set in the saved setup, so the Swamp Roles post nowhere.');
+  /* king-coms-and-roles by NAME only. kingChannelId is CROC-THRONE -
+   * a different channel; never fall back to it. */
+  const target = await resolveSwampRolesChannel(interaction.guild);
+  if (!target) return eph('Could not find the **king-coms-and-roles** channel in this server, so the Swamp Roles post nowhere. Nothing was posted in CROC-THRONE.');
+  const channelId = String(target.id);
   const state = stateOf(ctx);
+  state.channelId = channelId;
+  state.channelName = target.name || 'king-coms-and-roles';
+  ctx.store.save();
   const done = [], failed = [];
   for (const panel of PANELS) {
     const saved = state.panels[panel.key];
@@ -204,7 +268,7 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
     else done.push(`${label} ${r.status === 'refreshed' ? 'refreshed' : 'posted + pinned'}`);
   }
   const parts = [];
-  if (done.length) parts.push(`👑 Swamp Roles in the king's commands channel: ${done.join(' · ')}.`);
+  if (done.length) parts.push(`👑 Swamp Roles in <#${channelId}> (king-coms-and-roles): ${done.join(' · ')}.`);
   if (failed.length) parts.push(`Could not post: ${failed.join(' · ')}`);
   return eph(parts.join('\n') || 'Nothing posted.');
 }
@@ -233,4 +297,5 @@ async function handleSwampRolesComponent(ctx, interaction) {
     : `**${def.label}** is yours. Wear it royal. 👑`);
 }
 module.exports = { PANELS, panelByKey, panelPayload, ensureRole, stateOf,
+  normalizeChannelName, isTargetChannelName, resolveSwampRolesChannel,
   handleSetSwampRolesCommand, handleSwampRolesComponent };
