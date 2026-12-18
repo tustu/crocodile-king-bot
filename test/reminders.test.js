@@ -82,3 +82,57 @@ test('unresolved recipient: no stamp, sends later same day once found', async ()
   await rem.reminderSweep({ store, guild: guild([member('1', 'Lucky', sent), member('2', 'dillon', sent)]), now: new Date('2026-12-18T15:00:00Z') });
   assert.deepEqual(sent.map(s => s.id).sort(), ['1', '2']);
 });
+
+test('recipient matching: normalized tokens/decorations, not embedded words', () => {
+  for (const v of ['lucky', 'Lucky123', '123lucky', 'xXluckyXx', 'xxLucky', 'Lucky_xX', '🐊 Lucky 🐊', "Lucky's", 'LuckyDog']) {
+    assert.equal(rem.valueMatches(v, 'lucky'), true, v);
+  }
+  for (const v of ['unlucky', 'luckyy', 'theluckyone', 'luck', 'dillon']) {
+    assert.equal(rem.valueMatches(v, 'lucky'), false, v);
+  }
+  assert.equal(rem.valueMatches("Dillon's Dog", 'dillon'), true);
+  assert.equal(rem.valueMatches('xXdillonXx', 'dillon'), true);
+});
+
+test('resolution: search + cache + fetch merged, exactly one candidate only', async () => {
+  const sent = []; const searches = [];
+  const lucky = member('10', 'xXluckyXx', sent);
+  const dillon = member('20', 'someone', sent, "Dillon's");
+  const cache = new Map([[dillon.id, dillon]]);
+  const fetched = new Map([[lucky.id, lucky], [dillon.id, dillon], ['30', member('30', 'unlucky', sent)]]);
+  const g = { members: {
+    cache,
+    search: async (opts) => { searches.push(opts); return new Map(opts.query === 'lucky' ? [[lucky.id, lucky]] : []); },
+    fetch: async () => fetched,
+  } };
+  const store = fakeStore();
+  const recipients = await rem.resolveRecipients(store, g);
+  assert.deepEqual(searches, [{ query: 'lucky', limit: 10 }, { query: 'dillon', limit: 10 }]);
+  assert.equal(recipients.lucky.userId, '10');
+  assert.equal(recipients.dillon.userId, '20');
+});
+
+test('resolution: ambiguous candidates resolve nobody for that name', async () => {
+  const sent = [];
+  const members = [member('1', 'lucky123', sent), member('2', 'xXluckyXx', sent), member('3', 'dillon', sent)];
+  const store = fakeStore();
+  const recipients = await rem.resolveRecipients(store, guild(members));
+  assert.equal(recipients.lucky, undefined);
+  assert.equal(recipients.dillon.userId, '3');
+  assert.deepEqual(await rem.reminderSweep({ store, guild: guild(members), now: new Date('2026-12-18T12:30:00Z') }), ['dillon']);
+  assert.deepEqual(sent.map(s => s.id), ['3']);
+});
+
+test('resolution: search-only candidate is captured when fetch/cache miss it', async () => {
+  const sent = [];
+  const lucky = member('10', 'lucky.777', sent);
+  const dillon = member('20', 'dillon', sent);
+  const g = { members: {
+    cache: new Map([[dillon.id, dillon]]),
+    search: async ({ query }) => new Map(query === 'lucky' ? [[lucky.id, lucky]] : []),
+    fetch: async () => new Map([[dillon.id, dillon]]),
+  } };
+  const recipients = await rem.resolveRecipients(fakeStore(), g);
+  assert.equal(recipients.lucky.userId, '10');
+  assert.equal(recipients.dillon.userId, '20');
+});
