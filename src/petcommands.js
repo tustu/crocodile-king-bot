@@ -10,7 +10,11 @@
  * owner's sent Moss hatchling art for a gator at dusk), gentle
  * pan/zoom + fireflies/sparkles, one-line caption.
  * Persisted on the pet record: pet.watch { habits, journal,
- * lastSightingAt, lastMood, lastActivity }. Nothing else is touched.
+ * lastSightingAt, lastMood, lastActivity, care }. Nothing else touched.
+ * Care (owner 2026-12-18): feed/wash/play/sleep buttons + subs, each a
+ * looping GIF (feed = food bowl, pet eating from it). Free care - the
+ * existing /profile pet feed is free and only stamps pet.fedAt, which
+ * /pet feed also stamps (no double charge, no items).
  * All replies ephemeral - no channel posts, no DMs, no spam.
  * Activity/habit/caption/call lines are builder-written (flagged).
  */
@@ -47,6 +51,23 @@ const ACTIVITIES = {
 };
 const TOD_LABEL = { dawn: 'at dawn', day: 'by day', dusk: 'at dusk', night: 'at night' };
 
+/* care actions (builder-written captions, flagged) */
+const CARE = {
+  feed: { label: '🍖 Feed', mood: 'eating', journal: 'You filled the bowl and {name} ate every bite.',
+    effects: { hunger: -45, happiness: 8 },
+    captions: { gator: '{name} chomps happily from the food bowl.', firefly: '{name} sips sweet nectar from the little bowl.', frog: '{name} snaps up dinner from the food bowl.' } },
+  wash: { label: '🫧 Wash', mood: 'happy', journal: 'You washed {name} until the bubbles popped.',
+    effects: { cleanliness: 50, happiness: 5 },
+    captions: { gator: '{name} gets bubbly, then rinsed under the shower.', firefly: '{name} sparkles through bubbles, then a gentle shower.', frog: '{name} soaks in foam, then showers it all off.' } },
+  play: { label: '🎾 Play', mood: 'happy', journal: 'You threw raw meat and {name} raced the track to fetch it.',
+    effects: { happiness: 35, energy: -15, hunger: 10 },
+    captions: { gator: '{name} races the track to fetch the raw meat.', firefly: '{name} zooms down the track after the raw meat.', frog: '{name} hops the straight track to fetch the meat.' } },
+  sleep: { label: '🌙 Sleep', mood: 'sleeping', journal: 'You tucked {name} into its pet bed for the night.',
+    effects: { energy: 55, happiness: 5, hunger: 5 },
+    captions: { gator: '{name} curls up in its pet bed, dreaming of fireflies.', firefly: '{name} curls up in its pet bed, light dimming low.', frog: '{name} curls up in its pet bed, throat puffing slow.' } },
+};
+const CARE_IDS = Object.keys(CARE);
+
 function halifaxHour(now = Date.now()) {
   return Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now)));
 }
@@ -64,12 +85,53 @@ function activityFor(speciesId, tod) {
 function fill(text, name) { return String(text).replaceAll('{name}', name); }
 function seenWord(n) { return n === 1 ? 'Seen once' : n === 2 ? 'Seen twice' : `Seen ${n} times`; }
 
-function ensureWatch(pet) {
+function ensureWatch(pet, now = Date.now()) {
   if (!pet.watch || typeof pet.watch !== 'object') pet.watch = {};
   const w = pet.watch;
   if (!w.habits || typeof w.habits !== 'object') w.habits = {};
   if (!Array.isArray(w.journal)) w.journal = [];
+  if (!w.care || typeof w.care !== 'object') w.care = {};
+  const c = w.care;
+  for (const [k, d] of [['hunger', 40], ['cleanliness', 70], ['happiness', 70], ['energy', 80]]) {
+    if (!Number.isFinite(c[k])) c[k] = d;
+  }
+  if (!Number.isFinite(c.updatedAt)) c.updatedAt = now;
   return w;
+}
+const clampStat = (n) => Math.max(0, Math.min(100, Math.round(n)));
+/** Care stats with gentle time decay applied (hunger rises, rest fall). */
+function careStats(pet, now = Date.now()) {
+  const c = ensureWatch(pet, now).care;
+  const hours = Math.max(0, (now - c.updatedAt) / 3600000);
+  if (hours > 0) {
+    c.hunger = clampStat(c.hunger + hours * 4);
+    c.cleanliness = clampStat(c.cleanliness - hours * 2);
+    c.happiness = clampStat(c.happiness - hours * 1.5);
+    c.energy = clampStat(c.energy - hours * 3);
+    c.updatedAt = now;
+  }
+  return c;
+}
+function careLine(pet, now = Date.now()) {
+  const c = careStats(pet, now);
+  const bar = (n) => '▰'.repeat(Math.round(n / 20)) + '▱'.repeat(5 - Math.round(n / 20));
+  return `🍖 Hunger ${bar(c.hunger)} · 🫧 Clean ${bar(c.cleanliness)}\n💚 Happy ${bar(c.happiness)} · ⚡ Energy ${bar(c.energy)}`;
+}
+/** Apply one care action: stats (capped), mood, journal, sighting. */
+function applyCare(pet, careId, now = Date.now()) {
+  const care = CARE[careId];
+  if (!care) return null;
+  const w = ensureWatch(pet, now);
+  const c = careStats(pet, now);
+  for (const [k, d] of Object.entries(care.effects)) c[k] = clampStat(c[k] + d);
+  c.updatedAt = now;
+  if (careId === 'feed') pet.fedAt = now; // same free stamp as /profile pet feed
+  w.journal.push({ at: now, habit: `care-${careId}`, text: fill(care.journal, pet.name) });
+  if (w.journal.length > JOURNAL_CAP) w.journal = w.journal.slice(-JOURNAL_CAP);
+  w.lastSightingAt = now;
+  w.lastActivity = `care-${careId}`;
+  w.lastMood = care.mood;
+  return c;
 }
 /** Record a sighting: unlock/count the habit, journal it, stamp mood. */
 function recordSighting(pet, act, now = Date.now(), mood = null) {
@@ -148,6 +210,179 @@ async function watchGif(pet, act, mood = 'happy') {
   return gif;
 }
 
+/* ---------------- care GIFs (drawn overlay scenes) ---------------- */
+async function careGif(pet, careId) {
+  const care = CARE[careId];
+  const key = `care:${pet.species}:${careId}`;
+  if (gifCache.has(key)) return gifCache.get(key);
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const W = 480, H = 320, BAR = 44, sceneH = H - BAR;
+  const tod = careId === 'sleep' ? 'night' : timeOfDay();
+  const sprite = await loadImage(fs.readFileSync(petsLib.petSpritePath(pet.species, care.mood)));
+  const habitat = await loadImage(fs.readFileSync(petsLib.habitatPath('bayou', tod))).catch(() => null);
+  const sky = { dawn: ['#2b1a3a', '#7a3b2e'], day: ['#173d2a', '#2e6b46'], dusk: ['#1d1030', '#5a2a4a'], night: ['#060a1c', '#10203a'] }[tod];
+  const frames = [];
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    const t = i / N, ph = t * Math.PI * 2;
+    const canvas = createCanvas(W, H);
+    const c = canvas.getContext('2d');
+    const grad = c.createLinearGradient(0, 0, 0, sceneH);
+    grad.addColorStop(0, sky[0]); grad.addColorStop(1, sky[1]);
+    c.fillStyle = grad; c.fillRect(0, 0, W, sceneH);
+    if (habitat) c.drawImage(habitat, 0, sceneH - 90, W, 90);
+    // pet position/size per care scene
+    let size = 170, px = W / 2 - size / 2, py = sceneH - size - 26;
+    if (careId === 'feed') { // dips toward the bowl in front
+      const dip = Math.max(0, Math.sin(ph));
+      px += dip * 34; py += dip * 26;
+    } else if (careId === 'wash') { px += Math.sin(ph * 4) * 7; py += Math.abs(Math.sin(ph * 2)) * -8; }
+    else if (careId === 'play') { // straight race track: run left -> finish line
+      size = 128; px = 6 + t * (W - size - 66); py = sceneH - size - 30 - Math.abs(Math.sin(ph * 5)) * 16;
+    }
+    else if (careId === 'sleep') { // curled up small in the pet bed
+      size = 132 + Math.sin(ph) * 5; px = W / 2 - size / 2; py = sceneH - size - 34;
+    }
+    if (careId === 'sleep') {
+      // pet bed: cushion base + raised rim behind the curled pet
+      c.fillStyle = '#4a2c5a'; c.beginPath(); c.ellipse(W / 2, sceneH - 40, 158, 42, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#6b4182'; c.beginPath(); c.ellipse(W / 2, sceneH - 48, 146, 36, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#8a5aa8'; c.beginPath(); c.ellipse(W / 2, sceneH - 52, 118, 27, 0, 0, Math.PI * 2); c.fill();
+    }
+    if (careId === 'play') {
+      // straight race track with lanes + checkered finish line
+      c.fillStyle = '#7a4a2e'; c.fillRect(0, sceneH - 58, W, 58);
+      c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 3; c.setLineDash([16, 12]);
+      for (const ly of [sceneH - 40, sceneH - 18]) { c.beginPath(); c.moveTo(0, ly); c.lineTo(W, ly); c.stroke(); }
+      c.setLineDash([]);
+      for (let r = 0; r < 6; r++) for (let q = 0; q < 2; q++) {
+        c.fillStyle = (r + q) % 2 ? '#111' : '#fff';
+        c.fillRect(W - 44 + q * 14, sceneH - 58 + r * 10, 14, 10);
+      }
+      // raw meat waiting past the finish line (fetch target)
+      const mx = W - 26, my = sceneH - 78;
+      c.fillStyle = '#b03040'; c.beginPath(); c.ellipse(mx, my, 24, 15, -0.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#d86070'; c.beginPath(); c.ellipse(mx - 3, my - 3, 15, 9, -0.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#f3e2c7'; c.beginPath(); c.arc(mx + 20, my - 10, 6, 0, Math.PI * 2); c.fill();
+      c.fillRect(mx + 8, my - 13, 13, 6);
+    }
+    c.imageSmoothingEnabled = false;
+    if (careId === 'sleep') { // slight curl tilt
+      c.save(); c.translate(px + size / 2, py + size / 2); c.rotate(-0.14);
+      c.drawImage(sprite, -size / 2, -size / 2, size, size); c.restore();
+    } else c.drawImage(sprite, px, py, size, size);
+    c.imageSmoothingEnabled = true;
+    const cx = px + size / 2, cy = py + size / 2;
+    if (careId === 'feed') {
+      // food bowl in front of the pet, food disappearing as it eats
+      const bx = W / 2 + 118, by = sceneH - 34;
+      c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(bx, by + 16, 62, 10, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#8a4b2a'; c.beginPath(); c.ellipse(bx, by, 60, 17, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#c97b3f'; c.beginPath(); c.ellipse(bx, by - 3, 54, 14, 0, 0, Math.PI * 2); c.fill();
+      const bites = 7 - Math.floor(t * 6); // food pieces vanish over the loop
+      c.fillStyle = '#e8b34b';
+      for (let f = 0; f < bites; f++) {
+        c.beginPath(); c.arc(bx - 34 + (f % 4) * 21, by - 8 - Math.floor(f / 4) * 9, 8, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = '#6e3a1e'; c.beginPath(); c.ellipse(bx, by + 8, 46, 13, 0, 0, Math.PI); c.fill();
+      // hearts float up
+      c.fillStyle = 'rgba(255,120,160,0.9)'; c.font = '20px sans-serif'; c.textAlign = 'center';
+      for (let f = 0; f < 3; f++) {
+        const hy = cy - 60 - ((i * 9 + f * 34) % 70);
+        c.fillText('♥', cx + 44 + f * 26 + Math.sin(ph + f) * 6, hy);
+      }
+    } else if (careId === 'wash') {
+      if (t < 0.5) {
+        // first: bubbles and foam all over the pet
+        c.fillStyle = 'rgba(240,250,255,0.95)';
+        for (let f = 0; f < 12; f++) {
+          const fx = cx - 66 + (f % 5) * 32 + Math.sin(ph * 2 + f) * 4;
+          const fy = py + 22 + Math.floor(f / 5) * 38;
+          c.beginPath(); c.arc(fx, fy, 14 - (f % 3) * 3, 0, Math.PI * 2); c.fill();
+        }
+        c.strokeStyle = 'rgba(190,230,255,0.9)'; c.lineWidth = 2;
+        for (let f = 0; f < 16; f++) {
+          const fx = ((f * 83 + i * 5) % W);
+          const fy = sceneH - 20 - ((i * 16 + f * 29) % (sceneH - 60));
+          c.beginPath(); c.arc(fx, fy, 4 + (f % 4) * 2.4, 0, Math.PI * 2); c.stroke();
+        }
+      } else {
+        // then: water shower rinses the foam away
+        const rinse = (t - 0.5) * 2;
+        c.strokeStyle = '#9fb6c4'; c.lineWidth = 8;
+        c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, 30); c.stroke();
+        c.fillStyle = '#c7d8e2'; c.beginPath();
+        c.moveTo(cx - 44, 52); c.lineTo(cx + 44, 52); c.lineTo(cx + 18, 28); c.lineTo(cx - 18, 28); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(140,205,255,0.85)'; c.lineWidth = 3;
+        for (let f = 0; f < 11; f++) {
+          const fx = cx - 52 + f * 10.5;
+          const off = (i * 22 + f * 13) % 34;
+          for (let d = 0; d < 4; d++) {
+            const fy = 58 + off + d * 42;
+            if (fy < py + size - 6) { c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx - 3, fy + 20); c.stroke(); }
+          }
+        }
+        c.fillStyle = 'rgba(240,250,255,0.9)';
+        const left = Math.round(9 * (1 - rinse));
+        for (let f = 0; f < left; f++) {
+          c.beginPath(); c.arc(cx - 58 + (f % 5) * 29, py + 30 + Math.floor(f / 5) * 36, 11, 0, Math.PI * 2); c.fill();
+        }
+        c.fillStyle = 'rgba(160,215,255,0.95)';
+        for (let f = 0; f < 10; f++) {
+          const a = ph * 3 + f * 0.63;
+          c.beginPath(); c.arc(cx + Math.cos(a) * 92, sceneH - 22 + Math.sin(a) * 10, 3, 0, Math.PI * 2); c.fill();
+        }
+      }
+    } else if (careId === 'play') {
+      c.fillStyle = 'rgba(230,205,170,0.75)';
+      for (let f = 0; f < 5; f++) {
+        c.beginPath(); c.arc(px + 8 - f * 13, sceneH - 30 - (f % 2) * 9, 6 + f * 2, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = 'rgba(255,236,150,0.9)';
+      for (let f = 0; f < 8; f++) {
+        c.beginPath(); c.arc(((f * 97 + i * 23) % W), 26 + ((f * 41) % 80), 2.4, 0, Math.PI * 2); c.fill();
+      }
+      if (t > 0.82) {
+        c.fillStyle = 'rgba(255,120,160,0.95)'; c.font = '22px sans-serif'; c.textAlign = 'center';
+        c.fillText('♥', W - 30, sceneH - 112); c.fillText('♥', W - 58, sceneH - 96);
+      }
+    } else if (careId === 'sleep') {
+      // blanket tucked over the curled pet in its bed
+      c.fillStyle = '#2e6b46';
+      c.beginPath(); c.ellipse(cx, py + size - 26, 84, 34, 0, 0, Math.PI); c.fill();
+      c.fillStyle = '#3f8a5c';
+      c.beginPath(); c.ellipse(cx, py + size - 30, 84, 30, 0, 0, Math.PI); c.fill();
+      c.fillStyle = 'rgba(4,6,24,0.38)'; c.fillRect(0, 0, W, sceneH);
+      c.fillStyle = '#f7e7a8'; c.beginPath(); c.arc(W - 66, 52, 26, 0, Math.PI * 2); c.fill();
+      c.fillStyle = sky[0]; c.beginPath(); c.arc(W - 50, 44, 22, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,220,0.9)';
+      for (let f = 0; f < 22; f++) {
+        c.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(ph + f * 1.9));
+        c.beginPath(); c.arc((f * 89) % W, 18 + ((f * 47) % 110), 1.8, 0, Math.PI * 2); c.fill();
+      }
+      c.globalAlpha = 1;
+      c.fillStyle = '#cfe3ff'; c.textAlign = 'center';
+      for (let f = 0; f < 3; f++) {
+        const rise = (i * 8 + f * 30) % 84;
+        c.font = `700 ${15 + f * 7 + Math.floor(rise / 14)}px sans-serif`;
+        c.fillText('Z', cx + 66 + rise * 0.35, cy - 52 - rise);
+      }
+    }
+    // caption bar
+    c.fillStyle = '#0d2018'; c.fillRect(0, H - BAR, W, BAR);
+    c.fillStyle = '#f5e9c9'; c.font = '600 17px sans-serif'; c.textAlign = 'left';
+    const sp = petsLib.speciesById(pet.species);
+    c.fillText(`${pet.name}  /  ${(sp ? sp.name : pet.species).toUpperCase()}`, 14, H - BAR + 19);
+    c.fillStyle = '#cfe3c8'; c.font = '15px sans-serif';
+    c.fillText(fill(care.captions[pet.species] || care.captions.gator, pet.name).slice(0, 64), 14, H - BAR + 38);
+    frames.push({ data: c.getImageData(0, 0, W, H).data, delay: 50 });
+  }
+  const gif = encodeGif(W, H, frames);
+  if (gifCache.size > 24) gifCache.clear();
+  gifCache.set(key, gif);
+  return gif;
+}
+
 /* ---------------- payloads ---------------- */
 function petOf(ctx, userId) {
   const rec = ctx.store.user(userId);
@@ -161,6 +396,11 @@ function moodOf(ctx, rec, pet, interaction) {
 function btn(id, label, style = ButtonStyle.Secondary) {
   return new ButtonBuilder().setCustomId(id).setLabel(label.slice(0, 80)).setStyle(style);
 }
+function careButtons(ownerId) {
+  return new ActionRowBuilder().addComponents(
+    CARE_IDS.map(id => btn(`petcmd:care:${ownerId}:${id}`, CARE[id].label,
+      id === 'feed' ? ButtonStyle.Success : ButtonStyle.Secondary)));
+}
 function petButtons(ownerId, extra = []) {
   return [new ActionRowBuilder().addComponents(
     btn(`petcmd:watch:${ownerId}`, '👀 Watch Again', ButtonStyle.Primary),
@@ -168,7 +408,7 @@ function petButtons(ownerId, extra = []) {
     btn(`petcmd:journal:${ownerId}`, '📖 Journal'),
     btn(`petcmd:call:${ownerId}`, '📣 Call'),
     ...extra,
-  )];
+  ), careButtons(ownerId)];
 }
 function portrait(pet, mood) {
   return new AttachmentBuilder(petsLib.petSpritePath(pet.species, mood), { name: petsLib.petSpriteFile(pet.species, mood) });
@@ -182,7 +422,7 @@ function galleryPayload(ctx, ownerId, ownerLabel, interaction) {
   const file = portrait(pet, mood);
   const embed = new EmbedBuilder().setColor(0x2e6b46)
     .setTitle(`${sp ? sp.emoji : '🐾'} ${pet.name} the ${sp ? sp.name : pet.species}`)
-    .setDescription(`**Now:** ${fill(act.caption, pet.name)}\nLevel ${petsLib.petLevel(pet)} · Mood: ${mood}`)
+    .setDescription(`**Now:** ${fill(act.caption, pet.name)}\nLevel ${petsLib.petLevel(pet)} · Mood: ${mood}\n${careLine(pet)}`)
     .setThumbnail(`attachment://${petsLib.petSpriteFile(pet.species, mood)}`);
   const select = new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
     .setCustomId(`petcmd:visitpick:${ownerId}`).setPlaceholder('Choose a pet to open its habitat')
@@ -208,6 +448,7 @@ function viewPayload(ctx, ownerId, interaction) {
       { name: 'Habitat', value: petsLib.habitatById(profile.habitat).name, inline: true },
       { name: 'Last sighting', value: w.lastSightingAt ? fmtWhen(w.lastSightingAt) : 'Not watched yet - /pet watch', inline: true },
       { name: 'Habits discovered', value: `${Object.keys(w.habits).length} of ${Object.keys(ACTIVITIES[pet.species] || {}).length}`, inline: true },
+      { name: 'Care', value: careLine(pet) },
     )
     .setThumbnail(`attachment://${petsLib.petSpriteFile(pet.species, mood)}`);
   return { embeds: [embed], files: [file], components: petButtons(ownerId), ephemeral: true };
@@ -282,19 +523,35 @@ function callPayload(ctx, ownerId, interaction) {
   return { embeds: [embed], files: [file], components: petButtons(ownerId), ephemeral: true };
 }
 
+async function carePayload(ctx, ownerId, careId) {
+  const { pet } = petOf(ctx, ownerId);
+  if (!pet) return { content: '🐾 No pet yet - /profile pet adopt picks your critter.', ephemeral: true };
+  const care = CARE[careId];
+  applyCare(pet, careId);
+  ctx.store.save();
+  const gif = await careGif(pet, careId);
+  const file = new AttachmentBuilder(gif, { name: `pet-${careId}.gif` });
+  const sp = petsLib.speciesById(pet.species);
+  const embed = new EmbedBuilder().setColor(0x2e6b46)
+    .setTitle(`${care.label} ${pet.name} the ${sp ? sp.name : pet.species}`)
+    .setDescription(`${fill(care.captions[pet.species] || care.captions.gator, pet.name)}\n${careLine(pet)}`)
+    .setImage(`attachment://pet-${careId}.gif`);
+  return { embeds: [embed], files: [file], components: petButtons(ownerId), ephemeral: true };
+}
 
 /* ---------------- pinned pets panel (set Pets channel ONLY) ---------------- */
 const PANEL_ACTIONS = [
   ['list', '🐾 My Pets'], ['view', '🪪 Pet Card'], ['watch', '👀 Watch'],
   ['habits', '🌿 Habits'], ['journal', '📖 Journal'], ['call', '📣 Call'],
   ['visit', '🏡 Visit a Pet'],
+  ['feed', '🍖 Feed'], ['wash', '🫧 Wash'], ['play', '🎾 Play'], ['sleep', '🌙 Sleep'],
 ];
 function panelPayload() {
   const embed = new EmbedBuilder().setColor(0x2e6b46)
     .setTitle('🐊🐾 THE SWAMP PETS')
     .setDescription([
       'Your swamp critters live here. Tap a button - everything replies **privately, only to you**.',
-      '👀 **Watch** your pet live, discover its 🌿 **habits** by watching at different times of day, read its 📖 **journal**, 📣 **call** it, or 🏡 **visit** a member\'s pet.',
+      '👀 **Watch** your pet live, discover its 🌿 **habits**, read its 📖 **journal**, 📣 **call** it, 🏡 **visit** a member\'s pet - and care for yours: 🍖 **Feed** it from its bowl, 🫧 **Wash** it, 🎾 **Play**, 🌙 tuck it in to **Sleep**.',
       'No pet yet? Adopt one with /profile pet adopt.',
     ].join('\n'))
     .setFooter({ text: 'THE SWAMP 18+ · Pets follow Halifax time - dawn, day, dusk and night habits to discover' });
@@ -358,9 +615,11 @@ async function handlePetCommand(ctx, interaction) {
   else if (sub === 'habits') await interaction.reply(habitsPayload(ctx, userId));
   else if (sub === 'journal') await interaction.reply(journalPayload(ctx, userId));
   else if (sub === 'call') await interaction.reply(callPayload(ctx, userId, interaction));
-  else if (sub === 'watch') {
+  else if (sub === 'watch' || CARE_IDS.includes(sub)) {
     await interaction.deferReply({ ephemeral: true });
-    await interaction.editReply(await watchPayload(ctx, userId, interaction));
+    await interaction.editReply(sub === 'watch'
+      ? await watchPayload(ctx, userId, interaction)
+      : await carePayload(ctx, userId, sub));
   }
 }
 async function handlePetComponent(ctx, interaction) {
@@ -373,9 +632,11 @@ async function handlePetComponent(ctx, interaction) {
       const row = new ActionRowBuilder().addComponents(new UserSelectMenuBuilder()
         .setCustomId('petcmd:panelvisit').setPlaceholder('Whose pet do you want to visit?'));
       await interaction.reply({ content: '🏡 Pick a member to visit their pet gallery:', components: [row], ephemeral: true });
-    } else if (ownerId === 'watch') {
+    } else if (ownerId === 'watch' || CARE_IDS.includes(ownerId)) {
       await interaction.deferReply({ ephemeral: true });
-      await interaction.editReply(await watchPayload(ctx, me, interaction));
+      await interaction.editReply(ownerId === 'watch'
+        ? await watchPayload(ctx, me, interaction)
+        : await carePayload(ctx, me, ownerId));
     } else if (ownerId === 'list') await interaction.reply(galleryPayload(ctx, me, 'You', interaction));
     else if (ownerId === 'view') await interaction.reply(viewPayload(ctx, me, interaction));
     else if (ownerId === 'habits') await interaction.reply(habitsPayload(ctx, me));
@@ -390,7 +651,15 @@ async function handlePetComponent(ctx, interaction) {
     await interaction.reply(galleryPayload(ctx, targetId, `<@${targetId}>`, interaction));
     return true;
   }
-  if (action === 'watch' || action === 'habit' || action === 'visitpick') {
+  if (action === 'care') {
+    if (!CARE_IDS.includes(arg)) return false;
+    if (interaction.user.id !== ownerId) {
+      await interaction.reply({ content: '🐾 Only the owner can feed, wash, play with or tuck in their own pet.', ephemeral: true });
+      return true;
+    }
+    await interaction.deferReply({ ephemeral: true });
+    await interaction.editReply(await carePayload(ctx, ownerId, arg));
+  } else if (action === 'watch' || action === 'habit' || action === 'visitpick') {
     await interaction.deferReply({ ephemeral: true });
     await interaction.editReply(await watchPayload(ctx, ownerId, interaction, action === 'habit' ? arg : null));
   } else if (action === 'habits') await interaction.reply(habitsPayload(ctx, ownerId));
@@ -409,6 +678,6 @@ async function handlePetAutocomplete(ctx, interaction) {
 
 module.exports = {
   ACTIVITIES, JOURNAL_CAP, timeOfDay, activityFor, seenWord,
-  ensureWatch, recordSighting, watchGif,
+  ensureWatch, recordSighting, watchGif, CARE, CARE_IDS, careStats, careLine, applyCare, careGif, carePayload, careButtons,
   handlePetCommand, handlePetComponent, handlePetAutocomplete, panelPayload, handlePetPanelCommand, PANEL_ACTIONS,
 };
