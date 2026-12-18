@@ -136,3 +136,50 @@ test('resolution: search-only candidate is captured when fetch/cache miss it', a
   assert.equal(recipients.lucky.userId, '10');
   assert.equal(recipients.dillon.userId, '20');
 });
+
+test('claim button in DM payload, dated per recipient', () => {
+  const p = rem.reminderPayload('lucky', '2026-12-19');
+  const btn = p.components[0].components[0].data;
+  assert.equal(btn.custom_id, 'reminder:claim:2026-12-19:lucky');
+  assert.match(btn.label, /Done/);
+  assert.match(p.embeds[0].data.description, /1,000 Swamp Bucks \+ 100 XP/);
+  assert.deepEqual(rem.parseClaimCustomId('reminder:claim:2026-12-19:dillon'), { date: '2026-12-19', name: 'dillon' });
+  assert.equal(rem.parseClaimCustomId('reminder:claim:2026-12-19:someone'), null);
+});
+
+test('claim: recipient only, once per date, 1000 SB idempotent key + 100 XP, stamp before grant', async () => {
+  const store = fakeStore({ reminders: { recipients: { lucky: { userId: '1' }, dillon: { userId: '2' } },
+    sent: { '2026-12-18:lucky': { status: 'skipped-owner' }, '2026-12-18:dillon': { status: 'skipped-owner' } } },
+    users: { 1: { userId: '1', swampBucks: 50, xp: 0 } } });
+  store.user = (id) => store.data.users[id] || (store.data.users[id] = { userId: id, swampBucks: 0, xp: 0 });
+  const adjusts = []; const xps = []; const order = [];
+  const deps = { store,
+    bucksBridge: { adjust: async (rec, amt, reason, key) => { order.push(store.data.reminders.claims['2026-12-19:lucky'].status); adjusts.push([rec.userId, amt, reason, key]); rec.swampBucks += amt; } },
+    awardXp: async (id, xp) => { xps.push([id, xp]); store.data.users[id].xp += xp; } };
+  const ix = (uid, cid) => ({ user: { id: uid }, customId: cid, replies: [], reply: async function (r) { this.replies.push(r); } });
+  // Dillon cannot claim Lucky's button
+  let i = ix('2', 'reminder:claim:2026-12-19:lucky');
+  assert.equal(await rem.handleReminderClaim(deps, i), true);
+  assert.equal(adjusts.length, 0); assert.match(i.replies[0].content, /other reminder recipient/);
+  assert.equal(i.replies[0].ephemeral, true);
+  // Lucky claims
+  i = ix('1', 'reminder:claim:2026-12-19:lucky');
+  await rem.handleReminderClaim(deps, i);
+  assert.deepEqual(adjusts, [['1', 1000, 'reminder follow-through', 'reminder-claim:2026-12-19:lucky']]);
+  assert.deepEqual(xps, [['1', 100]]);
+  assert.deepEqual(order, ['claimed']); // stamp saved before grant
+  assert.equal(store.data.users['1'].swampBucks, 1050);
+  assert.equal(store.data.reminders.claims['2026-12-19:lucky'].status, 'paid');
+  assert.match(i.replies[0].content, /\+1,000 Swamp Bucks \+ 100 XP/);
+  // Second tap same date: no double
+  i = ix('1', 'reminder:claim:2026-12-19:lucky');
+  await rem.handleReminderClaim(deps, i);
+  assert.equal(adjusts.length, 1); assert.match(i.replies[0].content, /Already claimed/);
+  // Next date pays again; skipped 2026-12-18 sent stamps untouched
+  i = ix('1', 'reminder:claim:2026-12-20:lucky');
+  await rem.handleReminderClaim(deps, i);
+  assert.equal(adjusts.length, 2);
+  assert.equal(store.data.reminders.sent['2026-12-18:lucky'].status, 'skipped-owner');
+  // Non-reminder id not handled
+  assert.equal(await rem.handleReminderClaim(deps, ix('1', 'bm:browse')), false);
+});
