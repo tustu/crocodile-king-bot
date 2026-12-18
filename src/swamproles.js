@@ -18,7 +18,10 @@
  * exact name or created (colour roles get their colour; the rest a
  * swamp palette - builder-chosen, owner can recolour). Other bots'
  * roles are never touched. Smoke + Music panels use the owner's
- * exact banners and role lists. Vibe Roles is the 14 colours only;
+ * exact banners and role lists. Gaming is split into Gamer /
+ * Sports-Interest / Gaming Console panels, Colors its own panel,
+ * all with the owner's exact list images; old combined Gaming/Vibe
+ * panels are deleted as duplicates once the new keepers post.
  * Age Roles and King/Queen gender roles are their own separate
  * panels, each with the owner's exact banner on top. The women's + men's Croc Throne role
  * pickers are also posted+pinned here (exact banners, same toggle
@@ -42,7 +45,7 @@ const PANELS = [
       { label: '🌳 Cypress Clan', factionId: 'cypress-clan', color: 0x2e8b57 },
       { label: '🍄 Glowshroom Circle', factionId: 'glowshroom-circle', color: 0x8b5cf6 },
     ] }] },
-  { key: 'country', title: '🌎 Country Roles', banner: 'country-roles.jpg', colour: 0x1f7a6d,
+  { key: 'country', title: '🌎 Countries', banner: 'country-roles.jpg', colour: 0x1f7a6d,
     sections: [{ name: 'Countries', roles: [
       r('🇵🇭 Philippines ・ Isla Afterglow'), r('🇳🇴 Norway ・ Northern Lights Kush'),
       r('🇸🇪 Sweden ・ Midnight Sun Sesh'), r('🇵🇹 Portugal ・ Atlantic Purple Haze'),
@@ -55,9 +58,8 @@ const PANELS = [
       r('🇦🇺 Australia ・ Down Under Thunder'), r('🇺🇸 America ・ Stars & Swamp Stripes'),
       r('🇨🇦 Canada ・ Maple Kush'),
     ] }] },
-  { key: 'gaming', title: '🎮 Gaming Roles', banner: 'gaming-roles.jpg', colour: 0x7c3aed,
-    sections: [
-      { name: 'Games', roles: [
+  { key: 'gamer', title: '🎮 Gamer Roles', banner: 'gamer-roles.jpg', colour: 0x7c3aed,
+    sections: [{ name: 'Games', roles: [
         r('🎯 Call of Duty ・ Kush & Clutch'), r('🪂 Apex Legends ・ Hot Drop Hotbox'),
         r('🔮 RuneScape ・ Swamp Rune Roller'), r('💎 Redemption RSPS ・ Purple Haze Drop Chaser'),
         r('👑 Fortnite ・ Victory Reefer'), r('🌿 League of Legends ・ Kush in the Brush'),
@@ -65,20 +67,20 @@ const PANELS = [
         r('🍄 World of Warcraft ・ Glowshroom Guildie'), r('🚀 Rocket League ・ Bongwater Boost'),
         r('🛠️ ARC Raiders ・ Resin Rustler'), r('⚡ Rivals ・ Neon Knockout'),
         r("🎲 Baldur's Gate ・ Rolling Nat 420s"), r('🐊 GTA ・ Five Star Swamp Rat'),
-      ] },
-      { name: 'Sports / Interests', roles: [
+    ] }] },
+  { key: 'sports', title: '🏆 Sports / Interest Roles', banner: 'sports-roles.jpg', colour: 0xe25822,
+    sections: [{ name: 'Sports / Interests', roles: [
         r('🏈 Football ・ Fourth & Twenty'), r('🏒 Hockey ・ The Hotbox Penalty Box'),
         r('💪 Fitness ・ Swamp Pump Crew'), r('🏀 Basketball ・ Bayou Rim Rattlers'),
         r('🥊 UFC ・ Octagon OGs'),
-      ] },
-      { name: 'Platforms', roles: [
+    ] }] },
+  { key: 'console', title: '🕹️ Gaming Console Roles', banner: 'console-roles.jpg', colour: 0x155e75,
+    sections: [{ name: 'Consoles', roles: [
         r('🔵 PlayStation ・ Blue Dream DualSense'), r('🟢 Xbox ・ Green Kush Game Pass'),
         r('🖥️ PC ・ Overclocked on Swamp Gas'),
-      ] },
-    ] },
-  { key: 'vibe', title: '🎨 Vibe Roles', banner: 'vibe-roles.jpg', colour: 0xdb2777,
-    sections: [
-      { name: 'Colours', roles: [
+    ] }] },
+  { key: 'colors', title: '🎨 Colors', banner: 'colors-roles.jpg', colour: 0xdb2777,
+    sections: [{ name: 'Colours', roles: [
         r('🍷 Crimson ・ Blood Moon Kush', 0xdc143c), r("🎃 Pumpkin Orange ・ Jack O' Lantern Haze", 0xff7518),
         r('🔥 Ember Orange ・ Slow Burn Sesh', 0xe25822), r('⚡ Electric Yellow ・ Firefly Flashback', 0xffff00),
         r("👑 Royal Gold ・ Croc King's Honey Oil", 0xd4af37), r('🐸 Swamp Green ・ Bullfrog Bud', 0x2e8b57),
@@ -86,18 +88,6 @@ const PANELS = [
         r('🌧️ Rain Blue ・ Cypress Rain', 0x5b8db8), r('🔮 Voodoo Purple ・ Voodoo Velvet', 0x6a0dad),
         r('🌸 Pink ・ Pink Kush in Bloom', 0xffc0cb), r('🍄 Brown ・ Muddy Shroom Cap', 0x8b5a2b),
         r('👻 Ghost White ・ Ghost of the Hotbox', 0xf8f8ff), r('🖤 Onyx ・ Blackwater Resin', 0x0f0f0f),
-      ] },
-    ] },
-  /* Age and King/Queen are separate roles - they do not go with the
-   * colours. Both use the owner's exact banners. */
-  { key: 'age', title: '🎂 Age Roles', banner: 'age-roles.jpg', colour: 0xd4a017,
-    sections: [{ name: 'Age', roles: [
-      r('✨ 18–20 ・ Neon Fireflies'), r('🌙 21–30 ・ Midnight Haze Crew'),
-      r('🍯 30–40 ・ Bayou Resin Reserve'), r('🌲 50–60 ・ Old Growth OGs'),
-    ] }] },
-  { key: 'gender', title: '👑 King / Queen Roles', banner: 'gender-roles.jpg', colour: 0x2e8b57,
-    sections: [{ name: 'King / Queen', roles: [
-      r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
     ] }] },
   { key: 'smoke', title: '💨 Smoke Roles', banner: 'smoke-roles.jpg', colour: 0xe25822,
     sections: [{ name: 'Smoke', roles: [
@@ -110,6 +100,17 @@ const PANELS = [
       r('🔊 Bayou Basshead'), r('🎙️ Cypress Cypher MC'),
       r('🎸 Sludge Riff Junkie'), r('💿 Gator Crate Digger'),
       r('🎧 Swamp After Dark DJ'),
+    ] }] },
+  /* Age and King/Queen are separate roles - they do not go with the
+   * colours. Both use the owner's exact banners. */
+  { key: 'age', title: '🎂 Age Roles', banner: 'age-roles.jpg', colour: 0xd4a017,
+    sections: [{ name: 'Age', roles: [
+      r('✨ 18–20 ・ Neon Fireflies'), r('🌙 21–30 ・ Midnight Haze Crew'),
+      r('🍯 30–40 ・ Bayou Resin Reserve'), r('🌲 50–60 ・ Old Growth OGs'),
+    ] }] },
+  { key: 'gender', title: '👑 King / Queen Roles', banner: 'gender-roles.jpg', colour: 0x2e8b57,
+    sections: [{ name: 'King / Queen', roles: [
+      r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
     ] }] },
 ];
 /* Flat role list per panel, index = button index. */
@@ -251,16 +252,23 @@ function hierarchyProblem(guild, role) {
  * one category's panel; user messages, other bots' messages and
  * non-panel bot messages are never touched. */
 const PICKER_KEYS = ['womens', 'mens'];
+/* Old combined panels replaced by split ones: classified as
+ * legacy so dedupe deletes them once new keepers are posted. */
+const LEGACY = [
+  { key: 'legacy:gaming', title: '🎮 Gaming Roles', banner: 'gaming-roles.jpg', replacedBy: ['gamer', 'sports', 'console'] },
+  { key: 'legacy:vibe', title: '🎨 Vibe Roles', banner: 'vibe-roles.jpg', replacedBy: ['colors'] },
+];
 function categoryDescriptors() {
   return [
     ...PANELS.map(p => ({ key: p.key, title: p.title, banner: p.banner })),
+    ...LEGACY,
     ...PICKER_KEYS.map(key => ({ key, title: rolePicker.PICKERS[key].title,
       banner: rolePicker.PICKERS[key].bannerName })),
   ];
 }
 function buttonCategory(id) {
   let m = /^swamproles:toggle:([a-z]+):\d+$/.exec(id);
-  if (m) return panelByKey(m[1]) ? m[1] : null;
+  if (m) return panelByKey(m[1]) ? m[1] : (LEGACY.some(l => l.key === `legacy:${m[1]}`) ? `legacy:${m[1]}` : null);
   if (/^rolepicker:mens:(toggle:.+|pick)$/.test(id)) return 'mens';
   if (/^rolepicker:(toggle:.+|pick)$/.test(id)) return 'womens';
   return null;
@@ -283,7 +291,7 @@ function messageBannerNames(msg) {
   for (const a of list) { add(a && a.name); add(a && a.url); }
   return names;
 }
-/** Category key if msg is cleanly one of the 10 role panels, else
+/** Category key if msg is cleanly one of the 12 role panels, else
  *  null. Button ids are decisive (all must agree on one category);
  *  with no buttons, exact embed title AND banner must both match. */
 function classifyPanelMessage(msg) {
@@ -381,6 +389,7 @@ async function scanExistingPanels(ctx, interaction, target, state) {
     : Number(String(m.id).slice(0, 15)) || 0);
   for (const [key, list] of byKey) {
     list.sort((a, b) => (b.pinned - a.pinned) || (age(a.msg) - age(b.msg)));
+    if (key.startsWith('legacy:')) { duplicates.set(key, list.map(x => x.msg)); continue; }
     keepers.set(key, list[0].msg);
     if (list.length > 1) duplicates.set(key, list.slice(1).map(x => x.msg));
   }
@@ -450,6 +459,12 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
     try { await posted.msg.pin(); } catch { /* best effort */ }
     done.push(`${panel.title} posted + pinned`);
     await cleanupDuplicates(panel.key, panel.title);
+  }
+  /* Old combined Gaming/Vibe panels: delete once every replacement
+   * panel posted/refreshed successfully. */
+  for (const leg of LEGACY) {
+    const ok = leg.replacedBy.every(k => done.some(d => d.startsWith(panelByKey(k).title)));
+    if (ok) await cleanupDuplicates(leg.key, leg.title);
   }
   /* Women's + men's throne role pickers, same exact banners/buttons,
    * king-channel slot in their existing picker state. */
