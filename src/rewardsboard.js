@@ -61,7 +61,7 @@ const SUBMENUS = {
 };
 const CAROUSELS = [['queens', '👑 Queens'], ['dolls', '🪡 Dolls'], ['kings', '🃏 Kings'],
   ['mendolls', "🪡 Men's Dolls"], ['relics', '🔮 Relics'], ['stickers', '🏷️ Stickers'],
-  ['organs', '🫀 Swamp Organs']];
+  ['organs', '🫀 Swamp Organs'], ['lighters', '🔥 Lighter Collection']];
 function stateOf(ctx) {
   if (!ctx.store.data.rewardsBoard) ctx.store.data.rewardsBoard = { panelMessageId: null, panelChannelId: null };
   return ctx.store.data.rewardsBoard;
@@ -152,9 +152,12 @@ async function handleRewardsBoardComponent(ctx, interaction) {
     return dispatch(ctx, interaction, 'carousel', 'open', { collection: id.split(':')[1] });
   }
   if (id === 'carousel') {
-    const rows = [0, 3, 6].map(i => new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 3).map(([v, label]) =>
-      new ButtonBuilder().setCustomId(`rewardsboard:carousel:${v}`).setLabel(label).setStyle(ButtonStyle.Primary))));
+    const rows = [];
+    for (let i = 0; i < CAROUSELS.length; i += 4)
+      rows.push(new ActionRowBuilder().addComponents(CAROUSELS.slice(i, i + 4).map(([v, label]) =>
+        new ButtonBuilder().setCustomId(`rewardsboard:carousel:${v}`).setLabel(label).setStyle(ButtonStyle.Primary))));
     rows.push(rewards.organFlipRow()); // flip every Swamp Organ
+    rows.push(...rewards.lighterFlipRows()); // flip every Lighter
     return eph({ content: '🎠 **Card Carousel** — pick a collection:', components: rows });
   }
   if (id === 'gift' || id === 'trade-offer') {

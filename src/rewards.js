@@ -177,6 +177,27 @@ const ORGANS = [{
   sheetFile: 'organs/glowshroom-cortex-sheet.jpg', assetId: 'SWAMP-ORGAN-GLOWSHROOM-CORTEX',
 }];
 const organById = (id) => ORGANS.find(o => o.id === id || o.key === id) || null;
+/* Lighter Collection (owner art 2026-12-17), made like the women's
+ * (queens) collection. Kept OUT of COLLECTIONS/ALL_CARDS on purpose:
+ * the 102 denominator + completion percents stay exactly as they were.
+ * Own bag (u.rewards.lighters), duplicates count, NOT in mystery boxes.
+ * 001-003 have real printed backs; 004-006 singles flip to a drawn
+ * card back (drawnBack). Rarity legendary = 1200 SB placeholder tier. */
+const LIGHTER_DEFS = [
+  ['mire-king', 'Mire King', 'SW \u2022 001 / 003', false],
+  ['glowshroom', 'Glowshroom', 'SW \u2022 002 / 003', false],
+  ['hex-stitch', 'Hex Stitch', 'SW \u2022 003 / 003', false],
+  ['what-you-doin', 'What You Doin?', 'SW-004', true],
+  ['voodoo-rabbit', 'Voodoo Rabbit', 'SW-005', true],
+  ['swamp-queens', 'Swamp Queens', 'SW-006', true],
+];
+const LIGHTERS = LIGHTER_DEFS.map(([key, name, number, drawnBack]) => ({
+  id: `lighter-${key}`, key, kind: 'lighter', name, number, drawnBack,
+  collection: 'Lighter Collection', rarity: 'legendary',
+  file: `lighters/${key}-front.jpg`, backFile: `lighters/${key}-back.jpg`,
+  assetId: `SWAMP-LIGHTER-${key.toUpperCase()}`,
+}));
+const lighterById = (id) => LIGHTERS.find(l => l.id === id || l.key === id) || null;
 const COLLECTIONS = {
   queen: { cards: QUEENS, bag: 'queens', title: 'Swamp Queens', emoji: '👑', poster: 'posters/swamp-queens-showcase.jpg', opt: 'queen' },
   doll: { cards: DOLLS, bag: 'dolls', title: 'Voodoo Dolls', emoji: '🪡', poster: 'posters/voodoo-dolls-showcase.jpg', opt: 'doll' },
@@ -323,7 +344,7 @@ function blankRewardsState() {
 }
 function blankUserRewards() {
   return {
-    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {}, clanCards: {}, organs: {},
+    queens: {}, dolls: {}, kings: {}, mendolls: {}, relics: {}, stickerCards: {}, clanCards: {}, organs: {}, lighters: {},
     boxes: {}, boxHistory: [], favourites: {}, carouselMuted: false,
     items: {}, artwork: {}, stickers: {}, emojis: {}, customDolls: [],
     favouriteQueen: null, favouriteDoll: null,
@@ -382,7 +403,7 @@ function rollCard(kind, state, rng = Math.random) {
   return pickFrom[Math.floor(rng() * pickFrom.length)];
 }
 function bagOf(u, card) {
-  const bagName = card.kind === 'organ' ? 'organs' : (COLLECTIONS[card.kind] || {}).bag || 'queens';
+  const bagName = card.kind === 'organ' ? 'organs' : card.kind === 'lighter' ? 'lighters' : (COLLECTIONS[card.kind] || {}).bag || 'queens';
   if (!u[bagName]) u[bagName] = {};
   return u[bagName];
 }
@@ -401,6 +422,8 @@ function collectionStats(u) {
     relics: per.relic, stickers: per.sticker, clan: per.clan, per, boxes, boxDesigns,
     organs: ORGANS.filter(o => ownedCount(u, o) > 0).length,
     organCopies: ORGANS.reduce((a, o) => a + ownedCount(u, o), 0),
+    lighters: LIGHTERS.filter(l => ownedCount(u, l) > 0).length,
+    lighterCopies: LIGHTERS.reduce((a, l) => a + ownedCount(u, l), 0),
     total, totalPossible,
     percent: Math.round((total / totalPossible) * 100),
     duplicates: ALL_CARDS.reduce((a, c) => a + Math.max(0, ownedCount(u, c) - 1), 0),
@@ -413,6 +436,8 @@ function grantCard(u, card) {
 }
 /** Grant a Swamp Organ (duplicates count, returns new copy count). */
 function grantOrgan(u, organ) { return grantCard(u, organ); }
+/** Grant a Lighter (duplicates count, returns new copy count). */
+function grantLighter(u, lighter) { return grantCard(u, lighter); }
 function takeCard(u, card) {
   const bag = bagOf(u, card);
   if ((bag[card.key] || 0) < 1) return false;
@@ -503,24 +528,32 @@ function organDetailLines(organ) {
   if (organ.special) lines.push(`**SPECIAL • ${organ.special.charge} CHARGE - ${organ.special.name}:** ${organ.special.desc}`);
   return lines;
 }
+function lighterDetailLines(lighter) {
+  if (!lighter) return [];
+  return [`**Number:** ${lighter.number}`, `**Collection:** ${lighter.collection}`];
+}
 function cardEmbed(card, owned, side = 'front') {
   const r = rarityById(card.rarity);
   const isOrgan = card.kind === 'organ';
-  const col = isOrgan ? { emoji: '🫀', title: card.collection } : COLLECTIONS[card.kind] || COLLECTIONS.queen;
+  const isLighter = card.kind === 'lighter';
+  const col = isOrgan ? { emoji: '🫀', title: card.collection }
+    : isLighter ? { emoji: '🔥', title: card.collection }
+    : COLLECTIONS[card.kind] || COLLECTIONS.queen;
   const rel = side === 'back' && card.backFile ? card.backFile : card.file;
   const e = embed(
     `${col.emoji} ${card.name}${side === 'back' && card.backFile ? ' (back)' : ''}`,
     [`**Collection:** ${col.title}`,
      ...(isOrgan ? organDetailLines(card)
+       : isLighter ? [...lighterDetailLines(card), `**Rarity:** ${r.emoji} ${r.name}`]
        : [`**Rarity:** ${r.emoji} ${r.name} (${r.chance}% drop chance)`]),
      `**Asset ID:** \`${card.assetId}\``,
      owned > 0 ? `**In your collection:** ${owned}`
-       : isOrgan ? '**Locked** - buy it in the Black Market Collectible Vault.'
+       : (isOrgan || isLighter) ? '**Locked** - buy it in the Black Market Collectible Vault.'
        : '**Locked** - win this card from a Mystery Box.'].join('\n'),
     r.color);
   const file = attach(rel);
   if (file) e.setImage(`attachment://${path.basename(rel)}`);
-  return { embeds: [e], files: file ? [file] : [], ...(isOrgan ? { components: [organFlipRow(card, side)] } : {}) };
+  return { embeds: [e], files: file ? [file] : [], ...(isOrgan ? { components: [organFlipRow(card, side)] } : isLighter ? { components: [lighterFlipRow(card, side)] } : {}) };
 }
 function organFlipButton(organ, side = 'front') {
   const labelName = organ.flipName || organ.name;
@@ -536,6 +569,26 @@ function organFlipRow(organOrSide = 'front', side = 'front') {
     return new ActionRowBuilder().addComponents(organFlipButton(organOrSide, side));
   return new ActionRowBuilder().addComponents(
     ORGANS.slice(0, 5).map(o => organFlipButton(o, organOrSide)));
+}
+function lighterFlipButton(lighter, side = 'front') {
+  return new ButtonBuilder()
+    .setCustomId(`bm:flip:lighter:${lighter.key}:${side === 'back' ? 'front' : 'back'}`)
+    .setLabel(`🔄 Flip ${lighter.name} to ${side === 'back' ? 'Front' : 'Back'}`.slice(0, 80))
+    .setStyle(ButtonStyle.Primary);
+}
+/** lighterFlipRow() = flip buttons for EVERY lighter (2 rows of <=5,
+ *  generic surfaces); lighterFlipRow(lighter, side) = that card's flip. */
+function lighterFlipRows(lighterOrSide = 'front', side = 'front') {
+  if (lighterOrSide && typeof lighterOrSide === 'object')
+    return [new ActionRowBuilder().addComponents(lighterFlipButton(lighterOrSide, side))];
+  const rows = [];
+  for (let i = 0; i < LIGHTERS.length; i += 5)
+    rows.push(new ActionRowBuilder().addComponents(
+      LIGHTERS.slice(i, i + 5).map(l => lighterFlipButton(l, lighterOrSide))));
+  return rows;
+}
+function lighterFlipRow(lighter, side = 'front') {
+  return lighterFlipRows(lighter, side)[0];
 }
 function collectionButtons() {
   const btn = (id, label) => new ButtonBuilder().setCustomId(`rewards:${id}`).setLabel(label).setStyle(ButtonStyle.Secondary);
@@ -867,7 +920,8 @@ async function collectionPayload(ctx, guild, targetUser, rec, viewerId) {
     ...Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title}: **${stats.per[k]}/${c.cards.length}**`),
     `🎁 Mystery Boxes: **${stats.boxDesigns}/${BOX_DESIGNS.length} designs** (${stats.boxes} total)`,
     `🃏 Total collectibles: **${stats.total}/${stats.totalPossible}** - **${stats.percent}%** complete`,
-    `🫀 Swamp Organs: **${stats.organs}/${ORGANS.length}**${stats.organCopies ? ` (${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ')})` : ''}`, 
+    `🫀 Swamp Organs: **${stats.organs}/${ORGANS.length}**${stats.organCopies ? ` (${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ')})` : ''}`,
+    `🔥 Lighter Collection: **${stats.lighters}/${LIGHTERS.length}**${stats.lighterCopies ? ` (${LIGHTERS.filter(l => ownedCount(u, l) > 0).map(l => `${l.name} ${l.number} ×${ownedCount(u, l)}`).join(', ')})` : ''}`,
     stats.duplicates ? `🔄 Duplicates ready to trade: **${stats.duplicates}**` : null,
     favQ ? `👑 Favourite queen: **${favQ.name}**` : null,
     favD ? `🪡 Favourite doll: **${favD.name}**` : null,
@@ -877,7 +931,7 @@ async function collectionPayload(ctx, guild, targetUser, rec, viewerId) {
   const files = [];
   const poster = attach('posters/my-collection-preview.jpg');
   if (poster) { e.setImage('attachment://my-collection-preview.jpg'); files.push(poster); }
-  return { embeds: [e], files, components: [...collectionButtons(), organFlipRow()] };
+  return { embeds: [e], files, components: [...collectionButtons(), organFlipRow(), ...lighterFlipRows()] };
 }
 function leaderboardRows(ctx, limit = 10) {
   return Object.entries(ctx.store.data.users || {})
@@ -1143,28 +1197,30 @@ async function handleCollection(ctx, interaction) {
       .filter(([k, c]) => stats.per[k] >= c.cards.length)
       .map(([, c]) => `${c.emoji} ${c.title} - complete!`);
     if (stats.boxDesigns >= BOX_DESIGNS.length) done.push('🎁 Mystery Box designs - complete!');
+    if (stats.organs >= ORGANS.length) done.push('🫀 Swamp Organs - complete!');
+    if (stats.lighters >= LIGHTERS.length) done.push('🔥 Lighter Collection - complete!');
     await reply(interaction, eph(done.length ? done.join('\n')
       : `No completed collections yet. ${Object.entries(COLLECTIONS).map(([k, c]) => `${c.title} ${stats.per[k]}/${c.cards.length}`).join(' · ')} · Boxes ${stats.boxDesigns}/${BOX_DESIGNS.length}.`));
     return true;
   }
   if (sub === 'missing') {
-    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n') + `\n\n**🫀 Swamp Organs**\n${ORGANS.map(o => cardLine(o, ownedCount(u, o))).join('\n')}`)], components: [organFlipRow()], ephemeral: true });
+    await reply(interaction, { embeds: [embed('🔒 Missing collectibles', Object.values(COLLECTIONS).map(c => `**${c.emoji} ${c.title}**\n${cardListText(u, c.cards, 'missing')}`).join('\n\n') + `\n\n**🫀 Swamp Organs**\n${ORGANS.map(o => cardLine(o, ownedCount(u, o))).join('\n')}\n\n**🔥 Lighter Collection**\n${LIGHTERS.map(l => cardLine(l, ownedCount(u, l)) + ` · ${l.number}`).join('\n')}`)], components: [organFlipRow(), ...lighterFlipRows()], ephemeral: true });
     return true;
   }
   if (sub === 'duplicates') {
-    const dupes = [...ALL_CARDS, ...ORGANS].filter(c => ownedCount(u, c) > 1)
+    const dupes = [...ALL_CARDS, ...ORGANS, ...LIGHTERS].filter(c => ownedCount(u, c) > 1)
       .map(c => `${rarityById(c.rarity).emoji} **${c.name}** ×${ownedCount(u, c)} (${ownedCount(u, c) - 1} spare)`);
     await reply(interaction, { content: dupes.length
       ? `🔄 Duplicates you can trade or gift:\n${dupes.join('\n')}\nUse /trade offer or /gift card.`
-      : 'No duplicates yet - every card you own is your only copy.', components: [organFlipRow()], ephemeral: true });
+      : 'No duplicates yet - every card you own is your only copy.', components: [organFlipRow(), ...lighterFlipRows()], ephemeral: true });
     return true;
   }
   if (sub === 'rare') {
-    const rare = [...ALL_CARDS, ...ORGANS].filter(c => RARITY_RANK[c.rarity] >= RARITY_RANK.rare && ownedCount(u, c) > 0);
+    const rare = [...ALL_CARDS, ...ORGANS, ...LIGHTERS].filter(c => RARITY_RANK[c.rarity] >= RARITY_RANK.rare && ownedCount(u, c) > 0);
     await reply(interaction, {
       embeds: [embed('💎 Your rare collectibles',
         rare.length ? rare.map(c => cardLine(c, ownedCount(u, c))).join('\n') : 'No Rare-or-better cards yet.')],
-      components: [...collectionButtons(), organFlipRow()],
+      components: [...collectionButtons(), organFlipRow(), ...lighterFlipRows()],
     });
     return true;
   }
@@ -1178,7 +1234,8 @@ async function handleCollection(ctx, interaction) {
       `🎉 Events attended: **${u.eventsAttended}** · Events hosted: **${u.hostCount}**`,
       `🏆 Titles owned: **${(rec.unlockedTitles || []).length}**`,
       `🫀 Swamp Organs: **${stats.organs}/${ORGANS.length}**${stats.organCopies ? ` (${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ')})` : ''}`,
-    ].join('\n'), components: [organFlipRow()], ephemeral: true });
+      `🔥 Lighter Collection: **${stats.lighters}/${LIGHTERS.length}**${stats.lighterCopies ? ` (${LIGHTERS.filter(l => ownedCount(u, l) > 0).map(l => `${l.name} ${l.number} ×${ownedCount(u, l)}`).join(', ')})` : ''}`,
+    ].join('\n'), components: [organFlipRow(), ...lighterFlipRows()], ephemeral: true });
     return true;
   }
   if (sub === 'leaderboard') {
@@ -1197,9 +1254,10 @@ async function handleCollection(ctx, interaction) {
     await reply(interaction, { content: [
       `${Object.entries(COLLECTIONS).map(([k, c]) => `${c.emoji} ${c.title} ${stats.per[k]}/${c.cards.length}`).join(' · ')} · 🎁 Boxes ${stats.boxes}`,
       `🫀 Swamp Organs: ${ORGANS.filter(o => ownedCount(u, o) > 0).map(o => `${o.name} ×${ownedCount(u, o)}`).join(', ') || 'none yet - Collectible Vault'}`,
+      `🔥 Lighter Collection: ${LIGHTERS.filter(l => ownedCount(u, l) > 0).map(l => `${l.name} ${l.number} ×${ownedCount(u, l)}`).join(', ') || 'none yet - Collectible Vault'}`, 
       items.length ? items.join('\n') : 'No reward items held. Win drops, boxes and events to earn them.',
       u.vipUntil > Date.now() ? `👑 VIP Access until <t:${Math.floor(u.vipUntil / 1000)}:f>` : null,
-    ].filter(Boolean).join('\n'), components: [organFlipRow()], ephemeral: true });
+    ].filter(Boolean).join('\n'), components: [organFlipRow(), ...lighterFlipRows()], ephemeral: true });
     return true;
   }
   if (sub === 'privacy') {
@@ -2997,11 +3055,12 @@ async function handleRewardsCommand(ctx, interaction) {
 
 module.exports = {
   RARITIES, rarityById, RARITY_RANK, QUEENS, DOLLS, KINGS, MENDOLLS, RELICS, STICKERS, CLAN_CARDS,
-  COLLECTIONS, ALL_CARDS, ORGANS, organById, organDetailLines, organFlipButton, organFlipRow, cardById, findCard, cardEmbed, recOf, embed, attach,
+  COLLECTIONS, ALL_CARDS, ORGANS, organById, organDetailLines, organFlipButton, organFlipRow,
+  LIGHTERS, lighterById, lighterDetailLines, lighterFlipButton, lighterFlipRow, lighterFlipRows, cardById, findCard, cardEmbed, recOf, embed, attach,
   BOX_DESIGNS, boxById, REWARD_ROLES, roleDefByKey, ACHIEVEMENTS, REWARD_ITEMS,
   itemById, WEEKLY_EVENTS, SEASONAL_COLLECTIONS,
   blankRewardsState, blankUserRewards, ensureRewardsState, ensureUserRewards,
-  oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, takeCard,
+  oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, grantLighter, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, rewardsSweep,

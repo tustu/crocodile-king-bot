@@ -112,6 +112,15 @@ function buildCatalog() {
       kind: 'organ', ref: organ.id, giftable: true, isNew: true,
       art: path.join(__dirname, '..', 'assets', 'rewards', organ.file),
       backArt: path.join(__dirname, '..', 'assets', 'rewards', organ.backFile) });
+  // Lighter Collection (owner art 2026-12-17) - Collectible Vault.
+  // Price = Legendary placeholder tier (1200 SB), owner to tune.
+  for (const lighter of rewards.LIGHTERS)
+    out.push({ dept: 'vault', id: `lighter:${lighter.key}`, name: `🔥 ${lighter.name}`,
+      price: CARD_PRICE[lighter.rarity] || CARD_PRICE.legendary,
+      desc: `${lighter.collection} · ${lighter.number}`,
+      kind: 'lighter', ref: lighter.id, giftable: true, isNew: true,
+      art: path.join(__dirname, '..', 'assets', 'rewards', lighter.file),
+      backArt: path.join(__dirname, '..', 'assets', 'rewards', lighter.backFile) });
   // Mystery Emporium: boxes + shop shelf (boosts/loot/specials)
   for (const b of rewards.BOX_DESIGNS)
     add(b.seasonal ? 'seasonal' : 'mystery', `box:${b.id}`, `🎁 ${b.name}`, BOX_PRICE[b.id] || 250,
@@ -164,7 +173,11 @@ function featured(now = new Date()) {
   const pool = CATALOG.filter(p => ['vault', 'diamond', 'mystery', 'sticker'].includes(p.dept) && p.art);
   return rotate(pool, halifaxKey(now), 3, ':featured');
 }
-function newArrivals() { return CATALOG.filter(p => p.isNew).concat(CATALOG.slice(-12)).slice(0, 15); }
+function newArrivals() {
+  const fresh = CATALOG.filter(p => p.isNew);
+  const flips = fresh.filter(p => p.kind === 'organ' || p.kind === 'lighter');
+  return [...flips, ...fresh.filter(p => !flips.includes(p))].concat(CATALOG.slice(-12)).slice(0, 15);
+}
 
 /* ---------------- member market record ---------------- */
 function ensureMarket(rec) {
@@ -236,6 +249,8 @@ async function deliver(ctx, product, rec, interaction, member) {
     case 'card': { const card = rewards.cardById(product.ref); rewards.grantCard(u, card); return `${card.name} is in your collection.`; }
     case 'organ': { const organ = rewards.organById(product.ref); const n = rewards.grantOrgan(u, organ);
       return `${organ.name} (${organ.collection}${organ.powerXp ? `, Power XP ${organ.powerXp}` : `, ${organ.organType}`}) is in your collection${n > 1 ? ` - copy ×${n}, duplicates count` : ''}.`; }
+    case 'lighter': { const lighter = rewards.lighterById(product.ref); const n = rewards.grantLighter(u, lighter);
+      return `${lighter.name} (${lighter.collection} · ${lighter.number}) is in your collection${n > 1 ? ` - copy ×${n}, duplicates count` : ''}.`; }
     case 'box': u.boxes[product.ref] = (u.boxes[product.ref] || 0) + 1; return 'Sealed box in your inventory - /mysterybox reveal when ready.';
     case 'rewardItem': u.items[product.ref] = (u.items[product.ref] || 0) + 1; return 'In your inventory - redeem it any time.';
     case 'role': {
@@ -325,7 +340,8 @@ function artFile(file, name) {
 }
 function flipButton(product, side = 'front') {
   const organ = rewards.organById(product.ref);
-  const labelName = organ ? (organ.flipName || organ.name) : product.name;
+  const lighter = rewards.lighterById(product.ref);
+  const labelName = organ ? (organ.flipName || organ.name) : lighter ? lighter.name : product.name;
   return new ButtonBuilder().setCustomId(`bm:flip:${product.id}:${side === 'back' ? 'front' : 'back'}`)
     .setLabel(`🔄 Flip ${labelName} to ${side === 'back' ? 'Front' : 'Back'}`.slice(0, 80))
     .setStyle(ButtonStyle.Primary);
@@ -339,6 +355,8 @@ function flipRowsFor(products) {
   return rows;
 }
 const organProducts = () => CATALOG.filter(p => p.kind === 'organ');
+const lighterProducts = () => CATALOG.filter(p => p.kind === 'lighter');
+const flipProducts = () => CATALOG.filter(p => p.kind === 'organ' || p.kind === 'lighter');
 function panelPayload(now = new Date()) {
   const feat = featured(now);
   const deals = dailyDeals(now);
@@ -372,10 +390,10 @@ function panelPayload(now = new Date()) {
     new ButtonBuilder().setCustomId('bm:dept:vault').setLabel('🃏 Vault').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:mystery').setLabel('🎁 Mystery').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('bm:dept:throne').setLabel('🪑 Throne').setStyle(ButtonStyle.Secondary),
-    // bm:browse:all, NOT bm:browse - the MENU row already carries
-    // bm:browse and Discord rejects duplicate custom_ids (50035).
-    // Handler routes action 'browse' the same either way.
-    new ButtonBuilder().setCustomId('bm:browse:all').setLabel('🛍️ All Departments').setStyle(ButtonStyle.Secondary)));
+    // Flip Lighters picker: 6 lighter flips cannot fit the 5-row panel
+    // beside the 5 organ flips, so this opens them privately. (Browse
+    // Store above already covers All Departments.)
+    new ButtonBuilder().setCustomId('bm:fliplighters').setLabel('🔄 Flip Lighters').setStyle(ButtonStyle.Secondary)));
   return { embeds, files, components: rows };
 }
 async function postMarketResult(ctx, guild, payload) {
@@ -418,7 +436,7 @@ function browsePayload(rec) {
     .setFooter({ text: `Your balance: ${rec.swampBucks || 0} Swamp Bucks` });
   const menu = new StringSelectMenuBuilder().setCustomId('bm:sel:dept').setPlaceholder('Pick a department…')
     .addOptions(DEPARTMENTS.map(d => ({ label: d.name, value: d.id, description: d.desc })));
-  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), ...flipRowsFor(organProducts())], ephemeral: true };
+  return { embeds: [e], components: [new ActionRowBuilder().addComponents(menu), ...flipRowsFor(flipProducts())], ephemeral: true };
 }
 function deptPayload(deptId, rec, page = 0) {
   const d = deptById(deptId) || DEPARTMENTS[0];
@@ -442,12 +460,18 @@ function organPreviewText(product) {
   return '\n\n' + rewards.organDetailLines(organ).join('\n')
     + '\n\n🔄 Flip button shows the card back.';
 }
+function lighterPreviewText(product) {
+  const lighter = rewards.lighterById(product.ref);
+  if (!lighter) return '';
+  return '\n\n' + rewards.lighterDetailLines(lighter).join('\n')
+    + '\n\n🔄 Flip button shows the card back.';
+}
 function previewPayload(product, rec, giftToId = null, side = 'front') {
   const price = dealPriceFor(product);
   const owned = ownedNote(product, giftToId ? rec : rec);
   const e = new EmbedBuilder().setColor(GOLD)
     .setTitle(`${product.name} - ${price} Swamp Bucks${price < product.price ? ` (was ${product.price}, daily deal 🔥)` : ''}`)
-    .setDescription(`${product.desc}${product.kind === 'organ' ? organPreviewText(product) : ''}\n\n💰 Your balance: **${rec.swampBucks || 0} SB**${owned ? `\n✅ ${owned}` : ''}${giftToId ? `\n🎁 Gift for <@${giftToId}> - you pay, it lands in their inventory.` : ''}\nConfirm below - no accidental spending.`)
+    .setDescription(`${product.desc}${product.kind === 'organ' ? organPreviewText(product) : product.kind === 'lighter' ? lighterPreviewText(product) : ''}\n\n💰 Your balance: **${rec.swampBucks || 0} SB**${owned ? `\n✅ ${owned}` : ''}${giftToId ? `\n🎁 Gift for <@${giftToId}> - you pay, it lands in their inventory.` : ''}\nConfirm below - no accidental spending.`)
     .setFooter({ text: `${(deptById(product.dept) || {}).name || ''} • Swamp Bucks only` });
   const files = [];
   const artPath = side === 'back' && product.backArt ? product.backArt : product.art;
@@ -480,6 +504,7 @@ function inventoryText(rec) {
     `🃏 Collectibles: **${stats.total}/${stats.totalPossible}** (${stats.percent}%) · 🎁 Boxes: ${boxes || 'none'}`,
     `🎟️ Reward items: ${items || 'none'}`,
     `🫀 Swamp Organs: ${rewards.ORGANS.filter(o => rewards.ownedCount(u, o) > 0).map(o => `${o.name} ×${rewards.ownedCount(u, o)}`).join(', ') || 'none yet - Collectible Vault'}`,
+    `🔥 Lighter Collection: ${rewards.LIGHTERS.filter(l => rewards.ownedCount(u, l) > 0).map(l => `${l.name} ${l.number} ×${rewards.ownedCount(u, l)}`).join(', ') || 'none yet - Collectible Vault'}`, 
     `🎒 Loot bag: ${loot || 'empty'}`,
     `🔊 Sounds: ${m.sounds.length ? m.sounds.join(', ') : 'none yet - Sound Shack'}`,
     `🎄 Seasonal drops: ${m.seasonalDrops.length ? m.seasonalDrops.join(', ') : 'none'}`,
@@ -489,7 +514,7 @@ function inventoryText(rec) {
 
 function inventoryPayload(rec) {
   return { content: inventoryText(rec),
-    components: flipRowsFor(CATALOG.filter(p => p.kind === 'organ')), ephemeral: true };
+    components: flipRowsFor(flipProducts()), ephemeral: true };
 }
 /* ---------------- component handler (bm:*) ---------------- */
 async function handleMarketComponent(ctx, interaction) {
@@ -562,7 +587,7 @@ async function handleMarketComponent(ctx, interaction) {
   if (action === 'balance') return eph(`💰 **My Balance: ${rec.swampBucks || 0} Swamp Bucks**\nEarn more: /daily, quests, counting, events, games. Swamp Bucks are play money - no cash value, ever.` + activityCodes.balanceCodesText(ctx, rec, interaction.user.id));
   if (action === 'inventory') return interaction.reply(inventoryPayload(rec));
   if (action === 'gift') {
-    const giftable = [...CATALOG.filter(p => p.kind === 'organ'), ...CATALOG.filter(p => p.giftable && p.price >= 200 && p.kind !== 'organ')].slice(0, 25);
+    const giftable = [...flipProducts(), ...CATALOG.filter(p => p.giftable && p.price >= 200 && p.kind !== 'organ' && p.kind !== 'lighter')].slice(0, 25);
     const e = new EmbedBuilder().setColor(CRIMSON).setTitle('🎁 Gift Member')
       .setDescription('Pick a gift - you pay in Swamp Bucks, it lands straight in their inventory. No DM, no spam.')
       .setFooter({ text: `Balance ${rec.swampBucks || 0} SB` });
@@ -620,6 +645,10 @@ async function handleMarketComponent(ctx, interaction) {
     recordHistory(rec, { type: 'redeem', productId: entry.productId || null, name: `Code ${code}`, price: 0 });
     ctx.store.save();
     return eph(`🏷️ Code redeemed! ${note} Balance **${rec.swampBucks || 0} SB**.`);
+  }
+  if (action === 'fliplighters') {
+    return interaction.reply({ content: '🔥 **Lighter Collection** - flip a lighter:',
+      components: flipRowsFor(lighterProducts()), ephemeral: true });
   }
   if (action === 'flip') {
     const side = parts[parts.length - 1] === 'back' ? 'back' : 'front';
@@ -682,5 +711,5 @@ module.exports = {
   DEAL_DISCOUNT, halifaxKey, dailyDeals, dealPriceFor, featured, newArrivals,
   ensureMarket, stateOf, recordHistory, ownedNote, deliver, purchase,
   MENU, panelPayload, postMarket, handleStorePanel, browsePayload, deptPayload,
-  previewPayload, inventoryText, inventoryPayload, flipButton, flipRowsFor, handleMarketComponent, handleStoreCode,
+  previewPayload, inventoryText, inventoryPayload, flipButton, flipRowsFor, organProducts, lighterProducts, flipProducts, handleMarketComponent, handleStoreCode,
 };
