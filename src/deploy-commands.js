@@ -288,6 +288,9 @@ function buildCommands() {
     .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the pets panel in the set Pets channel'))
     .addSubcommand(s => s.setName('visit').setDescription('Visit a member\'s pet gallery and watch their pet')
       .addUserOption(o => o.setName('member').setDescription('Whose pets to visit').setRequired(true))),
+  setupPerms(new SlashCommandBuilder().setName('start').setDescription('Admin: THE SWAMP Christmas Tree in Swamp Art')
+    .addSubcommand(s => s.setName('tree').setDescription('Post + pin the Swamp Christmas Tree in the set Swamp Art channel'))
+    .addSubcommand(s => s.setName('newtree').setDescription('After the tree fills (12/12): archive it and pin the next tree'))),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

@@ -54,6 +54,7 @@ const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
 const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + Dillon only (owner 2026-12-17)
 const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
+const christmasTreeLib = require('./christmastree'); // THE SWAMP Christmas Tree, Swamp Art channel only
 
 const store = new Store();
 const tz = config.timezone;
@@ -1609,6 +1610,11 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if (interaction.isButton() && (interaction.customId || '').startsWith('ctree:')) {
+    try { await christmasTreeLib.handleTreeComponent(rewardsCtx(), interaction); }
+    catch (e) { console.error('[crocodile-king] christmas tree error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The tree hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if (interaction.isButton() && (interaction.customId || '').startsWith('rolepicker:')) {
     try { await rolePickerLib.handleRolePickerComponent(rewardsCtx({ isMod: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)), isAdmin: !!(interaction.memberPermissions && interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) }), interaction); }
     catch (e) { console.error('[crocodile-king] role picker error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The role picker hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
@@ -1702,6 +1708,9 @@ async function handleInteraction(interaction) {
   try {
     if (cmd === 'pet') {
       await petCommandsLib.handlePetCommand(rewardsCtx({ isMod, isAdmin, ensureProfile: profileLib.ensureProfile }), interaction);
+    }
+    else if (cmd === 'start') {
+      await christmasTreeLib.handleStartCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'kinggift') {
       await kingGiftLib.handleKingGiftCommand(rewardsCtx({ isMod, isAdmin }), interaction);
