@@ -161,3 +161,12 @@ test('renderTree produces a PNG with ornaments hung', async () => {
   assert.ok(buf.length > 50000);
   assert.match(tree.halifaxDate(new Date('2026-12-18T12:00:00Z')), /^2026-12-18$/);
 });
+
+test('whole ornament fits inside gold circle, nothing clipped', () => {
+  for (const d of tree.DECORATIONS) {
+    assert.ok(Array.isArray(d.crop) && d.crop.length === 4, d.id);
+    const r = 53, f = tree.ornamentFit(d, 1024, 1024, r);
+    assert.ok(f.dw <= r * 2 && f.dh <= r * 2, d.id + ' ornament box inside circle bounds');
+    assert.ok(f.dw < r * 2 && f.dh < r * 2, d.id);
+  }
+});
