@@ -40,11 +40,11 @@ function fakeIx(sub, opts = {}) {
 }
 const embedText = (p) => JSON.stringify(p.embeds.map(e => e.toJSON()));
 
-test('/pet registered with 7 subcommands, 79 total', () => {
+test('/pet registered with care subcommands, 79 total', () => {
   const cmds = buildCommands();
   assert.equal(cmds.length, 79);
   const pet = cmds.find(c => c.name === 'pet');
-  assert.deepEqual(pet.options.map(o => o.name), ['list', 'view', 'watch', 'habits', 'journal', 'call', 'panel', 'visit']);
+  assert.deepEqual(pet.options.map(o => o.name), ['list', 'view', 'watch', 'habits', 'journal', 'call', 'feed', 'wash', 'play', 'sleep', 'panel', 'visit']);
   assert.equal(pet.options.find(o => o.name === 'visit').options[0].required, true);
   assert.equal(pet.options.find(o => o.name === 'watch').options[0].autocomplete, true);
 });
@@ -200,11 +200,12 @@ test('/pet panel: unset posts nowhere, set posts+pins once then edits in place',
 
 test('panel buttons dispatch privately incl visit picker', async () => {
   const { ctx } = fakeCtx('frog', 'Pond');
-  for (const action of ['list', 'view', 'habits', 'journal', 'call', 'visit']) {
+  for (const action of ['list', 'view', 'habits', 'journal', 'call', 'visit', 'feed', 'wash', 'play', 'sleep']) {
     const ix = { customId: `petcmd:panel:${action}`, user: { id: '111' }, member: null,
-      async reply(p) { this.p = p; } };
+      async reply(p) { this.p = p; }, async deferReply(p) { this.d = p; },
+      async editReply(p) { this.p = p; } };
     assert.equal(await pc.handlePetComponent(ctx, ix), true, action);
-    assert.equal(ix.p.ephemeral, true, action);
+    assert.equal((ix.d || ix.p).ephemeral, true, action);
   }
   const watch = { customId: 'petcmd:panel:watch', user: { id: '111' }, member: null,
     async deferReply(p) { this.d = p; }, async editReply(p) { this.p = p; } };
@@ -215,4 +216,70 @@ test('panel buttons dispatch privately incl visit picker', async () => {
     async reply(p) { this.p = p; } };
   await pc.handlePetComponent(ctx, visit);
   assert.match(embedText(visit.p), /Pond/);
+});
+
+test('care: stats defaults/decay/caps, feed stamps fedAt, journal+mood', () => {
+  const pet = { species: 'gator', name: 'Moss', fedAt: 0 };
+  const c0 = pc.careStats(pet, 1000000);
+  assert.deepEqual([c0.hunger, c0.cleanliness, c0.happiness, c0.energy], [40, 70, 70, 80]);
+  const decayed = pc.careStats(pet, 1000000 + 10 * 3600000);
+  assert.ok(decayed.hunger > 40 && decayed.energy < 80, 'decay over time');
+  pc.applyCare(pet, 'feed', 2000000);
+  assert.equal(pet.fedAt, 2000000, 'same free fedAt stamp as /profile pet feed');
+  assert.equal(pet.watch.lastMood, 'eating');
+  assert.match(pet.watch.journal.at(-1).text, /filled the bowl/);
+  for (let i = 0; i < 10; i++) pc.applyCare(pet, 'wash', 2000000 + i);
+  assert.equal(pet.watch.care.cleanliness, 100, 'capped');
+  for (let i = 0; i < 10; i++) pc.applyCare(pet, 'play', 2000000 + i);
+  assert.ok(pet.watch.care.energy >= 0 && pet.watch.care.happiness <= 100);
+  pc.applyCare(pet, 'sleep', 3000000);
+  assert.equal(pet.watch.lastMood, 'sleeping');
+  assert.equal(pc.applyCare(pet, 'nope'), null);
+  assert.match(pc.careLine(pet, 3000000), /Hunger/);
+});
+
+test('care GIFs are real looping GIFs for every species + care', async () => {
+  for (const sp of petsLib.PET_SPECIES) {
+    for (const id of pc.CARE_IDS) {
+      const gif = await pc.careGif({ species: sp.id, name: 'Test' }, id);
+      assert.equal(gif.subarray(0, 6).toString(), 'GIF89a', `${sp.id}/${id}`);
+      assert.ok(gif.length > 5000, `${sp.id}/${id}`);
+      assert.ok(pc.CARE[id].captions[sp.id], `${sp.id}/${id} caption`);
+    }
+  }
+});
+
+test('care subs + buttons: ephemeral GIF, stats shown, owner-only care', async () => {
+  const { ctx, pet } = fakeCtx('frog', 'Pond');
+  for (const sub of pc.CARE_IDS) {
+    const ix = fakeIx(sub, { name: 'Pond' });
+    await pc.handlePetCommand(ctx, ix);
+    assert.equal(ix.deferredWith.ephemeral, true, sub);
+    assert.equal(ix.edits[0].files[0].name, `pet-${sub}.gif`, sub);
+    assert.match(embedText(ix.edits[0]), /Hunger/, sub);
+    const ids = ix.edits[0].components.flatMap(r => r.toJSON().components.map(c => c.custom_id));
+    for (const id of pc.CARE_IDS) assert.ok(ids.includes(`petcmd:care:111:${id}`), `${sub} button ${id}`);
+  }
+  assert.ok(pet.fedAt > 0);
+  assert.equal(pet.watch.journal.filter(e => e.habit.startsWith('care-')).length, 4);
+  // card/list replies carry care buttons too
+  for (const sub of ['list', 'view']) {
+    const ix = fakeIx(sub, { name: 'Pond' });
+    await pc.handlePetCommand(ctx, ix);
+    const ids = ix.replies[0].components.flatMap(r => r.toJSON().components.map(c => c.custom_id));
+    assert.ok(ids.includes('petcmd:care:111:feed'), sub);
+  }
+  // own care button works, someone else's pet refused
+  const own = { customId: 'petcmd:care:111:feed', user: { id: '111' }, member: null,
+    async deferReply(p) { this.d = p; }, async editReply(p) { this.p = p; } };
+  assert.equal(await pc.handlePetComponent(ctx, own), true);
+  assert.match(embedText(own.p), /food bowl/);
+  const other = { customId: 'petcmd:care:222:feed', user: { id: '111' }, member: null,
+    async reply(p) { this.p = p; } };
+  assert.equal(await pc.handlePetComponent(ctx, other), true);
+  assert.match(other.p.content, /Only the owner/);
+  // panel carries the four care buttons
+  const panelIds = pc.panelPayload().components.flatMap(r => r.toJSON().components.map(c => c.custom_id));
+  for (const id of pc.CARE_IDS) assert.ok(panelIds.includes(`petcmd:panel:${id}`), id);
+  assert.equal(new Set(panelIds).size, panelIds.length);
 });
