@@ -87,21 +87,61 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 4 panels in king channel only, re-run edits in place', async () => {
+test('command posts+pins 6 panels in king channel only, re-run edits in place', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
-  assert.equal(guild._sent.length, 4);
+  assert.equal(guild._sent.length, 6, 'clan/country/gaming/vibe + womens + mens');
   assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'king-chan'));
   assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
     ['clan', 'country', 'gaming', 'vibe']);
+  assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'king-chan');
+  assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'king-chan');
   assert.match(ix.replies[0].content, /posted \+ pinned/);
+  assert.match(ix.replies[0].content, /Women’s Roles/);
+  assert.match(ix.replies[0].content, /Men’s Roles/);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix2);
-  assert.equal(guild._sent.length, 4, 'no duplicates on re-run');
+  assert.equal(guild._sent.length, 6, 'no duplicates on re-run');
   assert.ok(guild._sent.every(m => m.edits === 1));
   assert.match(ix2.replies[0].content, /refreshed/);
+});
+
+test('womens/mens king panels: exact banners, throne buttons, throne state untouched', async () => {
+  const rp = require('../src/rolepicker');
+  const ctx = fakeCtx();
+  // Saved throne panels + a Pick for Us result already exist.
+  ctx.store.data.rolePicker = { panelMessageId: 'throne-w', panelChannelId: 'throne-chan',
+    lastPick: { at: 1, by: 'u9', colours: [{ id: 'gator-bow', emoji: '🎀', name: 'Gator with a Bow', colourName: 'Gator Green', hex: '#79C267' }] } };
+  ctx.store.data.mensRolePicker = { panelMessageId: 'throne-m', panelChannelId: 'throne-chan', lastPick: null };
+  const guild = fakeGuild();
+  await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
+  const [womens, mens] = guild._sent.slice(4);
+  assert.match(womens.payload.embeds[0].data.image.url, /role-picker-banner\.jpg/);
+  assert.match(mens.payload.embeds[0].data.image.url, /mens-role-picker-banner\.jpg/);
+  assert.deepEqual(panelPost.collectCustomIds(womens.payload),
+    ['rolepicker:toggle:gator-bow', 'rolepicker:toggle:bayou-belle',
+     'rolepicker:toggle:cypress-covenant', 'rolepicker:toggle:moonshine-missy', 'rolepicker:pick']);
+  assert.deepEqual(panelPost.collectCustomIds(mens.payload),
+    ['rolepicker:mens:toggle:goldjaw', 'rolepicker:mens:toggle:mud-motor',
+     'rolepicker:mens:toggle:bayou-cardsharp', 'rolepicker:mens:toggle:backwoods-shiner', 'rolepicker:mens:pick']);
+  assert.deepEqual(panelPost.validatePayload(womens.payload), []);
+  assert.deepEqual(panelPost.validatePayload(mens.payload), []);
+  // Shared state: saved colours show; throne slot never overwritten.
+  assert.match(womens.payload.embeds[1].data.description, /Gator Green/);
+  assert.equal(ctx.store.data.rolePicker.panelMessageId, 'throne-w');
+  assert.equal(ctx.store.data.rolePicker.panelChannelId, 'throne-chan');
+  assert.equal(ctx.store.data.mensRolePicker.panelMessageId, 'throne-m');
+  assert.ok(ctx.store.data.rolePicker.kingPanelMessageId);
+  // Buttons toggle the same roles via the existing rolepicker handler.
+  const ix = fakeInteraction(guild, { customId: 'rolepicker:toggle:gator-bow' });
+  await rp.handleRolePickerComponent(ctx, ix);
+  assert.equal(guild._created.at(-1).name, '🎀 Gator with a Bow');
+  assert.equal(ix.memberRoles.size, 1);
+  const ix2 = fakeInteraction(guild, { customId: 'rolepicker:mens:toggle:goldjaw' });
+  await rp.handleRolePickerComponent(ctx, ix2);
+  assert.equal(guild._created.at(-1).name, '🐊 Goldjaw');
 });
 
 test('unset king channel or non-admin posts nowhere', async () => {
