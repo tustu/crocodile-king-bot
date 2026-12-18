@@ -170,3 +170,15 @@ test('whole ornament fits inside gold circle, nothing clipped', () => {
     assert.ok(f.dw < r * 2 && f.dh < r * 2, d.id);
   }
 });
+
+test('ornament tag hangs under filled circle, small enough to fit row gap', () => {
+  const size = 1024, r = size * 0.052, tag = tree.tagFit(1024, 1024, size);
+  assert.ok(tag.dw <= size * 0.11 && tag.dh <= size * 0.05);
+  for (const [, hy] of tree.HOOKS) {
+    const bottom = hy * size + r + size * 0.012 + r + size * 0.004 + tag.dh;
+    assert.ok(bottom < size * 0.83, 'tag clears the sign');
+  }
+  // row gap: tag bottom stays above next row circle top
+  const rowGap = (0.336 - 0.180) * size;
+  assert.ok(r * 2 + size * 0.016 + tag.dh < rowGap + r, 'fits between rows');
+});
