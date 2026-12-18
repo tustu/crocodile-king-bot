@@ -291,6 +291,7 @@ function buildCommands() {
   setupPerms(new SlashCommandBuilder().setName('start').setDescription('Admin: THE SWAMP Christmas Tree in Swamp Art')
     .addSubcommand(s => s.setName('tree').setDescription('Post + pin the Swamp Christmas Tree in the set Swamp Art channel'))
     .addSubcommand(s => s.setName('newtree').setDescription('After the tree fills (12/12): archive it and pin the next tree'))),
+  setupPerms(new SlashCommandBuilder().setName('setswamproles').setDescription("Admin: post + pin the Swamp Roles panels in the king's commands channel")),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

@@ -1,0 +1,212 @@
+'use strict';
+/** /setswamproles - ADDITIVE module, nothing existing replaced.
+ * Admin/mod posts+pins the Swamp role panels ONLY in the set king
+ * channel (config.kingChannelId, the King's commands channel).
+ * Unset = ephemeral notice, posts nowhere, never a chat fallback.
+ * Re-run edits each panel in place, no duplicates. Banner image on
+ * top of each panel, role buttons underneath; a click toggles that
+ * role on the clicker only, ephemeral confirm. Roles are adopted by
+ * exact name or created (colour roles get their colour; the rest a
+ * swamp palette - builder-chosen, owner can recolour). Other bots'
+ * roles are never touched. Smoke/Music banners are stored in
+ * assets/roles/ but their panels wait for the owner's role lists -
+ * no roles invented for them. */
+const fs = require('fs');
+const path = require('path');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
+const panelPost = require('./panelpost');
+
+const ASSET_DIR = path.join(__dirname, '..', 'assets', 'roles');
+/* Builder-chosen swamp palette for non-colour roles (flagged). */
+const PALETTE = [0x2e8b57, 0x6a0dad, 0xd4a017, 0x1f7a6d, 0x8b1a4a, 0x3f6212, 0x7c2d12, 0x155e75];
+const r = (label, color) => ({ label, ...(color ? { color } : {}) });
+
+const PANELS = [
+  { key: 'clan', title: '👑 Clan Roles', banner: 'clan-roles.jpg', colour: 0x6a0dad,
+    sections: [{ name: 'Clans', roles: [
+      { label: "👑 King's Court", factionId: 'kings-court', color: 0xd4a017 },
+      { label: '🌳 Cypress Clan', factionId: 'cypress-clan', color: 0x2e8b57 },
+      { label: '🍄 Glowshroom Circle', factionId: 'glowshroom-circle', color: 0x8b5cf6 },
+    ] }] },
+  { key: 'country', title: '🌎 Country Roles', banner: 'country-roles.jpg', colour: 0x1f7a6d,
+    sections: [{ name: 'Countries', roles: [
+      r('🇵🇭 Philippines ・ Isla Afterglow'), r('🇳🇴 Norway ・ Northern Lights Kush'),
+      r('🇸🇪 Sweden ・ Midnight Sun Sesh'), r('🇵🇹 Portugal ・ Atlantic Purple Haze'),
+      r('🇩🇪 Germany ・ Black Forest Bud'), r('🇳🇱 Netherlands ・ Canal Kush'),
+      r('🇲🇽 Mexico ・ Marigold Moon Smoke'), r('🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland ・ Highland Haze'),
+      r('🇮🇪 Ireland ・ Emerald Bog Bloom'), r('🇬🇷 Greece ・ Mount Olympus OG'),
+      r('🇹🇷 Turkey ・ Crescent Moon Kush'), r('🇨🇳 China ・ Jade Lotus Haze'),
+      r('🇵🇱 Poland ・ Baltic Amber Resin'), r('🇯🇲 Jamaica ・ Dub After Dark'),
+      r('🇳🇿 New Zealand ・ Glowworm Grove'), r('🇬🇧 United Kingdom ・ Royal Purple Haze'),
+      r('🇦🇺 Australia ・ Down Under Thunder'), r('🇺🇸 America ・ Stars & Swamp Stripes'),
+      r('🇨🇦 Canada ・ Maple Kush'),
+    ] }] },
+  { key: 'gaming', title: '🎮 Gaming Roles', banner: 'gaming-roles.jpg', colour: 0x7c3aed,
+    sections: [
+      { name: 'Games', roles: [
+        r('🎯 Call of Duty ・ Kush & Clutch'), r('🪂 Apex Legends ・ Hot Drop Hotbox'),
+        r('🔮 RuneScape ・ Swamp Rune Roller'), r('💎 Redemption RSPS ・ Purple Haze Drop Chaser'),
+        r('👑 Fortnite ・ Victory Reefer'), r('🌿 League of Legends ・ Kush in the Brush'),
+        r('😈 Diablo 4 ・ Hellbloom Harvester'), r('🌀 Path of Exile ・ Chaos Orb Toker'),
+        r('🍄 World of Warcraft ・ Glowshroom Guildie'), r('🚀 Rocket League ・ Bongwater Boost'),
+        r('🛠️ ARC Raiders ・ Resin Rustler'), r('⚡ Rivals ・ Neon Knockout'),
+        r("🎲 Baldur's Gate ・ Rolling Nat 420s"), r('🐊 GTA ・ Five Star Swamp Rat'),
+      ] },
+      { name: 'Sports / Interests', roles: [
+        r('🏈 Football ・ Fourth & Twenty'), r('🏒 Hockey ・ The Hotbox Penalty Box'),
+        r('💪 Fitness ・ Swamp Pump Crew'), r('🏀 Basketball ・ Bayou Rim Rattlers'),
+        r('🥊 UFC ・ Octagon OGs'),
+      ] },
+      { name: 'Platforms', roles: [
+        r('🔵 PlayStation ・ Blue Dream DualSense'), r('🟢 Xbox ・ Green Kush Game Pass'),
+        r('🖥️ PC ・ Overclocked on Swamp Gas'),
+      ] },
+    ] },
+  { key: 'vibe', title: '🎨 Vibe Roles', banner: 'vibe-roles.jpg', colour: 0xdb2777,
+    sections: [
+      { name: 'Colours', roles: [
+        r('🍷 Crimson ・ Blood Moon Kush', 0xdc143c), r("🎃 Pumpkin Orange ・ Jack O' Lantern Haze", 0xff7518),
+        r('🔥 Ember Orange ・ Slow Burn Sesh', 0xe25822), r('⚡ Electric Yellow ・ Firefly Flashback', 0xffff00),
+        r("👑 Royal Gold ・ Croc King's Honey Oil", 0xd4af37), r('🐸 Swamp Green ・ Bullfrog Bud', 0x2e8b57),
+        r('🧪 Acid Lime ・ Glowshroom Slime', 0xb0bf1a), r('💎 Sapphire Blue ・ Blue Dream Bayou', 0x0f52ba),
+        r('🌧️ Rain Blue ・ Cypress Rain', 0x5b8db8), r('🔮 Voodoo Purple ・ Voodoo Velvet', 0x6a0dad),
+        r('🌸 Pink ・ Pink Kush in Bloom', 0xffc0cb), r('🍄 Brown ・ Muddy Shroom Cap', 0x8b5a2b),
+        r('👻 Ghost White ・ Ghost of the Hotbox', 0xf8f8ff), r('🖤 Onyx ・ Blackwater Resin', 0x0f0f0f),
+      ] },
+      { name: 'Age', roles: [
+        r('✨ 18–20 ・ Neon Fireflies'), r('🌙 21–30 ・ Midnight Haze Crew'),
+        r('🍯 30–40 ・ Bayou Resin Reserve'), r('🌲 50–60 ・ Old Growth OGs'),
+      ] },
+      { name: 'Gender', roles: [
+        r('👑 King ・ King of Cypress Kush'), r('👸 Queen ・ Queen of Voodoo Bloom'),
+      ] },
+    ] },
+];
+/* Flat role list per panel, index = button index. */
+for (const p of PANELS) p.roles = p.sections.flatMap(s => s.roles);
+const panelByKey = (key) => PANELS.find(p => p.key === key) || null;
+
+function stateOf(ctx) {
+  if (!ctx.store.data.swampRoles || typeof ctx.store.data.swampRoles !== 'object')
+    ctx.store.data.swampRoles = { panels: {} };
+  if (!ctx.store.data.swampRoles.panels) ctx.store.data.swampRoles.panels = {};
+  return ctx.store.data.swampRoles;
+}
+function buttonLabel(label) {
+  const s = String(label);
+  return s.length <= 80 ? s : s.slice(0, 79) + '…';
+}
+function panelPayload(panel) {
+  const files = [];
+  const embeds = [];
+  const bannerPath = path.join(ASSET_DIR, panel.banner);
+  if (fs.existsSync(bannerPath)) {
+    files.push(new AttachmentBuilder(bannerPath, { name: panel.banner }));
+    embeds.push(new EmbedBuilder().setColor(panel.colour).setImage(`attachment://${panel.banner}`));
+  }
+  const lines = ['Tap a button to take that role on or off — your own roles only.'];
+  for (const s of panel.sections) {
+    lines.push('', `**${s.name}**`, s.roles.map(x => x.label).join(' · '));
+  }
+  embeds.push(new EmbedBuilder().setColor(panel.colour)
+    .setTitle(panel.title)
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: 'THE SWAMP 18+ • Swamp Roles • Tap again to take a role off' }));
+  const rows = [];
+  for (let i = 0; i < panel.roles.length; i += 5) {
+    rows.push(new ActionRowBuilder().addComponents(panel.roles.slice(i, i + 5).map((def, j) =>
+      new ButtonBuilder().setCustomId(`swamproles:toggle:${panel.key}:${i + j}`)
+        .setLabel(buttonLabel(def.label)).setStyle(ButtonStyle.Secondary))));
+  }
+  return { embeds, files, components: rows };
+}
+/** Clan roles come from the saved faction wiring when set; every role
+ *  is adopted by exact name or created. Nothing else is touched. */
+async function ensureRole(ctx, guild, panel, def, index) {
+  const cache = guild && guild.roles && guild.roles.cache;
+  if (def.factionId && ctx.config && ctx.config.factionRoleIds && ctx.config.factionRoleIds[def.factionId] && cache) {
+    const wired = typeof cache.get === 'function' ? cache.get(ctx.config.factionRoleIds[def.factionId]) : null;
+    if (wired) return wired;
+  }
+  let role = null;
+  if (cache && typeof cache.find === 'function')
+    role = cache.find(x => x && x.name === def.label) || null;
+  if (role) return role;
+  if (!guild || !guild.roles || typeof guild.roles.create !== 'function')
+    throw new Error('the King cannot create roles here');
+  return guild.roles.create({
+    name: def.label,
+    color: def.color || PALETTE[index % PALETTE.length],
+    hoist: false, mentionable: false, permissions: [],
+    reason: 'Swamp Roles panel (/setswamproles)',
+  });
+}
+function hierarchyProblem(guild, role) {
+  if (!role) return 'role not found';
+  if (role.managed) return `**${role.name}** is managed by an integration, so the King cannot touch it`;
+  if (role.editable === false)
+    return `**${role.name}** sits at or above the Crocodile King's own role — move his role above it in Server Settings → Roles, then try again`;
+  const me = guild && guild.members && guild.members.me;
+  const highest = me && me.roles && me.roles.highest;
+  if (highest && typeof role.position === 'number' && typeof highest.position === 'number'
+      && role.position >= highest.position)
+    return `**${role.name}** sits at or above the Crocodile King's own role — move his role above it in Server Settings → Roles, then try again`;
+  return null;
+}
+async function handleSetSwampRolesCommand(ctx, interaction) {
+  const eph = (content) => interaction.reply({ content, ephemeral: true });
+  if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — posting the Swamp Roles is crown business.');
+  const channelId = ctx.config && ctx.config.kingChannelId;
+  if (!channelId) return eph('No king channel is set in the saved setup, so the Swamp Roles post nowhere.');
+  const state = stateOf(ctx);
+  const done = [], failed = [];
+  for (const panel of PANELS) {
+    const saved = state.panels[panel.key];
+    let handled = false;
+    if (saved && saved.messageId && saved.channelId === channelId) {
+      const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, channelId, saved.messageId, `swamp-roles-${panel.key}`);
+      if (old) {
+        const res = await panelPost.editPanel(old, panelPayload(panel), `swamp-roles-${panel.key}`);
+        if (res.msg) { done.push(`${panel.title} refreshed`); handled = true; }
+        else if (!res.gone) { failed.push(`${panel.title}: ${res.error}`); handled = true; }
+      }
+    }
+    if (handled) continue;
+    const posted = await panelPost.postPanel(interaction.guild, channelId, panelPayload(panel), `swamp-roles-${panel.key}`);
+    if (!posted.msg) { failed.push(`${panel.title}: ${posted.error}`); continue; }
+    state.panels[panel.key] = { messageId: posted.msg.id, channelId: posted.msg.channelId || channelId };
+    ctx.store.save();
+    try { await posted.msg.pin(); } catch { /* best effort */ }
+    done.push(`${panel.title} posted + pinned`);
+  }
+  const parts = [];
+  if (done.length) parts.push(`👑 Swamp Roles in the king's commands channel: ${done.join(' · ')}.`);
+  if (failed.length) parts.push(`Could not post: ${failed.join(' · ')}`);
+  return eph(parts.join('\n') || 'Nothing posted.');
+}
+async function handleSwampRolesComponent(ctx, interaction) {
+  const eph = (content) => interaction.reply({ content, ephemeral: true });
+  const parts = String(interaction.customId || '').split(':');
+  if (parts[0] !== 'swamproles' || parts[1] !== 'toggle') return;
+  const panel = panelByKey(parts[2]);
+  const index = Number(parts[3]);
+  const def = panel && panel.roles[index];
+  if (!def) return eph('That role button is stale — ask an admin to run /setswamproles again.');
+  const member = interaction.member;
+  if (!member || !member.roles) return eph('That only works inside the server, royalty.');
+  let role;
+  try { role = await ensureRole(ctx, interaction.guild, panel, def, index); }
+  catch (e) { return eph(`Could not set up **${def.label}**: ${panelPost.describeError(e)}`); }
+  const problem = hierarchyProblem(interaction.guild, role);
+  if (problem) return eph(`Could not change **${def.label}**: ${problem}.`);
+  const has = !!(member.roles.cache && typeof member.roles.cache.has === 'function' && member.roles.cache.has(role.id));
+  try {
+    if (has) await member.roles.remove(role, 'Swamp Roles panel');
+    else await member.roles.add(role, 'Swamp Roles panel');
+  } catch (e) { return eph(`Could not change **${def.label}**: ${panelPost.describeError(e)}`); }
+  return eph(has
+    ? `**${def.label}** taken off. Tap again any time to put it back on.`
+    : `**${def.label}** is yours. Wear it royal. 👑`);
+}
+module.exports = { PANELS, panelByKey, panelPayload, ensureRole, stateOf,
+  handleSetSwampRolesCommand, handleSwampRolesComponent };
