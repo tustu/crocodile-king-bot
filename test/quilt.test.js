@@ -17,9 +17,9 @@ function pngBuffer(w, h, color) {
 }
 const fakeFetch = (buf) => async () => ({ ok: true, arrayBuffer: async () => buf });
 
-test('/quilt registered with start/add/view/remove/reset, 79 commands', () => {
+test('/quilt registered with start/add/view/remove/reset, 80 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 79);
+  assert.equal(cmds.length, 80);
   const q = cmds.find(c => c.name === 'quilt');
   assert.deepEqual(q.options.map(o => o.name), ['start', 'add', 'view', 'remove', 'reset']);
   const add = q.options.find(o => o.name === 'add');

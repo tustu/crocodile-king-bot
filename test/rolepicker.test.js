@@ -67,9 +67,9 @@ test('panel: banner above, names in order, 4 role buttons + Pick for Us, valid p
     'rolepicker:toggle:cypress-covenant', 'rolepicker:toggle:moonshine-missy', 'rolepicker:pick']);
   assert.equal(new Set(ids).size, ids.length);
 });
-test('/throne roles subcommand added, nothing removed, still 79 commands', () => {
+test('/throne roles subcommand added, nothing removed, still 80 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 79);
+  assert.equal(cmds.length, 80);
   const c = cmds.find(x => x.name === 'throne');
   assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles', 'mensroles']);
 });

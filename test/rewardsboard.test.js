@@ -26,9 +26,9 @@ const ix = (over = {}) => ({ guild: { channels: { cache: new Map() } }, user: { 
   replies: [], reply: async function (p) { this.replies.push(p); },
   isButton: () => true, isUserSelectMenu: () => false, isModalSubmit: () => false, ...over });
 
-test('/rewards panel registered, 79 commands', () => {
+test('/rewards panel registered, 80 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 79);
+  assert.equal(cmds.length, 80);
   const r = cmds.find(c => c.name === 'rewards');
   assert.ok(r && r.options.some(o => o.name === 'panel'));
 });

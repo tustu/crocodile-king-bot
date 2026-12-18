@@ -32,9 +32,9 @@ test('setup panel has Quests page with questChannelId pick', () => {
   assert.ok(JSON.stringify(view.components.map(r => r.toJSON())).includes('setup:chan:questChannelId'));
 });
 
-test('/quest panel subcommand exists, 79 commands', () => {
+test('/quest panel subcommand exists, 80 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 79);
+  assert.equal(cmds.length, 80);
   const quest = cmds.find(c => c.name === 'quest');
   assert.ok(quest.options.some(o => o.name === 'panel'));
 });

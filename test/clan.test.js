@@ -107,7 +107,7 @@ test('posts silent when Clans channel unset', async () => {
 });
 test('/clan command subs', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 79);
+  assert.equal(cmds.length, 80);
   const c = cmds.find(x => x.name === 'clan');
   const subs = c.options.map(o => o.name);
   for (const s of ['steal', 'curse', 'counter', 'hunt', 'hatch', 'feed', 'race', 'rob', 'protect', 'trade', 'wager', 'sabotage', 'revenge', 'streak', 'trophy', 'panel', 'standings', 'daily']) assert.ok(subs.includes(s), s);
