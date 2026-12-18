@@ -13,23 +13,30 @@ function fakeCtx(extra = {}) {
     config: { kingChannelId: 'king-chan', factionRoleIds: { 'kings-court': 'faction-kc' } },
     isAdmin: true, isMod: true, ...extra };
 }
-function fakeGuild(existing = []) {
+function fakeGuild(existing = [], opts = {}) {
   const roles = [...existing];
   const created = [], sent = [];
-  const channel = { id: 'king-chan',
-    send: async (p) => { const m = { id: `m${sent.length + 1}`, channelId: 'king-chan', payload: p,
+  const mkChannel = (id, name, type = 0) => ({ id, name, type,
+    send: async (p) => { const m = { id: `m${sent.length + 1}`, channelId: id, payload: p,
       pinned: false, pin: async () => { m.pinned = true; },
       edit: async (np) => { m.payload = np; m.edits = (m.edits || 0) + 1; return m; } };
       sent.push(m); return m; },
-    messages: { fetch: async (id) => sent.find(m => m.id === id)
-      || (() => { throw Object.assign(new Error('Unknown Message'), { code: 10008 }); })() } };
+    messages: { fetch: async (mid) => sent.find(m => m.id === mid && m.channelId === id)
+      || (() => { throw Object.assign(new Error('Unknown Message'), { code: 10008 }); })() } });
+  /* king-chan = CROC-THRONE (saved kingChannelId); roles-chan is the
+   * separate king-coms-and-roles channel the panels belong in. */
+  const throne = mkChannel('king-chan', '👑・CROC-THRONE');
+  const rolesChan = mkChannel('roles-chan', opts.rolesChannelName ?? '📄king-coms-and-roles');
+  const all = opts.noRolesChannel ? [throne] : [throne, rolesChan];
   return { roles: { cache: Object.assign(new Map(roles.map(x => [x.id, x])),
         { find: (fn) => roles.find(fn) || null }),
-      create: async (opts) => { const role = { id: `r${roles.length + 1}`, name: opts.name,
-          color: opts.color, position: 1, editable: true, managed: false };
-        roles.push(role); created.push(opts); return role; } },
-    channels: { fetch: async (id) => (id === 'king-chan' ? channel : null),
-      cache: new Map([['king-chan', channel]]) },
+      create: async (o) => { const role = { id: `r${roles.length + 1}`, name: o.name,
+          color: o.color, position: 1, editable: true, managed: false };
+        roles.push(role); created.push(o); return role; } },
+    channels: { fetch: async (id) => (id === undefined
+        ? new Map(all.map(c => [c.id, c]))
+        : all.find(c => c.id === id) || null),
+      cache: new Map(all.map(c => [c.id, c])) },
     members: { me: { roles: { highest: { position: 50 } } } },
     _roles: roles, _created: created, _sent: sent };
 }
@@ -92,17 +99,18 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 8 panels in king channel only, re-run edits in place', async () => {
+test('command posts+pins 8 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
   assert.equal(guild._sent.length, 8, 'clan/country/gaming/vibe/smoke/music + womens + mens');
-  assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'king-chan'));
+  assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'roles-chan'));
+  assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
   assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
     ['clan', 'country', 'gaming', 'music', 'smoke', 'vibe']);
-  assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'king-chan');
-  assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'king-chan');
+  assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'roles-chan');
+  assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'roles-chan');
   assert.match(ix.replies[0].content, /posted \+ pinned/);
   assert.match(ix.replies[0].content, /Women’s Roles/);
   assert.match(ix.replies[0].content, /Men’s Roles/);
@@ -149,12 +157,15 @@ test('womens/mens king panels: exact banners, throne buttons, throne state untou
   assert.equal(guild._created.at(-1).name, '🐊 Goldjaw');
 });
 
-test('unset king channel or non-admin posts nowhere', async () => {
-  const guild = fakeGuild();
+test('no king-coms-and-roles channel or non-admin posts nowhere, never CROC-THRONE', async () => {
+  const guild = fakeGuild([], { noRolesChannel: true });
   const ix = fakeInteraction(guild);
-  await sr.handleSetSwampRolesCommand(fakeCtx({ config: {} }), ix);
+  // kingChannelId (CROC-THRONE) IS set - still no fallback to it.
+  await sr.handleSetSwampRolesCommand(fakeCtx(), ix);
   assert.equal(guild._sent.length, 0);
+  assert.match(ix.replies[0].content, /king-coms-and-roles/);
   assert.match(ix.replies[0].content, /post nowhere/);
+  assert.match(ix.replies[0].content, /Nothing was posted in CROC-THRONE/);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(fakeCtx({ isAdmin: false, isMod: false }), ix2);
   assert.equal(guild._sent.length, 0);
@@ -204,4 +215,31 @@ test('clan button uses saved faction wiring, never creates a duplicate', async (
   await sr.handleSwampRolesComponent(ctx, ix);
   assert.equal(guild._created.length, 0);
   assert.ok(ix.memberRoles.has('faction-kc'));
+});
+
+test('channel name variants resolve, throne/other names never do', async () => {
+  for (const name of ['king-coms-and-roles', '📄king-coms-and-roles',
+      'King Coms and Roles', "king's coms and roles", '👑・king-coms-and-roles']) {
+    const guild = fakeGuild([], { rolesChannelName: name });
+    const ch = await sr.resolveSwampRolesChannel(guild);
+    assert.equal(ch && ch.id, 'roles-chan', name);
+  }
+  for (const name of ['👑・CROC-THRONE', 'king-commands', 'roles', 'coms-and-roles']) {
+    const guild = fakeGuild([], { rolesChannelName: name });
+    assert.equal(await sr.resolveSwampRolesChannel(guild), null, name);
+  }
+  assert.equal(sr.normalizeChannelName('📄・King-Coms-and-Roles'), 'king coms and roles');
+});
+
+test('stale panels saved in CROC-THRONE repost fresh in king-coms-and-roles', async () => {
+  const ctx = fakeCtx();
+  ctx.store.data.swampRoles = { panels: { clan: { messageId: 'old1', channelId: 'king-chan' } } };
+  ctx.store.data.rolePicker = { kingPanelMessageId: 'old2', kingPanelChannelId: 'king-chan', lastPick: null };
+  const guild = fakeGuild();
+  await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
+  assert.equal(guild._sent.length, 8);
+  assert.ok(guild._sent.every(m => m.channelId === 'roles-chan'));
+  assert.equal(ctx.store.data.swampRoles.panels.clan.channelId, 'roles-chan');
+  assert.equal(ctx.store.data.swampRoles.channelId, 'roles-chan');
+  assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'roles-chan');
 });
