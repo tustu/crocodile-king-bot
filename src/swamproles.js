@@ -7,7 +7,12 @@
  * name from the guild channel list, preferred over kingChannelId;
  * not found = ephemeral notice, posts nowhere, NEVER a throne /
  * kingChannelId / chat fallback.
- * Re-run edits each panel in place, no duplicates. Banner image on
+ * Re-run edits each panel in place, no duplicates: before posting
+ * it scans king-coms-and-roles (pinned + recent + saved ids),
+ * adopts the existing panel per category even if saved state was
+ * lost on a deploy/import, and deletes duplicate copies of its
+ * OWN panels only - never user, other-bot or non-panel messages.
+ * Banner image on
  * top of each panel, role buttons underneath; a click toggles that
  * role on the clicker only, ephemeral confirm. Roles are adopted by
  * exact name or created (colour roles get their colour; the rest a
@@ -232,6 +237,155 @@ function hierarchyProblem(guild, role) {
     return `**${role.name}** sits at or above the Crocodile King's own role — move his role above it in Server Settings → Roles, then try again`;
   return null;
 }
+/* ---- Duplicate-panel cleanup -------------------------------------
+ * Panel message ids live in saved state; a deploy/import that loses
+ * them used to make /setswamproles post a second copy of every
+ * panel (owner screenshots: Smoke Roles twice, Vibe Roles twice).
+ * So every run first scans king-coms-and-roles - pinned messages,
+ * recent history and any saved panel ids - identifies the King's
+ * OWN panels by their button ids (or exact embed title + banner),
+ * keeps ONE per category (pinned first, then oldest), adopts it
+ * into state so it is edited to current, and deletes the duplicate
+ * copies once the keeper has refreshed. A message is only ever
+ * deleted when its author is this bot AND it classifies cleanly as
+ * one category's panel; user messages, other bots' messages and
+ * non-panel bot messages are never touched. */
+const PICKER_KEYS = ['womens', 'mens'];
+function categoryDescriptors() {
+  return [
+    ...PANELS.map(p => ({ key: p.key, title: p.title, banner: p.banner })),
+    ...PICKER_KEYS.map(key => ({ key, title: rolePicker.PICKERS[key].title,
+      banner: rolePicker.PICKERS[key].bannerName })),
+  ];
+}
+function buttonCategory(id) {
+  let m = /^swamproles:toggle:([a-z]+):\d+$/.exec(id);
+  if (m) return panelByKey(m[1]) ? m[1] : null;
+  if (/^rolepicker:mens:(toggle:.+|pick)$/.test(id)) return 'mens';
+  if (/^rolepicker:(toggle:.+|pick)$/.test(id)) return 'womens';
+  return null;
+}
+function embedField(embed, field) {
+  if (!embed) return null;
+  const d = embed.data || embed;
+  return d[field] ?? embed[field] ?? null;
+}
+function messageBannerNames(msg) {
+  const names = new Set();
+  const add = (v) => { if (v) names.add(String(v).split('/').pop().split('?')[0]); };
+  for (const e of msg.embeds || []) {
+    const img = embedField(e, 'image');
+    add(img && (img.url || img.proxy_url || img.proxyUrl));
+  }
+  const atts = msg.attachments;
+  const list = !atts ? [] : Array.isArray(atts) ? atts
+    : typeof atts.values === 'function' ? [...atts.values()] : [];
+  for (const a of list) { add(a && a.name); add(a && a.url); }
+  return names;
+}
+/** Category key if msg is cleanly one of the 10 role panels, else
+ *  null. Button ids are decisive (all must agree on one category);
+ *  with no buttons, exact embed title AND banner must both match. */
+function classifyPanelMessage(msg) {
+  if (!msg) return null;
+  const ids = panelPost.collectCustomIds({ components: msg.components || [] });
+  if (ids.length) {
+    const cats = new Set(ids.map(buttonCategory));
+    return cats.size === 1 && !cats.has(null) ? [...cats][0] : null;
+  }
+  const titles = new Set((msg.embeds || []).map(e => embedField(e, 'title')).filter(Boolean));
+  const banners = messageBannerNames(msg);
+  const hits = categoryDescriptors().filter(d => titles.has(d.title) && banners.has(d.banner));
+  return hits.length === 1 ? hits[0].key : null;
+}
+function botIdOf(ctx, interaction) {
+  const guild = interaction && interaction.guild;
+  const me = guild && guild.members && guild.members.me;
+  return String((ctx.client && ctx.client.user && ctx.client.user.id)
+    || (interaction.client && interaction.client.user && interaction.client.user.id)
+    || (me && (me.id || (me.user && me.user.id))) || '') || null;
+}
+function savedPanelIds(ctx, state, channelId) {
+  const out = [];
+  for (const panel of PANELS) {
+    const s = state.panels[panel.key];
+    if (s && s.messageId && s.channelId === channelId) out.push(String(s.messageId));
+  }
+  for (const key of PICKER_KEYS) {
+    const s = rolePicker.stateOf(ctx, rolePicker.PICKERS[key]);
+    if (s.kingPanelMessageId && s.kingPanelChannelId === channelId)
+      out.push(String(s.kingPanelMessageId));
+  }
+  return out;
+}
+/** Scan pinned + recent (5x100) + saved ids in the target channel.
+ *  Returns { keepers: Map key->msg, duplicates: Map key->[msg] }.
+ *  With no verifiable bot id, returns empty - nothing is adopted or
+ *  deleted on a guess. */
+async function scanExistingPanels(ctx, interaction, target, state) {
+  const keepers = new Map(), duplicates = new Map();
+  const botId = botIdOf(ctx, interaction);
+  if (!botId || !target || !target.messages) return { keepers, duplicates };
+  const found = new Map(); // id -> { msg, pinned }
+  const add = (msg, pinned) => {
+    if (!msg || !msg.id) return;
+    const prev = found.get(String(msg.id));
+    found.set(String(msg.id), { msg, pinned: !!(pinned || msg.pinned || (prev && prev.pinned)) });
+  };
+  const mgr = target.messages;
+  try {
+    if (typeof mgr.fetchPins === 'function') {
+      let before;
+      for (let page = 0; page < 10; page++) {
+        const res = await mgr.fetchPins({ limit: 50, ...(before ? { before } : {}) });
+        const items = (res && res.items) || channelListValues(res);
+        for (const item of items) add(item && item.message ? item.message : item, true);
+        if (!res || !res.hasMore || !items.length) break;
+        const last = items[items.length - 1];
+        before = last && (last.pinnedTimestamp || last.pinnedAt);
+        if (!before) break;
+      }
+    } else if (typeof mgr.fetchPinned === 'function') {
+      channelListValues(await mgr.fetchPinned()).forEach(m => add(m, true));
+    }
+  } catch { /* pins unreadable - recent scan below still runs */ }
+  try {
+    if (typeof mgr.fetch === 'function') {
+      let before;
+      for (let page = 0; page < 5; page++) {
+        const res = await mgr.fetch({ limit: 100, ...(before ? { before } : {}) });
+        const msgs = channelListValues(res);
+        msgs.forEach(m => add(m, false));
+        if (msgs.length < 100) break;
+        const oldest = msgs.reduce((a, m) =>
+          (!a || String(m.id).length < String(a.id).length
+            || (String(m.id).length === String(a.id).length && String(m.id) < String(a.id))) ? m : a, null);
+        if (!oldest || String(oldest.id) === before) break;
+        before = String(oldest.id);
+      }
+    }
+  } catch { /* history unreadable - saved-id fetch below still runs */ }
+  for (const id of savedPanelIds(ctx, state, String(target.id))) {
+    if (found.has(id) || typeof mgr.fetch !== 'function') continue;
+    try { add(await mgr.fetch(id), false); } catch { /* gone - repost path handles it */ }
+  }
+  const byKey = new Map();
+  for (const { msg, pinned } of found.values()) {
+    if (!msg.author || String(msg.author.id) !== botId) continue; // own panels only, ever
+    const key = classifyPanelMessage(msg);
+    if (!key) continue;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push({ msg, pinned });
+  }
+  const age = (m) => (typeof m.createdTimestamp === 'number' ? m.createdTimestamp
+    : Number(String(m.id).slice(0, 15)) || 0);
+  for (const [key, list] of byKey) {
+    list.sort((a, b) => (b.pinned - a.pinned) || (age(a.msg) - age(b.msg)));
+    keepers.set(key, list[0].msg);
+    if (list.length > 1) duplicates.set(key, list.slice(1).map(x => x.msg));
+  }
+  return { keepers, duplicates };
+}
 async function handleSetSwampRolesCommand(ctx, interaction) {
   const eph = (content) => interaction.reply({ content, ephemeral: true });
   if (!ctx.isAdmin && !ctx.isMod) return eph('Admins only — posting the Swamp Roles is crown business.');
@@ -243,26 +397,59 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
   const state = stateOf(ctx);
   state.channelId = channelId;
   state.channelName = target.name || 'king-coms-and-roles';
+  /* Adopt the panel already in the channel per category (state may
+   * have been lost on a deploy/import); duplicates of the King's
+   * own panels are deleted below, once their keeper has refreshed. */
+  const { keepers, duplicates } = await scanExistingPanels(ctx, interaction, target, state);
+  for (const panel of PANELS) {
+    const keeper = keepers.get(panel.key);
+    if (keeper) state.panels[panel.key] = { messageId: keeper.id, channelId };
+  }
+  for (const key of PICKER_KEYS) {
+    const keeper = keepers.get(key);
+    if (keeper) {
+      const s = rolePicker.stateOf(ctx, rolePicker.PICKERS[key]);
+      s.kingPanelMessageId = keeper.id;
+      s.kingPanelChannelId = channelId;
+    }
+  }
   ctx.store.save();
   const done = [], failed = [];
+  let removedDuplicates = 0;
+  const cleanupDuplicates = async (key, title) => {
+    const keeper = keepers.get(key);
+    if (keeper && !keeper.pinned && typeof keeper.pin === 'function') {
+      try { await keeper.pin(); keeper.pinned = true; } catch { /* best effort */ }
+    }
+    for (const dup of duplicates.get(key) || []) {
+      try { await dup.delete(); removedDuplicates++; }
+      catch (e) { failed.push(`${title} duplicate could not be deleted: ${panelPost.describeError(e)}`); }
+    }
+  };
   for (const panel of PANELS) {
     const saved = state.panels[panel.key];
-    let handled = false;
+    let handled = false, handledOk = false;
     if (saved && saved.messageId && saved.channelId === channelId) {
       const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, channelId, saved.messageId, `swamp-roles-${panel.key}`);
       if (old) {
         const res = await panelPost.editPanel(old, panelPayload(panel), `swamp-roles-${panel.key}`);
-        if (res.msg) { done.push(`${panel.title} refreshed`); handled = true; }
+        if (res.msg) { done.push(`${panel.title} refreshed`); handled = true; handledOk = true; }
         else if (!res.gone) { failed.push(`${panel.title}: ${res.error}`); handled = true; }
       }
     }
-    if (handled) continue;
+    if (handled) {
+      // Duplicates go only once the keeper itself refreshed - a
+      // failed keeper never costs the channel its working panel.
+      if (handledOk) await cleanupDuplicates(panel.key, panel.title);
+      continue;
+    }
     const posted = await panelPost.postPanel(interaction.guild, channelId, panelPayload(panel), `swamp-roles-${panel.key}`);
     if (!posted.msg) { failed.push(`${panel.title}: ${posted.error}`); continue; }
     state.panels[panel.key] = { messageId: posted.msg.id, channelId: posted.msg.channelId || channelId };
     ctx.store.save();
     try { await posted.msg.pin(); } catch { /* best effort */ }
     done.push(`${panel.title} posted + pinned`);
+    await cleanupDuplicates(panel.key, panel.title);
   }
   /* Women's + men's throne role pickers, same exact banners/buttons,
    * king-channel slot in their existing picker state. */
@@ -271,10 +458,15 @@ async function handleSetSwampRolesCommand(ctx, interaction) {
     const label = key === 'womens' ? '🎀 Women’s Roles' : '🐊 Men’s Roles';
     const r = await rolePicker.postPickerPanel(ctx, interaction.guild, pk, channelId, 'king');
     if (r.status === 'failed') failed.push(`${label}: ${r.error}`);
-    else done.push(`${label} ${r.status === 'refreshed' ? 'refreshed' : 'posted + pinned'}`);
+    else {
+      done.push(`${label} ${r.status === 'refreshed' ? 'refreshed' : 'posted + pinned'}`);
+      await cleanupDuplicates(key, label);
+    }
   }
   const parts = [];
   if (done.length) parts.push(`👑 Swamp Roles in <#${channelId}> (king-coms-and-roles): ${done.join(' · ')}.`);
+  if (removedDuplicates)
+    parts.push(`Removed ${removedDuplicates} duplicate panel${removedDuplicates === 1 ? '' : 's'} - one of each now.`);
   if (failed.length) parts.push(`Could not post: ${failed.join(' · ')}`);
   return eph(parts.join('\n') || 'Nothing posted.');
 }
@@ -304,4 +496,5 @@ async function handleSwampRolesComponent(ctx, interaction) {
 }
 module.exports = { PANELS, panelByKey, panelPayload, ensureRole, stateOf,
   normalizeChannelName, isTargetChannelName, resolveSwampRolesChannel,
+  classifyPanelMessage, scanExistingPanels,
   handleSetSwampRolesCommand, handleSwampRolesComponent };
