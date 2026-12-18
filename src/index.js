@@ -53,6 +53,7 @@ const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by use
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
 const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + Dillon only (owner 2026-12-17)
+const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
 
 const store = new Store();
 const tz = config.timezone;
@@ -1566,6 +1567,17 @@ async function handleInteraction(interaction) {
       return;
     }
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu())) && (interaction.customId || '').startsWith('petcmd:')) {
+    try { await petCommandsLib.handlePetComponent(rewardsCtx({ ensureProfile: profileLib.ensureProfile }), interaction); }
+    catch (e) { console.error('[pet] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'Your pet darted into the reeds - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
+  if (interaction.isAutocomplete && interaction.isAutocomplete()) {
+    if (interaction.commandName === 'pet') {
+      try { await petCommandsLib.handlePetAutocomplete({ store, ensureProfile: profileLib.ensureProfile }, interaction); } catch { /* autocomplete is best-effort */ }
+    }
+    return;
+  }
   if (interaction.isButton() && (interaction.customId || '').startsWith('reminder:claim:')) {
     try { await remindersLib.handleReminderClaim({ store, bucksBridge,
       awardXp: async (userId, xp) => { await awardXp(userId, xp, { silent: true, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }, interaction); }
@@ -1688,7 +1700,10 @@ async function handleInteraction(interaction) {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'kinggift') {
+    if (cmd === 'pet') {
+      await petCommandsLib.handlePetCommand(rewardsCtx({ isMod, isAdmin, ensureProfile: profileLib.ensureProfile }), interaction);
+    }
+    else if (cmd === 'kinggift') {
       await kingGiftLib.handleKingGiftCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'quilt') {

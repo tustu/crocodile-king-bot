@@ -265,6 +265,21 @@ function buildCommands() {
       .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount').setRequired(true).setMinValue(1).setMaxValue(1000000))
       .addStringOption(o => o.setName('reason').setDescription('Reason shown in the announcement')))
     .addSubcommand(s => s.setName('list').setDescription('Pending and claimed King gifts'))),
+  new SlashCommandBuilder().setName('pet').setDescription('Your swamp pet: gallery, watch it live, habits, journal, call, visit')
+    .addSubcommand(s => s.setName('list').setDescription('Gallery of your pets with portrait, name and current activity'))
+    .addSubcommand(s => s.setName('view').setDescription('Your pet profile card: portrait, species, mood, last sighting')
+      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
+    .addSubcommand(s => s.setName('watch').setDescription('Watch your pet live - looping GIF of what it is doing now')
+      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
+    .addSubcommand(s => s.setName('habits').setDescription('Habits your pet has shown you - tap one to watch it again')
+      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
+    .addSubcommand(s => s.setName('journal').setDescription('Dated sightings of your pet')
+      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
+    .addSubcommand(s => s.setName('call').setDescription('Call your pet and see how it answers')
+      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
+    .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the pets panel in the set Pets channel'))
+    .addSubcommand(s => s.setName('visit').setDescription('Visit a member\'s pet gallery and watch their pet')
+      .addUserOption(o => o.setName('member').setDescription('Whose pets to visit').setRequired(true))),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
 }

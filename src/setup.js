@@ -52,6 +52,7 @@ function blankHomeConfig() {
     throneChannelId: null,    // Croc Throne lounge channel: ALL throne posts here ONLY, silent if unset
     profileChannelId: null,   // Swamp Profiles channel: Save & Post cards here ONLY, silent if unset
     storeChannelId: null,     // Swamp Store channel: Black Market storefront here ONLY, silent if unset
+    petChannelId: null,       // Pets channel: pinned pets panel here ONLY, silent if unset (optional)
   };
 }
 const CONFIG_KEYS = Object.keys(blankHomeConfig());
@@ -108,6 +109,7 @@ const SETUP_FIELDS = [
   { key: 'throneChannelId', label: 'Croc Throne channel (royal lounge)', kind: 'channel', page: 'throne' },
   { key: 'profileChannelId', label: 'Swamp Profiles channel', kind: 'channel', page: 'profiles' },
   { key: 'storeChannelId', label: 'Swamp Store channel (Black Market)', kind: 'channel', page: 'store' },
+  { key: 'petChannelId', label: 'Pets channel (pinned pets panel)', kind: 'channel', page: 'pets', optional: true },
 ];
 const PANEL_PAGES = [
   { id: 'core', label: 'Roles' },
@@ -122,6 +124,7 @@ const PANEL_PAGES = [
   { id: 'profiles', label: 'Swamp Profiles' },
   { id: 'store', label: 'Swamp Store' },
   { id: 'quests', label: 'Quests' },
+  { id: 'pets', label: 'Pets' },
   { id: 'rwd1', label: 'Reward roles 1' },
   { id: 'rwd2', label: 'Reward roles 2' },
   { id: 'rwd3', label: 'Reward roles 3' },
@@ -132,7 +135,7 @@ const fieldByKey = (key) => SETUP_FIELDS.find(f => f.key === key) || null;
 /** Config keys still unset (level/faction maps count by their entries). */
 function missingFields(cfg) {
   const c = mergeHomeConfig(cfg, {});
-  const missing = SETUP_FIELDS.filter(f => !c[f.key]).map(f => f.label);
+  const missing = SETUP_FIELDS.filter(f => !f.optional && !c[f.key]).map(f => f.label);
   for (const rung of LEVEL_LADDER) if (!c.levelRoleIds[String(rung.level)]) missing.push(`Level role: ${rung.name} (${rung.level})`);
   for (const f of FACTIONS) if (!c.factionRoleIds[f.id]) missing.push(`Faction role: ${f.name}`);
   return missing;
