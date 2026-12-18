@@ -144,7 +144,7 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 12 panels in king-coms-and-roles only (not CROC-THRONE), re-run edits in place', async () => {
+test('command posts+pins 12 panels in king-coms-and-roles only (not CROC-THRONE), re-run clears all + posts 1 fresh each', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
@@ -159,11 +159,15 @@ test('command posts+pins 12 panels in king-coms-and-roles only (not CROC-THRONE)
   assert.match(ix.replies[0].content, /posted \+ pinned/);
   assert.match(ix.replies[0].content, /Women’s Roles/);
   assert.match(ix.replies[0].content, /Men’s Roles/);
+  const firstIds = guild._sent.map(m => m.id);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix2);
-  assert.equal(guild._sent.length, 12, 'no duplicates on re-run');
-  assert.ok(guild._sent.every(m => m.edits === 1));
-  assert.match(ix2.replies[0].content, /refreshed/);
+  assert.equal(guild._sent.length, 24, 're-run posts a fresh set');
+  assert.ok(guild._sent.slice(0, 12).every(m => m.deleted), 'every old panel cleared first');
+  const fresh = guild._sent.slice(12);
+  assert.ok(fresh.every(m => !m.deleted && m.pinned && m.channelId === 'roles-chan' && !firstIds.includes(m.id)));
+  assert.equal(fresh.filter(m => sr.classifyPanelMessage(m)).length, 12, 'exactly 1 post per banner');
+  assert.match(ix2.replies[0].content, /Cleared 12 old role panels first/);
 });
 
 test('womens/mens king panels: exact banners, throne buttons, throne state untouched', async () => {
@@ -292,7 +296,7 @@ test('channel name variants resolve, throne/other names never do', async () => {
   assert.equal(sr.normalizeChannelName('📄・King-Coms-and-Roles'), 'king coms and roles');
 });
 
-test('lost state: duplicates adopted + deleted, one of each, others untouched', async () => {
+test('clear-all: every old panel deleted incl legacy, 1 fresh each, others untouched', async () => {
   const rp = require('../src/rolepicker');
   const ctx = fakeCtx(); // no saved panel state at all (deploy/import loss)
   const guild = fakeGuild();
@@ -316,26 +320,24 @@ test('lost state: duplicates adopted + deleted, one of each, others untouched', 
     { createdTimestamp: 32 });
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
-  // Keepers: pinned + oldest, edited to current, adopted into state.
-  for (const keeper of [smoke1, women1]) {
-    assert.equal(keeper.deleted, false);
-    assert.equal(keeper.edits, 1);
-    assert.equal(keeper.pinned, true);
-  }
-  assert.equal(ctx.store.data.swampRoles.panels.smoke.messageId, smoke1.id);
-    assert.equal(ctx.store.data.rolePicker.kingPanelMessageId, women1.id);
-  // Duplicates deleted, everything else untouched.
-  for (const dup of [smoke2, vibe1, vibe2, oldGaming, women2]) assert.equal(dup.deleted, true, 'duplicates + old combined gaming/vibe deleted');
+  // ALL old panels cleared - keepers, duplicates, legacy gaming/vibe.
+  for (const old of [smoke1, smoke2, vibe1, vibe2, oldGaming, women1, women2])
+    assert.equal(old.deleted, true, 'every old role panel cleared');
   for (const safe of [userMsg, otherBot, kingChat]) assert.equal(safe.deleted, false);
-  // Remaining categories posted once: 10 seeded + 10 new = 20, 5 deleted.
-  assert.equal(guild._sent.length, 20);
-  assert.equal(guild._sent.filter(m => !m.deleted && m.author.id === 'bot1'
-    && sr.classifyPanelMessage(m) && !sr.classifyPanelMessage(m).startsWith('legacy:')).length, 12, 'exactly one panel per category');
-  assert.match(ix.replies[0].content, /Removed 5 duplicate panels/);
-  // Re-run: still one of each, nothing new posted or deleted.
+  // 10 seeded + 12 fresh = 22, 7 cleared, exactly 1 live panel each.
+  assert.equal(guild._sent.length, 22);
+  const live = guild._sent.filter(m => !m.deleted && m.author.id === 'bot1' && sr.classifyPanelMessage(m));
+  assert.equal(live.length, 12, 'exactly one panel per category');
+  assert.ok(live.every(m => m.pinned));
+  assert.notEqual(ctx.store.data.swampRoles.panels.smoke.messageId, smoke1.id);
+  assert.notEqual(ctx.store.data.rolePicker.kingPanelMessageId, women1.id);
+  assert.match(ix.replies[0].content, /Cleared 7 old role panels first/);
+  // Re-run: clears the 12 again, posts 12 fresh, still one of each.
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  assert.equal(guild._sent.length, 20);
-  assert.equal(guild._sent.filter(m => m.deleted).length, 5);
+  assert.equal(guild._sent.length, 34);
+  assert.equal(guild._sent.filter(m => m.deleted).length, 19);
+  assert.equal(guild._sent.filter(m => !m.deleted && m.author.id === 'bot1'
+    && sr.classifyPanelMessage(m)).length, 12);
 });
 
 test('classify: buttons decisive, title+banner fallback, mixed/unknown never', () => {
@@ -379,4 +381,18 @@ test('every role has matching emoji in button + role name', () => {
   }
   for (const key of ['womens', 'mens']) for (const def of rp.PICKERS[key].roles)
     assert.match(`${def.emoji} ${def.name}`, /^[\p{Extended_Pictographic}\p{Regional_Indicator}⚙♠]/u);
+});
+
+test('old panel that will not delete blocks its category - never two', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const stuck = guild._seed(sr.panelPayload(sr.panelByKey('smoke')), { pinned: true });
+  stuck.delete = async () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013 }); };
+  const ix = fakeInteraction(guild);
+  await sr.handleSetSwampRolesCommand(ctx, ix);
+  assert.equal(stuck.deleted, false);
+  const live = guild._sent.filter(m => !m.deleted && sr.classifyPanelMessage(m));
+  assert.equal(live.length, 12, 'stuck smoke + 11 fresh, no second smoke');
+  assert.equal(live.filter(m => sr.classifyPanelMessage(m) === 'smoke').length, 1);
+  assert.match(ix.replies[0].content, /could not be deleted/);
 });
