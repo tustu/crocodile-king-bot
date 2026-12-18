@@ -51,9 +51,9 @@ test('/setswamproles registered admin/mod, 81 commands total', () => {
   assert.ok(c.default_member_permissions, 'gated by default member permissions');
 });
 
-test('panels: clan 3, country 19, gaming 22, vibe 20, exact order ends', () => {
+test('panels: clan 3, country 19, gaming 22, vibe 20, smoke 5, music 5, exact order ends', () => {
   assert.deepEqual(sr.PANELS.map(p => [p.key, p.roles.length]),
-    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 20]]);
+    [['clan', 3], ['country', 19], ['gaming', 22], ['vibe', 20], ['smoke', 5], ['music', 5]]);
   const country = sr.panelByKey('country').roles.map(x => x.label);
   assert.equal(country[0], '🇵🇭 Philippines ・ Isla Afterglow');
   assert.equal(country[18], '🇨🇦 Canada ・ Maple Kush');
@@ -63,9 +63,14 @@ test('panels: clan 3, country 19, gaming 22, vibe 20, exact order ends', () => {
   const vibe = sr.panelByKey('vibe').roles.map(x => x.label);
   assert.equal(vibe[0], '🍷 Crimson ・ Blood Moon Kush');
   assert.equal(vibe[19], '👸 Queen ・ Queen of Voodoo Bloom');
-  // No invented Smoke/Music panels.
-  assert.equal(sr.panelByKey('smoke'), null);
-  assert.equal(sr.panelByKey('music'), null);
+  assert.deepEqual(sr.panelByKey('smoke').roles.map(x => x.label),
+    ['🍃 Backwoods Roller', '🫧 Bogwater Bong Ripper', '🍯 Bayou Dabber',
+     '🚐 Hotbox Heron', '🔥 Cypress Joint Chief']);
+  assert.equal(sr.panelByKey('smoke').banner, 'smoke-roles.jpg');
+  assert.deepEqual(sr.panelByKey('music').roles.map(x => x.label),
+    ['🔊 Bayou Basshead', '🎙️ Cypress Cypher MC', '🎸 Sludge Riff Junkie',
+     '💿 Gator Crate Digger', '🎧 Swamp After Dark DJ']);
+  assert.equal(sr.panelByKey('music').banner, 'music-roles.jpg');
 });
 
 test('all six banners stored exact in assets/roles', () => {
@@ -87,15 +92,15 @@ test('panel payloads valid: banner on top, buttons underneath, unique ids', () =
   }
 });
 
-test('command posts+pins 6 panels in king channel only, re-run edits in place', async () => {
+test('command posts+pins 8 panels in king channel only, re-run edits in place', async () => {
   const ctx = fakeCtx();
   const guild = fakeGuild();
   const ix = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix);
-  assert.equal(guild._sent.length, 6, 'clan/country/gaming/vibe + womens + mens');
+  assert.equal(guild._sent.length, 8, 'clan/country/gaming/vibe/smoke/music + womens + mens');
   assert.ok(guild._sent.every(m => m.pinned && m.channelId === 'king-chan'));
   assert.deepEqual(Object.keys(ctx.store.data.swampRoles.panels).sort(),
-    ['clan', 'country', 'gaming', 'vibe']);
+    ['clan', 'country', 'gaming', 'music', 'smoke', 'vibe']);
   assert.equal(ctx.store.data.rolePicker.kingPanelChannelId, 'king-chan');
   assert.equal(ctx.store.data.mensRolePicker.kingPanelChannelId, 'king-chan');
   assert.match(ix.replies[0].content, /posted \+ pinned/);
@@ -103,7 +108,7 @@ test('command posts+pins 6 panels in king channel only, re-run edits in place', 
   assert.match(ix.replies[0].content, /Men’s Roles/);
   const ix2 = fakeInteraction(guild);
   await sr.handleSetSwampRolesCommand(ctx, ix2);
-  assert.equal(guild._sent.length, 6, 'no duplicates on re-run');
+  assert.equal(guild._sent.length, 8, 'no duplicates on re-run');
   assert.ok(guild._sent.every(m => m.edits === 1));
   assert.match(ix2.replies[0].content, /refreshed/);
 });
@@ -117,7 +122,7 @@ test('womens/mens king panels: exact banners, throne buttons, throne state untou
   ctx.store.data.mensRolePicker = { panelMessageId: 'throne-m', panelChannelId: 'throne-chan', lastPick: null };
   const guild = fakeGuild();
   await sr.handleSetSwampRolesCommand(ctx, fakeInteraction(guild));
-  const [womens, mens] = guild._sent.slice(4);
+  const [womens, mens] = guild._sent.slice(6);
   assert.match(womens.payload.embeds[0].data.image.url, /role-picker-banner\.jpg/);
   assert.match(mens.payload.embeds[0].data.image.url, /mens-role-picker-banner\.jpg/);
   assert.deepEqual(panelPost.collectCustomIds(womens.payload),
@@ -173,6 +178,22 @@ test('button toggles role on self, creates with colour, ephemeral', async () => 
   await sr.handleSwampRolesComponent(ctx, ix2);
   assert.equal(guild._created[1].name, '🍷 Crimson ・ Blood Moon Kush');
   assert.equal(guild._created[1].color, 0xdc143c);
+});
+
+test('smoke/music buttons toggle exact roles on self', async () => {
+  const ctx = fakeCtx();
+  const guild = fakeGuild();
+  const ix = fakeInteraction(guild, { customId: 'swamproles:toggle:smoke:0' });
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(guild._created[0].name, '🍃 Backwoods Roller');
+  assert.equal(ix.memberRoles.size, 1);
+  await sr.handleSwampRolesComponent(ctx, ix);
+  assert.equal(ix.memberRoles.size, 0);
+  const ix2 = fakeInteraction(guild, { customId: 'swamproles:toggle:music:4' });
+  await sr.handleSwampRolesComponent(ctx, ix2);
+  assert.equal(guild._created[1].name, '🎧 Swamp After Dark DJ');
+  assert.equal(ix2.memberRoles.size, 1);
+  assert.equal(ix2.replies[0].ephemeral, true);
 });
 
 test('clan button uses saved faction wiring, never creates a duplicate', async () => {
