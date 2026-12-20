@@ -181,18 +181,19 @@ const organById = (id) => ORGANS.find(o => o.id === id || o.key === id) || null;
  * (queens) collection. Kept OUT of COLLECTIONS/ALL_CARDS on purpose:
  * the 102 denominator + completion percents stay exactly as they were.
  * Own bag (u.rewards.lighters), duplicates count, NOT in mystery boxes.
- * 001-003 have real printed backs; 004-006 singles flip to a drawn
- * card back (drawnBack). Rarity legendary = 1200 SB placeholder tier. */
+ * 001-003 have real printed backs; 004-006 singles have no back art
+ * sent, so their back file IS the exact sent front art (flip shows the
+ * sent lighter, never a drawn card). Rarity legendary = 1200 SB tier. */
 const LIGHTER_DEFS = [
-  ['mire-king', 'Mire King', 'SW \u2022 001 / 003', false],
-  ['glowshroom', 'Glowshroom', 'SW \u2022 002 / 003', false],
-  ['hex-stitch', 'Hex Stitch', 'SW \u2022 003 / 003', false],
-  ['what-you-doin', 'What You Doin?', 'SW-004', true],
-  ['voodoo-rabbit', 'Voodoo Rabbit', 'SW-005', true],
-  ['swamp-queens', 'Swamp Queens', 'SW-006', true],
+  ['mire-king', 'Mire King', 'SW \u2022 001 / 003'],
+  ['glowshroom', 'Glowshroom', 'SW \u2022 002 / 003'],
+  ['hex-stitch', 'Hex Stitch', 'SW \u2022 003 / 003'],
+  ['what-you-doin', 'What You Doin?', 'SW-004'],
+  ['voodoo-rabbit', 'Voodoo Rabbit', 'SW-005'],
+  ['swamp-queens', 'Swamp Queens', 'SW-006'],
 ];
-const LIGHTERS = LIGHTER_DEFS.map(([key, name, number, drawnBack]) => ({
-  id: `lighter-${key}`, key, kind: 'lighter', name, number, drawnBack,
+const LIGHTERS = LIGHTER_DEFS.map(([key, name, number]) => ({
+  id: `lighter-${key}`, key, kind: 'lighter', name, number,
   collection: 'Lighter Collection', rarity: 'legendary',
   file: `lighters/${key}-front.jpg`, backFile: `lighters/${key}-back.jpg`,
   assetId: `SWAMP-LIGHTER-${key.toUpperCase()}`,
@@ -2750,6 +2751,47 @@ async function handleAdmin(ctx, interaction) {
  * never a message per count - no-spam rule). First correct count also
  * grants the Voodoo VIP role; whatever channels that role can see open
  * natively. Milestones announce in the counting channel only. */
+/* Strip the bot's OWN red X off one counting message (never anyone
+ * else's reaction). Owner order: only green checks in counting. */
+async function removeOwnX(ctx, message) {
+  try {
+    const me = ctx.client && ctx.client.user && ctx.client.user.id;
+    if (!me || !message || !message.reactions || !message.reactions.cache) return false;
+    const x = message.reactions.cache.get('❌');
+    if (x && x.users && x.users.remove) { await x.users.remove(me); return true; }
+  } catch { /* best effort */ }
+  return false;
+}
+
+/* One sweep per boot (plus first count if boot had no channel wired):
+ * fetch the recent 100 counting messages and remove the bot's own
+ * stale red X reactions. Touches nothing else, posts nothing. */
+let countingXSweptFor = null;
+async function sweepCountingXReactions(ctx) {
+  const channelId = ctx && ctx.config && ctx.config.countingChannelId;
+  const me = ctx && ctx.client && ctx.client.user && ctx.client.user.id;
+  if (!channelId || !me) return 0;
+  let channel = null;
+  try { channel = await ctx.client.channels.fetch(channelId); } catch { /* fall through */ }
+  if (!channel && ctx.client.channels && ctx.client.channels.cache) {
+    channel = ctx.client.channels.cache.get(channelId) || null;
+  }
+  if (!channel || !channel.messages || !channel.messages.fetch) return 0;
+  const recent = await channel.messages.fetch({ limit: 100 });
+  const list = recent && typeof recent.values === 'function' ? [...recent.values()]
+    : Array.isArray(recent) ? recent : [];
+  let removed = 0;
+  for (const m of list) { if (await removeOwnX(ctx, m)) removed += 1; }
+  countingXSweptFor = channelId;
+  return removed;
+}
+function maybeSweepCountingX(ctx) {
+  const channelId = ctx && ctx.config && ctx.config.countingChannelId;
+  if (!channelId || countingXSweptFor === channelId) return;
+  countingXSweptFor = channelId; // claim first: one sweep, no pile-up
+  sweepCountingXReactions(ctx).catch(() => { countingXSweptFor = null; });
+}
+
 async function handleCountingMessage(ctx, message) {
   if (!ctx.config.countingChannelId || message.channelId !== ctx.config.countingChannelId) return false;
   const text = (message.content || '').trim().replace(/,/g, '');
@@ -2765,14 +2807,17 @@ async function handleCountingMessage(ctx, message) {
   // before he arrived, so that number IS the count - never mark it wrong.
   // Books can also lag the channel (restore/deploy while members kept
   // counting): any plausible continuation ahead of the books is the
-  // RIGHT number - green check, resync, award. Owner order 2026-12-16:
-  // never an X on the right number. Only clearly wrong numbers get ❌:
-  // repeats/backwards (n <= current) or an absurd far jump.
+  // RIGHT number - green check, resync, award. Owner order absolute
+  // (2026-12-16, restated 2026-12-20): NO red X in counting EVER,
+  // only green check marks. Wrong numbers (repeats/backwards/absurd
+  // jump) get NO reaction at all and never reset the count; any stale
+  // bot X already on the message is stripped.
+  maybeSweepCountingX(ctx);
   const baseline = c.current === 0 && c.totalCorrect === 0;
   const plausibleAhead = n > c.current && n - c.current <= 1000;
   if (!baseline && !plausibleAhead) {
-    try { await message.react('❌'); } catch { /* reactions are best effort */ }
-    return true; // wrong number never resets the count
+    await removeOwnX(ctx, message);
+    return true; // wrong number: no reaction, count never resets
   }
   c.current = n;
   if (message.id) c.lastMessageId = message.id;
@@ -2795,9 +2840,7 @@ async function handleCountingMessage(ctx, message) {
   const firstCount = !u.rolesAnnounced.includes('voodoo-vip');
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
-  try { const x = message.reactions && message.reactions.cache && message.reactions.cache.get('❌');
-    const me = ctx.client && ctx.client.user && ctx.client.user.id;
-    if (x && x.users && x.users.remove && me) await x.users.remove(me); } catch { /* best effort */ }
+  await removeOwnX(ctx, message);
   try { await message.react('✅'); } catch { /* best effort */ }
   let roleNote = '';
   if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
@@ -2900,7 +2943,7 @@ async function handleCounting(ctx, interaction) {
     await reply(interaction, { embeds: [embed('🔢 Counting rules', [
       'Count up one number at a time in the counting channel: 1, 2, 3...',
       `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts ✅, it never messages per count.`,
-      'Wrong number: ❌ reaction, and the count does **not** reset. Just post the right next number.',
+      'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only green ✅ checks in counting, never a red X.',
       'First correct count earns the **Voodoo VIP** role and every channel that role opens.',
       `Every ${c.milestoneEvery} counts pays a milestone bonus + spawns a Mystery Box drop.`,
       'Numbers only in the counting channel - chat goes in the chat channels.',
@@ -3063,7 +3106,7 @@ module.exports = {
   oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, grantLighter, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
-  handleRewardsCommand, handleComponent, handleCountingMessage, rewardsSweep,
+  handleRewardsCommand, handleComponent, handleCountingMessage, sweepCountingXReactions, rewardsSweep,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,
 };

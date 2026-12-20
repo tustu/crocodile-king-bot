@@ -614,6 +614,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(questAnnouncementSweep, 60 * 1000);
   setInterval(() => { swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message)); }, 60 * 1000);
   swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message));
+  rewardsLib.sweepCountingXReactions(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });
