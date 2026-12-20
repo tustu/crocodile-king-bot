@@ -151,6 +151,43 @@ test('panel showcase: publish posts+pins both, refresh edits; games pin edits', 
   assert.equal(ch.sends.length, 3, 'games re-run edits in place');
 });
 
+test('mini-games pin auto-refresh: edits saved pin in place only, never posts', async () => {
+  const ch = channel('mini1');
+  const other = channel('other1');
+  const c = mkCtx({ miniGamesChannelId: 'mini1' });
+  const g = guildOf(ch);
+  // seed an existing (old 2-game) pin the way /showcase games saved it
+  const pin = await ch.send({ embeds: [{ title: 'old' }] });
+  const st = rewards.ensureRewardsState(c.store.data);
+  st.showcase.gamesMessageId = pin.id;
+  st.showcase.gamesChannelId = 'mini1';
+  let edited = null;
+  pin.edit = async (payload) => { edited = payload; ch.edits++; return pin; };
+  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), true);
+  assert.equal(ch.sends.length, 1, 'no new post');
+  assert.equal(ch.edits, 1, 'edited in place');
+  const desc = edited.embeds[0].data.description;
+  assert.match(desc, /\/highlifeplay/);
+  assert.match(desc, /\/pubgameplay/);
+  assert.match(desc, /The Bayou Aftertaste/);
+  assert.match(desc, /\/playbayouaftertaste/);
+  assert.match(desc, /All three games/);
+  // saved pin in a DIFFERENT channel than the set one: touch nothing
+  st.showcase.gamesChannelId = 'other1';
+  assert.equal(await rewards.refreshMiniGamesShowcase(c, guildOf(other)), false);
+  assert.equal(other.sends.length, 0); assert.equal(ch.edits, 1);
+  // no saved pin id / no set channel: silent no-op, posts nowhere
+  st.showcase.gamesMessageId = null; st.showcase.gamesChannelId = 'mini1';
+  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), false);
+  st.showcase.gamesMessageId = pin.id;
+  assert.equal(await rewards.refreshMiniGamesShowcase(mkCtx({}), g), false);
+  assert.equal(ch.sends.length, 1); assert.equal(ch.edits, 1);
+  // pin deleted/unfetchable: silent fail, still no new post
+  st.showcase.gamesMessageId = 'gone1';
+  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), false);
+  assert.equal(ch.sends.length, 1, 'gone pin is never reposted');
+});
+
 test('panel quilt: start posts+pins, re-start edits, payload valid, buttons work', async () => {
   const ch = channel('art1');
   const c = mkCtx();
