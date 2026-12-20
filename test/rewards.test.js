@@ -484,12 +484,80 @@ test('counting: purple check custom emoji when guild has one, green ✅ otherwis
   assert.deepEqual(reactions, ['✅'], 'no purple check emoji: green fallback');
   assert.equal(await rewards.countingCheckEmoji({ guild: null }), '✅');
   assert.equal(await rewards.countingCheckEmoji({}), '✅');
-  // empty cache: one fetch finds it
+  // empty cache + ensure fetch finds/creates it via ctx
   const guildFetch = { id: 'g-fetch', emojis: { cache: new Map(), fetch: async () => new Map([[purple.id, purple]]) } };
-  assert.equal(await rewards.countingCheckEmoji({ guild: guildFetch }), purple, 'fetched when cache empty');
+  assert.equal(await rewards.countingCheckEmoji({ guild: guildFetch }, { config: {} }), purple, 'ensured via fetch when cache empty');
   // custom react fails (perms): falls back to green, still no X
   reactions = [];
   await rewards.handleCountingMessage(mkCtx(), mkMsg(guildWith, reactions, true));
   assert.deepEqual(reactions, ['✅'], 'custom emoji react failure falls back to green');
   assert.ok(!reactions.includes('❌'));
 });
+test('counting: purple_check emoji ensured (created from asset), no-perm logs only, asset is 128px', async () => {
+  const fs = require('fs');
+  const rewards = require('../src/rewards');
+  // asset exists, PNG, 128x128
+  const buf = fs.readFileSync(rewards.PURPLE_CHECK_ASSET);
+  assert.equal(buf.subarray(1, 4).toString(), 'PNG');
+  assert.equal(buf.readUInt32BE(16), 128, 'asset width 128');
+  assert.equal(buf.readUInt32BE(20), 128, 'asset height 128');
+  assert.equal(rewards.PURPLE_CHECK_NAME, 'purple_check');
+  const ctx = { config: {}, client: null };
+  // missing + Manage Expressions: created once from the bundled asset
+  const created = [];
+  const guildCreate = {
+    id: 'g-create',
+    members: { me: { permissions: { has: () => true } } },
+    emojis: {
+      cache: new Map(),
+      fetch: async () => new Map(),
+      create: async (opts) => { created.push(opts); const e = { id: '555', name: opts.name }; guildCreate.emojis.cache.set(e.id, e); return e; },
+    },
+  };
+  const emoji = await rewards.ensurePurpleCheckEmoji(ctx, guildCreate, { force: true });
+  assert.equal(emoji.name, 'purple_check');
+  assert.equal(created.length, 1, 'created exactly once');
+  assert.equal(created[0].name, 'purple_check');
+  assert.ok(String(created[0].attachment).endsWith('assets/counting/purple-check.png'.replace(/\//g, require('path').sep)), 'created from bundled asset');
+  // already exists: no second create
+  assert.equal(await rewards.ensurePurpleCheckEmoji(ctx, guildCreate, { force: true }), emoji);
+  assert.equal(created.length, 1, 'existing purple_check adopted, not recreated');
+  // counting reacts with the ensured purple check, not green, never X
+  const reactions = [];
+  const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
+  const cctx = { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async () => {} } };
+  await rewards.handleCountingMessage(cctx, {
+    channelId: 'count-chan', content: '1', author: { id: 'u9' }, member: null, guild: guildCreate,
+    channel: { send: async () => {} }, react: async (e) => reactions.push(e),
+  });
+  assert.deepEqual(reactions, [emoji], 'count reacts purple_check instead of green');
+  // no Manage Expressions: no create attempt, null (log only), green fallback
+  let createTried = false;
+  const guildNoPerm = {
+    id: 'g-noperm',
+    members: { me: { permissions: { has: () => false } } },
+    emojis: { cache: new Map(), fetch: async () => new Map(), create: async () => { createTried = true; } },
+  };
+  assert.equal(await rewards.ensurePurpleCheckEmoji(ctx, guildNoPerm, { force: true }), null);
+  assert.equal(createTried, false, 'no create without Manage Expressions');
+  assert.equal(await rewards.countingCheckEmoji({ guild: guildNoPerm }, ctx), '✅', 'green fallback, never X');
+  // create throws (e.g. emoji slots full): null, throttled, no throw
+  let attempts = 0;
+  const guildFull = {
+    id: 'g-full',
+    members: { me: { permissions: { has: () => true } } },
+    emojis: { cache: new Map(), fetch: async () => new Map(), create: async () => { attempts += 1; throw new Error('Maximum number of emojis reached'); } },
+  };
+  assert.equal(await rewards.ensurePurpleCheckEmoji(ctx, guildFull, { force: true }), null);
+  assert.equal(await rewards.ensurePurpleCheckEmoji(ctx, guildFull), null, 'failure throttled on periodic tick');
+  assert.equal(attempts, 1, 'no create spam');
+  // periodic ensure resolves guild from ctx client cache
+  const guildTick = {
+    id: 'g-tick',
+    members: { me: { permissions: { has: () => true } } },
+    emojis: { cache: new Map([['777', { id: '777', name: 'purple_check' }]]) },
+  };
+  const tickCtx = { config: { guildId: 'g-tick' }, client: { guilds: { cache: new Map([['g-tick', guildTick]]) } } };
+  assert.equal((await rewards.maybeEnsurePurpleCheckEmoji(tickCtx)).id, '777');
+});
+
