@@ -122,6 +122,8 @@ const health = http.createServer((req, res) => {
       applyEffectiveConfig();
       rewardsLib.maybeSweepCountingX(rewardsCtx(), { force: true })
         .catch(e => console.warn('[counting] X sweep failed:', e.message));
+      rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx(), { force: true })
+        .catch(e => console.warn('[counting] purple check ensure failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -624,7 +626,11 @@ client.once(Events.ClientReady, async (c) => {
   // Counting X sweep: now, then every 60s until it succeeds (boot may
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
-  setInterval(() => { rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message)); }, 60 * 1000);
+  rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx(), { force: true }).catch(e => console.warn('[counting] purple check ensure failed:', e.message));
+  setInterval(() => {
+    rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+    rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx()).catch(e => console.warn('[counting] purple check ensure failed:', e.message));
+  }, 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });

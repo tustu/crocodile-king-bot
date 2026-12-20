@@ -2751,12 +2751,17 @@ async function handleAdmin(ctx, interaction) {
  * only, never a message per count - no-spam rule). First correct count
  * also grants the Voodoo VIP role; whatever channels that role can see
  * open natively. Milestones announce in the counting channel only. */
-/* Owner order (2026-12-20): purple check marks if possible. There is
- * no purple check in Unicode, so use the guild's own custom emoji
- * whose name says purple + check/checkmark (purple_check,
- * PurpleCheckmark, check_purple, ...) when the server has one;
- * otherwise the green ✅. Never a red X. */
-const countingEmojiFetchTried = new Set();
+/* Owner order (2026-12-20): purple check marks instead of green.
+ * There is no purple check in Unicode, so the King brings his own:
+ * assets/counting/purple-check.png, ensured as the guild emoji named
+ * purple_check on boot, after every backup import, and on the 60s
+ * tick (created when missing; needs Manage Expressions - without it
+ * he only logs and counts fall back to green ✅). Counting reacts
+ * with purple_check, never a red X. Rewards unchanged. */
+const PURPLE_CHECK_NAME = 'purple_check';
+const PURPLE_CHECK_ASSET = path.join(__dirname, '..', 'assets', 'counting', 'purple-check.png');
+const purpleCheckState = new Map(); // guildId -> { emoji, at, failedAt }
+const purpleCheckInFlight = new Map(); // guildId -> Promise
 function purpleCheckIn(list) {
   for (const e of list) {
     if (!e || !e.name || !e.id) continue;
@@ -2765,26 +2770,96 @@ function purpleCheckIn(list) {
   }
   return null;
 }
-async function countingCheckEmoji(message) {
+function exactPurpleCheckIn(list) {
+  for (const e of list) if (e && e.name === PURPLE_CHECK_NAME && e.id) return e;
+  return null;
+}
+function emojiList(emojis) {
+  return emojis && emojis.cache && typeof emojis.cache.values === 'function'
+    ? [...emojis.cache.values()] : [];
+}
+function resolveCountingGuild(ctx, guildHint) {
+  if (guildHint && guildHint.emojis) return guildHint;
+  const guilds = ctx && ctx.client && ctx.client.guilds;
+  const cache = guilds && guilds.cache;
+  if (!cache) return null;
+  const guildId = ctx.config && ctx.config.guildId;
+  if (guildId) return (typeof cache.get === 'function' && cache.get(guildId)) || null;
+  if (typeof cache.first === 'function') return cache.first() || null;
+  if (typeof cache.values === 'function') return [...cache.values()][0] || null;
+  return null;
+}
+/* Ensure the guild has the purple_check emoji, creating it from the
+ * bundled asset when missing. Returns the emoji, or null when it
+ * cannot be ensured yet (no guild, no Manage Expressions, create
+ * failed) - log only, never a channel post. Failures are throttled
+ * so the 60s tick cannot spam the log or the API; force (boot /
+ * backup import) retries at once. Success is re-verified hourly so
+ * a deleted emoji is recreated. */
+async function ensurePurpleCheckEmoji(ctx, guildHint, opts = {}) {
+  const guild = resolveCountingGuild(ctx, guildHint);
+  if (!guild || !guild.emojis) return null;
+  const guildId = guild.id || 'guild';
+  if (purpleCheckInFlight.has(guildId)) return purpleCheckInFlight.get(guildId);
+  const run = (async () => {
+    const now = Date.now();
+    const state = purpleCheckState.get(guildId) || {};
+    if (state.emoji && !opts.force && now - (state.at || 0) < 60 * 60 * 1000) return state.emoji;
+    let hit = exactPurpleCheckIn(emojiList(guild.emojis));
+    if (!hit && typeof guild.emojis.fetch === 'function') {
+      const fetched = await guild.emojis.fetch().catch(() => null);
+      const list = fetched && typeof fetched.values === 'function' ? [...fetched.values()]
+        : Array.isArray(fetched) ? fetched : [];
+      hit = exactPurpleCheckIn(list);
+    }
+    if (hit) {
+      purpleCheckState.set(guildId, { emoji: hit, at: Date.now(), failedAt: 0 });
+      return hit;
+    }
+    if (!opts.force && state.failedAt && now - state.failedAt < 10 * 60 * 1000) return null;
+    const fail = (why) => {
+      purpleCheckState.set(guildId, { emoji: null, at: 0, failedAt: Date.now() });
+      console.warn(`[counting] purple_check emoji not ensured (${why}); counts use green check until it can be created`);
+      return null;
+    };
+    const me = guild.members && guild.members.me;
+    const perms = me && me.permissions;
+    if (perms && typeof perms.has === 'function'
+      && !perms.has(PermissionFlagsBits.ManageGuildExpressions)) {
+      return fail('missing Manage Expressions permission');
+    }
+    if (typeof guild.emojis.create !== 'function') return fail('emoji create unavailable');
+    try {
+      const created = await guild.emojis.create({
+        attachment: PURPLE_CHECK_ASSET,
+        name: PURPLE_CHECK_NAME,
+        reason: 'Counting purple check mark (owner order)',
+      });
+      if (!created || !created.id) return fail('create returned no emoji');
+      purpleCheckState.set(guildId, { emoji: created, at: Date.now(), failedAt: 0 });
+      console.log('[counting] purple_check emoji created');
+      return created;
+    } catch (e) {
+      return fail(e && e.message ? e.message : 'create failed');
+    }
+  })();
+  purpleCheckInFlight.set(guildId, run);
+  try { return await run; } finally { purpleCheckInFlight.delete(guildId); }
+}
+function maybeEnsurePurpleCheckEmoji(ctx, opts = {}) {
+  return ensurePurpleCheckEmoji(ctx, null, opts).catch(() => null);
+}
+async function countingCheckEmoji(message, ctx) {
   try {
     const guild = message && message.guild;
+    if (ctx) {
+      const ensured = await ensurePurpleCheckEmoji(ctx, guild);
+      if (ensured) return ensured;
+    }
     const emojis = guild && guild.emojis;
     if (!emojis) return '✅';
-    const cached = emojis.cache && typeof emojis.cache.values === 'function'
-      ? [...emojis.cache.values()] : [];
-    const hit = purpleCheckIn(cached);
+    const hit = purpleCheckIn(emojiList(emojis));
     if (hit) return hit;
-    // Cache may be empty before the gateway fills it: one fetch per
-    // guild, then trust the cache (a purple check added later shows
-    // up in cache and is picked up on the next count).
-    if (!cached.length && typeof emojis.fetch === 'function'
-      && guild.id && !countingEmojiFetchTried.has(guild.id)) {
-      countingEmojiFetchTried.add(guild.id);
-      const fetched = await emojis.fetch().catch(() => null);
-      const list = fetched && typeof fetched.values === 'function' ? [...fetched.values()] : [];
-      const fetchedHit = purpleCheckIn(list);
-      if (fetchedHit) return fetchedHit;
-    }
   } catch { /* fall through to green */ }
   return '✅';
 }
@@ -2894,7 +2969,7 @@ async function handleCountingMessage(ctx, message) {
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   await removeOwnX(ctx, message);
-  const check = await countingCheckEmoji(message);
+  const check = await countingCheckEmoji(message, ctx);
   try { await message.react(check); }
   catch { if (check !== '✅') { try { await message.react('✅'); } catch { /* best effort */ } } }
   let roleNote = '';
@@ -2997,7 +3072,7 @@ async function handleCounting(ctx, interaction) {
   if (sub === 'rules') {
     await reply(interaction, { embeds: [embed('🔢 Counting rules', [
       'Count up one number at a time in the counting channel: 1, 2, 3...',
-      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a check mark (purple if the server has one, else ✅), it never messages per count.`,
+      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a purple check mark, it never messages per count.`,
       'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only check marks in counting, never a red X.',
       'First correct count earns the **Voodoo VIP** role and every channel that role opens.',
       `Every ${c.milestoneEvery} counts pays a milestone bonus + spawns a Mystery Box drop.`,
@@ -3162,6 +3237,7 @@ module.exports = {
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
+  ensurePurpleCheckEmoji, maybeEnsurePurpleCheckEmoji, PURPLE_CHECK_NAME, PURPLE_CHECK_ASSET,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,
 };
