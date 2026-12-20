@@ -151,41 +151,62 @@ test('panel showcase: publish posts+pins both, refresh edits; games pin edits', 
   assert.equal(ch.sends.length, 3, 'games re-run edits in place');
 });
 
-test('mini-games pin auto-refresh: edits saved pin in place only, never posts', async () => {
-  const ch = channel('mini1');
-  const other = channel('other1');
+test('mini-games ensure: posts+pins once, edits existing, deletes duplicates, idempotent', async () => {
+  const mkMsg = (ch, id, title, pinned=false, authorId='bot1') => {
+    const m = { id, channelId: ch.id, pinned, author: { id: authorId },
+      embeds: [{ title }], deleted: false,
+      edit: async (payload) => { ch.edits++; m.embeds = payload.embeds.map(e => e.data || e); return m; },
+      pin: async () => { ch.pins++; m.pinned = true; },
+      delete: async () => { m.deleted = true; ch.msgs.delete(id); } };
+    ch.msgs.set(id, m); return m;
+  };
+  const richChannel = (id) => {
+    const ch = channel(id);
+    ch.messages.fetch = async (arg) => {
+      if (arg && typeof arg === 'object') return new Map(ch.msgs);
+      return ch.msgs.get(arg) || null;
+    };
+    ch.messages.fetchPinned = async () => new Map([...ch.msgs].filter(([, m]) => m.pinned));
+    const origSend = ch.send;
+    ch.send = async (p) => { const m = await origSend(p);
+      m.author = { id: 'bot1' }; m.embeds = p.embeds.map(e => e.data || e);
+      m.pinned = false; const pin = m.pin; m.pin = async () => { await pin(); m.pinned = true; };
+      m.delete = async () => { ch.msgs.delete(m.id); };
+      const edit = m.edit; m.edit = async (pl) => { await edit(pl); m.embeds = pl.embeds.map(e => e.data || e); return m; };
+      return m; };
+    return ch;
+  };
+  const guildBot = (ch) => { const g = guildOf(ch); g.members.me = { id: 'bot1' }; return g; };
+
+  // none exists: post+pin exactly one, saved ids, second run edits only
+  const ch = richChannel('mini1');
   const c = mkCtx({ miniGamesChannelId: 'mini1' });
-  const g = guildOf(ch);
-  // seed an existing (old 2-game) pin the way /showcase games saved it
-  const pin = await ch.send({ embeds: [{ title: 'old' }] });
+  assert.equal(await rewards.ensureMiniGamesShowcase(c, guildBot(ch)), true);
+  assert.equal(ch.sends.length, 1); assert.equal(ch.pins, 1);
   const st = rewards.ensureRewardsState(c.store.data);
-  st.showcase.gamesMessageId = pin.id;
-  st.showcase.gamesChannelId = 'mini1';
-  let edited = null;
-  pin.edit = async (payload) => { edited = payload; ch.edits++; return pin; };
-  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), true);
-  assert.equal(ch.sends.length, 1, 'no new post');
-  assert.equal(ch.edits, 1, 'edited in place');
-  const desc = edited.embeds[0].data.description;
-  assert.match(desc, /\/highlifeplay/);
-  assert.match(desc, /\/pubgameplay/);
-  assert.match(desc, /The Bayou Aftertaste/);
-  assert.match(desc, /\/playbayouaftertaste/);
-  assert.match(desc, /All three games/);
-  // saved pin in a DIFFERENT channel than the set one: touch nothing
-  st.showcase.gamesChannelId = 'other1';
-  assert.equal(await rewards.refreshMiniGamesShowcase(c, guildOf(other)), false);
-  assert.equal(other.sends.length, 0); assert.equal(ch.edits, 1);
-  // no saved pin id / no set channel: silent no-op, posts nowhere
-  st.showcase.gamesMessageId = null; st.showcase.gamesChannelId = 'mini1';
-  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), false);
-  st.showcase.gamesMessageId = pin.id;
-  assert.equal(await rewards.refreshMiniGamesShowcase(mkCtx({}), g), false);
-  assert.equal(ch.sends.length, 1); assert.equal(ch.edits, 1);
-  // pin deleted/unfetchable: silent fail, still no new post
-  st.showcase.gamesMessageId = 'gone1';
-  assert.equal(await rewards.refreshMiniGamesShowcase(c, g), false);
-  assert.equal(ch.sends.length, 1, 'gone pin is never reposted');
+  assert.equal(st.showcase.gamesChannelId, 'mini1');
+  assert.ok(st.showcase.gamesMessageId);
+  assert.match(ch.sends[0].embeds[0].data.description, /The Bayou Aftertaste/);
+  assert.equal(await rewards.ensureMiniGamesShowcase(c, guildBot(ch)), true);
+  assert.equal(ch.sends.length, 1, 'idempotent: no second post');
+
+  // existing old pin + duplicate + other-bot lookalike: edit keeper, delete dup only
+  const ch2 = richChannel('mini2');
+  const keeper = mkMsg(ch2, 'k1', '🎮 THE SWAMP Mini Games', true);
+  const dup = mkMsg(ch2, 'd1', '🎮 THE SWAMP Mini Games');
+  const other = mkMsg(ch2, 'o1', '🎮 THE SWAMP Mini Games', false, 'someone-else');
+  const c2 = mkCtx({ miniGamesChannelId: 'mini2' });
+  assert.equal(await rewards.ensureMiniGamesShowcase(c2, guildBot(ch2)), true);
+  assert.equal(ch2.sends.length, 0, 'no new post when one exists');
+  assert.match(keeper.embeds[0].description, /\/playbayouaftertaste/);
+  assert.equal(dup.deleted, true, 'bot duplicate deleted');
+  assert.equal(other.deleted, false, 'other author untouched');
+  assert.equal(rewards.ensureRewardsState(c2.store.data).showcase.gamesMessageId, 'k1');
+
+  // unset channel: posts nowhere
+  const ch3 = richChannel('mini3');
+  assert.equal(await rewards.ensureMiniGamesShowcase(mkCtx({}), guildBot(ch3)), false);
+  assert.equal(ch3.sends.length, 0);
 });
 
 test('panel quilt: start posts+pins, re-start edits, payload valid, buttons work', async () => {
