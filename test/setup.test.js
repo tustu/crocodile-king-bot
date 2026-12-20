@@ -191,8 +191,8 @@ test('zero-config: summary + missing list work on a blank config', () => {
 });
 
 /* ---------- registration shape ---------- */
-test('/setup is registered (81 top-level commands) with panel/show/create/reset', () => {
-  // 81
+test('/setup is registered (82 top-level commands) with panel/show/create/reset', () => {
+  // 82
   const setupCmd = commands.find(c => c.name === 'setup');
   assert.ok(setupCmd, 'setup command exists');
   const subs = setupCmd.options.map(o => o.name).sort();

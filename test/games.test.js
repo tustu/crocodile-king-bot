@@ -23,14 +23,15 @@ function fakeCtx() {
   };
 }
 
-test('/highlifeplay and /pubgameplay are registered', () => {
+test('/highlifeplay, /pubgameplay and /playbayouaftertaste are registered', () => {
   const names = buildCommands().map(c => c.name);
   assert.ok(names.includes('highlifeplay'));
   assert.ok(names.includes('pubgameplay'));
+  assert.ok(names.includes('playbayouaftertaste'));
   assert.ok(names.length <= 100);
 });
 test('both games are hosted by the bot with the wallet bridge inside', () => {
-  for (const dir of ['highlife', 'pubgame']) {
+  for (const dir of ['highlife', 'pubgame', 'bayouaftertaste']) {
     const html = fs.readFileSync(path.join(__dirname, '..', 'games', dir, 'index.html'), 'utf8');
     assert.match(html, /Crocodile King wallet bridge/);
     assert.match(html, /\/api\/games/);
@@ -48,6 +49,11 @@ test('500 starter a game, both games, once each, into the server balance', async
   const pub = await games.loadGame(ctx, 'u1', 'pubgame');
   assert.equal(pub.starter, 500);
   assert.equal(pub.balance, 1000);
+  const after = await games.loadGame(ctx, 'u1', 'bayouaftertaste');
+  assert.equal(after.starter, 500);
+  assert.equal(after.balance, 1500);
+  const afterAgain = await games.loadGame(ctx, 'u1', 'bayouaftertaste');
+  assert.equal(afterAgain.starter, 0);
 });
 test('game money is server money: wins settle in, spending settles out', async () => {
   const ctx = fakeCtx();
@@ -93,4 +99,21 @@ test('bump shout-out: DISBOARD bump pings bumper in croc throne only', async () 
   assert.ok(sent[0][1].content.includes('<@u9>'));
   assert.deepEqual(sent[0][1].allowedMentions.users, ['u9']);
   assert.equal(bump.bumperFromMessage({ author: { id: 'someone' }, content: 'Bump done', embeds: [] }), null);
+});
+
+test('bayouaftertaste ships as one tar.gz and extraction is idempotent', () => {
+  const { execFileSync } = require('child_process');
+  const archive = path.join(__dirname, '..', 'games', 'bayouaftertaste.tar.gz');
+  assert.ok(fs.existsSync(archive), 'games/bayouaftertaste.tar.gz exists');
+  const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  assert.ok(entries.length > 100, 'archive carries the whole game');
+  for (const e of entries) {
+    assert.ok(!path.isAbsolute(e) && !e.split('/').includes('..'), `safe entry ${e}`);
+    assert.ok(e === 'bayouaftertaste/' || e.startsWith('bayouaftertaste/'), `entry inside game dir ${e}`);
+  }
+  assert.ok(entries.includes('bayouaftertaste/index.html'));
+  // requiring games.js already extracted on boot; a second call is a no-op
+  const again = games.ensureBayouAftertasteExtracted();
+  assert.equal(again.extracted, false);
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'games', 'bayouaftertaste', 'index.html')));
 });

@@ -28,9 +28,9 @@ function fakeIx(sub, guild, user = { id: 'u1', username: 'Raven' }) {
     deferReply: async () => {}, editReply: async (p) => { replies.push(p); return p; } };
 }
 
-test('/start tree|newtree registered, 81 commands total', () => {
+test('/start tree|newtree registered, 82 commands total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 81);
+  assert.equal(cmds.length, 82);
   const start = cmds.find(c => c.name === 'start');
   assert.deepEqual(start.options.map(o => o.name), ['tree', 'newtree']);
   assert.ok(start.default_member_permissions); // admin/mod only
