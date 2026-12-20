@@ -4,6 +4,7 @@
  *
  * /highlifeplay  -> THE SWAMP: HIGH LIFE (grow game)
  * /pubgameplay      -> The Drowned Gator swamp pub game (18+)
+ * /playbayouaftertaste -> The Bayou Aftertaste mushroom shop
  *
  * Discord cannot run a full HTML game inside a slash command, so the
  * King hosts both games on his own web server (same process, same
@@ -23,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const xpLib = require('./xp');
 
@@ -35,6 +37,13 @@ const GAMES = {
     blurb: 'Grow in square planter beds, run the dispensary, feed the critters, play the Blazed Arcade. ' +
       'Your Bayou Bucks ARE your Swamp Bucks - one balance, game and server.',
   },
+  bayouaftertaste: {
+    id: 'bayouaftertaste', command: 'playbayouaftertaste', dir: 'bayouaftertaste',
+    name: 'The Bayou Aftertaste', emoji: '🍄', color: 0x7a4a8e,
+    starter: 500, dailyGainCap: 500,
+    blurb: 'Grow Swamp Shrooms, cook, brew tonics, feed cap critters and serve travellers in your ' +
+      'psychedelic mushroom shop. Your Bayou Bucks ARE your Swamp Bucks - one balance, game and server.',
+  },
   pubgame: {
     id: 'pubgame', command: 'pubgameplay', dir: 'pubgame',
     name: 'The Drowned Gator - Swamp Pub Game', emoji: '🍻', color: 0xef6c00,
@@ -44,6 +53,55 @@ const GAMES = {
   },
 };
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
+
+/* Bayou Aftertaste ships as ONE archive (games/bayouaftertaste.tar.gz,
+ * containing bayouaftertaste/...) instead of 665 loose files. On boot /
+ * first use, if games/bayouaftertaste/index.html is missing, extract it
+ * with the system tar (node:20-slim ships tar). Idempotent: a present
+ * index.html means nothing to do. Entries are validated to stay inside
+ * bayouaftertaste/ (no absolute paths, no .., no links) and extraction
+ * lands in a temp dir first, then copies over, so a bad archive never
+ * leaves a half game behind. */
+const BAYOU_ARCHIVE = path.join(GAMES_DIR, 'bayouaftertaste.tar.gz');
+const BAYOU_DIR = path.join(GAMES_DIR, 'bayouaftertaste');
+function ensureBayouAftertasteExtracted() {
+  const indexHtml = path.join(BAYOU_DIR, 'index.html');
+  if (fs.existsSync(indexHtml)) return { extracted: false, reason: 'already present' };
+  if (!fs.existsSync(BAYOU_ARCHIVE)) {
+    console.error('[games] bayouaftertaste.tar.gz missing and no extracted game - /playbayouaftertaste will 404');
+    return { extracted: false, reason: 'archive missing' };
+  }
+  const tmpDir = path.join(GAMES_DIR, `.bayouaftertaste-extract-${process.pid}`);
+  try {
+    const listing = execFileSync('tar', ['-tzf', BAYOU_ARCHIVE], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const entries = listing.split('\n').filter(Boolean);
+    for (const entry of entries) {
+      const norm = entry.replace(/\/+$/, '');
+      if (path.isAbsolute(entry) || norm.split('/').includes('..') ||
+          (norm !== 'bayouaftertaste' && !norm.startsWith('bayouaftertaste/'))) {
+        throw new Error(`unsafe archive entry: ${entry}`);
+      }
+    }
+    if (!entries.some(e => e.replace(/\/+$/, '') === 'bayouaftertaste/index.html')) {
+      throw new Error('archive has no bayouaftertaste/index.html');
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.mkdirSync(tmpDir, { recursive: true });
+    execFileSync('tar', ['-xzf', BAYOU_ARCHIVE, '-C', tmpDir, '--no-same-owner', '--no-same-permissions'],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const staged = path.join(tmpDir, 'bayouaftertaste');
+    if (!fs.existsSync(path.join(staged, 'index.html'))) throw new Error('extracted game has no index.html');
+    fs.cpSync(staged, BAYOU_DIR, { recursive: true, force: true });
+    console.log(`[games] bayouaftertaste extracted from tar.gz (${entries.length} entries)`);
+    return { extracted: true, entries: entries.length };
+  } catch (e) {
+    console.error(`[games] bayouaftertaste extract failed: ${e.message}`);
+    return { extracted: false, reason: e.message };
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+}
+ensureBayouAftertasteExtracted();
 
 function ensureGamesState(storeData) {
   if (!storeData.gameTokens || typeof storeData.gameTokens !== 'object') storeData.gameTokens = {};
@@ -163,8 +221,9 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
     });
     return true;
   }
-  const m = pathname.match(/^\/games\/(highlife|pubgame)(\/.*)?$/);
+  const m = pathname.match(/^\/games\/(highlife|pubgame|bayouaftertaste)(\/.*)?$/);
   if (m && req.method === 'GET') {
+    if (m[1] === 'bayouaftertaste') ensureBayouAftertasteExtracted();
     const game = GAMES[m[1]];
     let rel = decodeURIComponent(m[2] || '/');
     if (rel === '/' || rel === '') rel = '/index.html';
@@ -217,5 +276,5 @@ async function handleGameCommand(ctx, interaction) {
 module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
-  ensureGamesState, ensureUserGames,
+  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted,
 };

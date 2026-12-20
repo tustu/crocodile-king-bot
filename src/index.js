@@ -1754,7 +1754,7 @@ async function handleInteraction(interaction) {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 
-    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay') {
+    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay' || cmd === 'playbayouaftertaste') {
       await gamesLib.handleGameCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 

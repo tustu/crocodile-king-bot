@@ -2373,7 +2373,8 @@ async function handleAdmin(ctx, interaction) {
       const gEmbed = embed('🎮 THE SWAMP Mini Games',
         '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
         '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
-        '💰 Both games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
+        '🍄 **The Bayou Aftertaste** - grow Swamp Shrooms, cook and run the mushroom shop.\nPlay it: **/playbayouaftertaste**\n\n' +
+        '💰 All three games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
       let msg = null;
       if (state.showcase.gamesMessageId && state.showcase.gamesChannelId === targetId) {
         const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, targetId, state.showcase.gamesMessageId, 'showcase-games');
