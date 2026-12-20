@@ -199,7 +199,7 @@ test('counting: correct number pays Bucks + Voodoo VIP, wrong number never reset
   assert.equal(await rewards.handleCountingMessage(ctx, msg('5')), true); // baseline: server already counting, never wrong
   const first = msg('6');
   assert.equal(await rewards.handleCountingMessage(ctx, first), true);
-  assert.deepEqual(first.reactions, ['☑️']);
+  assert.deepEqual(first.reactions, ['✅']);
   const rec = ctx.store.user('u1');
   assert.equal(rec.swampBucks, 4);
   assert.ok(member.roles._set.has('role-vip'), 'Voodoo VIP granted on first count');
@@ -371,14 +371,14 @@ test('counting: first seen count is the baseline, never marked wrong', async () 
   const msg = (content) => ({ channelId: 'count-chan', content, author: { id: 'u1' }, member: null, guild: null,
     channel: { send: async () => {} }, react: async (e) => reactions.push(e) });
   await rewards.handleCountingMessage(ctx, msg('4,812'));
-  assert.deepEqual(reactions, ['☑️']);
+  assert.deepEqual(reactions, ['✅']);
   await rewards.handleCountingMessage(ctx, msg('4813'));
-  assert.deepEqual(reactions, ['☑️', '☑️']);
-  await rewards.handleCountingMessage(ctx, msg('4815')); // skip-ahead = right number, blue ballot check
-  assert.deepEqual(reactions, ['☑️', '☑️', '☑️']);
+  assert.deepEqual(reactions, ['✅', '✅']);
+  await rewards.handleCountingMessage(ctx, msg('4815')); // skip-ahead = right number, green check
+  assert.deepEqual(reactions, ['✅', '✅', '✅']);
 });
 
-test('counting: stale books right number gets blue ballot check, repeat/backwards/far jump get NO reaction (never red X)', async () => {
+test('counting: stale books right number gets green check, repeat/backwards/far jump get NO reaction (never red X)', async () => {
   const rewards = require('../src/rewards');
   const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
   const ctx = { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async (r,a) => { r.swampBucks=(r.swampBucks||0)+a; } } };
@@ -388,20 +388,20 @@ test('counting: stale books right number gets blue ballot check, repeat/backward
   const msg = (content, id) => ({ id, channelId: 'count-chan', content, author: { id: 'u1' }, member: null, guild: null,
     channel: { send: async () => {} }, react: async (e) => reactions.push(e) });
   await rewards.handleCountingMessage(ctx, msg('241','m1')); // right number, books stale
-  assert.deepEqual(reactions, ['☑️']);
+  assert.deepEqual(reactions, ['✅']);
   assert.equal(st.counting.current, 241);
   await rewards.handleCountingMessage(ctx, msg('241','m2')); // repeat
   await rewards.handleCountingMessage(ctx, msg('240','m3')); // backwards
   await rewards.handleCountingMessage(ctx, msg('999999','m4')); // absurd far jump
-  assert.deepEqual(reactions, ['☑️'], 'wrong numbers: no reaction, no red X ever');
+  assert.deepEqual(reactions, ['✅'], 'wrong numbers: no reaction, no red X ever');
   assert.equal(st.counting.current, 241, 'wrong numbers never move/reset count');
   await rewards.handleCountingMessage(ctx, msg('242','m5'));
   await rewards.handleCountingMessage(ctx, msg('242','m5')); // duplicate delivery
-  assert.deepEqual(reactions, ['☑️','☑️'], 'duplicate not double-reacted');
+  assert.deepEqual(reactions, ['✅','✅'], 'duplicate not double-reacted');
   assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
 });
 
-test('counting: sweep adds blue beside correct counts, green (other bot) untouched, own X off', async () => {
+test('counting: sweep adds King green to correct counts, other green left, own blue + X off', async () => {
   const rewards = require('../src/rewards');
   const removed = []; const reacted = [];
   const reaction = (id, emoji, own) => ({ me: false, emoji: { name: emoji },
@@ -411,14 +411,15 @@ test('counting: sweep adds blue beside correct counts, green (other bot) untouch
   const mkMsg = (id, content, entries) => ({ id, content, createdTimestamp: Number(id) * 1000,
     reactions: { cache: new Map(entries.map(([key, emoji, own]) => [key, reaction(id, emoji, own)])) },
     react: async (e) => { reacted.push([id, e]); } });
-  // counts 1..11 with the OTHER bot's green; King X on two; one already blue.
-  // No run limit: a green repeat and a green gap-jump also get blue.
+  // counts 1..11 with the OTHER bot's green; King X on two; stale
+  // King blue on two; 11 already has King's green.
+  // No run limit: a green repeat and a green gap-jump also get King's green.
   // Chat with green and a plain number without green get none.
   const msgs = new Map();
   for (let n = 1; n <= 11; n++) {
-    const es = [['✅', '✅', false]];
+    const es = [['✅', '✅', n === 11]]; // other bot green; 11 already King's too
     if (n === 7 || n === 8) es.push(['❌', '❌', true]);
-    if (n === 11) es.push(['☑️', '☑️', true]);
+    if (n === 5 || n === 11) es.push(['☑️', '☑️', true]); // King's stale blue
     msgs.set(String(n), mkMsg(String(n), String(n), es));
   }
   msgs.set('20', mkMsg('20', '3', [['✅', '✅', false]])); // repeat, green-checked
@@ -430,22 +431,23 @@ test('counting: sweep adds blue beside correct counts, green (other bot) untouch
   const ctx = { config: { countingChannelId: 'count-chan' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel, cache: new Map() } } };
   assert.deepEqual(await rewards.sweepCountingXReactions(ctx),
-    { scanned: 15, xRemoved: 2, blueAdded: 12 });
+    { scanned: 15, xRemoved: 2, blueRemoved: 2, greenAdded: 12 });
   assert.equal(fetchLimit, 100);
   assert.deepEqual(reacted.map(r => r[0]),
     ['1','2','3','4','5','6','7','8','9','10','20','21'],
-    'blue beside every green plain-number count 1-10 + repeat/gap, 11 already blue');
-  assert.ok(reacted.every(([, e]) => e === '☑️'));
-  assert.deepEqual(removed, [['7', '❌', 'bot1'], ['8', '❌', 'bot1']], 'only King X removed, green untouched');
+    'King green on every green plain-number count 1-10 + repeat/gap, 11 already his');
+  assert.ok(reacted.every(([, e]) => e === '✅'));
+  assert.deepEqual(removed, [['5', '☑️', 'bot1'], ['7', '❌', 'bot1'], ['8', '❌', 'bot1'], ['11', '☑️', 'bot1']], 'only King blue + X removed, other green untouched');
   const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
   assert.equal(await rewards.sweepCountingXReactions(noChan), null, 'unset channel: sweep nowhere');
-  // blue react fails: sweep pending for retry, green still untouched
-  const msg2 = mkMsg('2', '2', [['✅', '✅', false]]);
+  // green react fails: sweep pending for retry, blue kept, other green untouched
+  const msg2 = mkMsg('2', '2', [['✅', '✅', false], ['☑️', '☑️', true]]);
   msg2.react = async () => { throw new Error('missing perms'); };
   const channel2 = { messages: { fetch: async () => new Map([['2', msg2]]) } };
-  const ctx2 = { config: { countingChannelId: 'count-chan-bluefail' },
+  const ctx2 = { config: { countingChannelId: 'count-chan-greenfail' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel2, cache: new Map() } } };
-  assert.equal(await rewards.sweepCountingXReactions(ctx2), null, 'blue react failed: retries');
+  assert.equal(await rewards.sweepCountingXReactions(ctx2), null, 'green react failed: retries');
+  assert.deepEqual(removed.filter(r => r[1] === '☑️' && r[0] === '2'), [], 'blue kept until green lands');
   assert.deepEqual(removed.filter(r => r[1] === '✅'), [], 'green never removed');
 });
 
@@ -456,7 +458,7 @@ test('counting: X sweep retries until channel wired (boot before books import), 
   const mkMsg = (id) => ({ id, reactions: { cache: new Map([
     ['❌', { me: true, users: { remove: async (uid) => removed.push([id, uid]) } }],
     ['✅', { me: false, users: { remove: async (uid) => greenRemoved.push([id, uid]) } }],
-  ]) }, react: async () => { throw new Error('no own green: no blue'); } });
+  ]) }, react: async () => { throw new Error('not a plain-number count: no green add'); } });
   let fetches = 0;
   let failFetch = true;
   const channel = { messages: { fetch: async () => { fetches += 1; return new Map([['x1', mkMsg('x1')]]); } } };
@@ -480,16 +482,16 @@ test('counting: X sweep retries until channel wired (boot before books import), 
   assert.equal(fetches, afterSuccess + 1);
 });
 
-test('counting: blue ballot check ☑️ always, no custom emoji created, never red X', async () => {
+test('counting: green check ✅ always, no custom emoji created, never red X', async () => {
   const rewards = require('../src/rewards');
-  assert.equal(rewards.COUNTING_CHECK, '☑️');
-  assert.equal(rewards.countingCheckEmoji(), '☑️');
-  assert.equal(rewards.countingCheckEmoji({ guild: null }), '☑️');
+  assert.equal(rewards.COUNTING_CHECK, '✅');
+  assert.equal(rewards.countingCheckEmoji(), '✅');
+  assert.equal(rewards.countingCheckEmoji({ guild: null }), '✅');
   assert.equal(rewards.ensurePurpleCheckEmoji, undefined, 'no custom emoji creation path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'rewards.js'), 'utf8');
   const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
   assert.ok(!/emojis\.create|purple_check|maybeEnsurePurple/.test(src + indexSrc), 'no custom emoji ensure/create anywhere');
-  // even with a purple custom emoji in the guild: blue ballot check, create never called
+  // even with a purple custom emoji in the guild: green check, create never called
   let createCalled = false;
   const guild = { id: 'g-blue', emojis: {
     cache: new Map([['111', { id: '111', name: 'purple_check' }]]),
@@ -502,7 +504,7 @@ test('counting: blue ballot check ☑️ always, no custom emoji created, never 
     channelId: 'count-chan', content: '1', author: { id: 'u1' }, member: null, guild,
     channel: { send: async () => {} }, react: async (e) => reactions.push(e),
   });
-  assert.deepEqual(reactions, ['☑️'], 'future counts get blue ballot check, not green/purple');
+  assert.deepEqual(reactions, ['✅'], 'future counts get King green check, not blue/purple');
   assert.equal(createCalled, false);
   assert.ok(!reactions.includes('❌'));
 });
