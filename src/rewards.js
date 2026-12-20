@@ -2747,12 +2747,49 @@ async function handleAdmin(ctx, interaction) {
 }
 
 /* ---------------- counting channel ----------------
- * Correct next number = extra Swamp Bucks, silently (✅ reaction only,
- * never a message per count - no-spam rule). First correct count also
- * grants the Voodoo VIP role; whatever channels that role can see open
- * natively. Milestones announce in the counting channel only. */
+ * Correct next number = extra Swamp Bucks, silently (check reaction
+ * only, never a message per count - no-spam rule). First correct count
+ * also grants the Voodoo VIP role; whatever channels that role can see
+ * open natively. Milestones announce in the counting channel only. */
+/* Owner order (2026-12-20): purple check marks if possible. There is
+ * no purple check in Unicode, so use the guild's own custom emoji
+ * whose name says purple + check/checkmark (purple_check,
+ * PurpleCheckmark, check_purple, ...) when the server has one;
+ * otherwise the green ✅. Never a red X. */
+const countingEmojiFetchTried = new Set();
+function purpleCheckIn(list) {
+  for (const e of list) {
+    if (!e || !e.name || !e.id) continue;
+    const name = String(e.name).toLowerCase().replace(/[^a-z]/g, '');
+    if (name.includes('purple') && (name.includes('checkmark') || name.includes('check'))) return e;
+  }
+  return null;
+}
+async function countingCheckEmoji(message) {
+  try {
+    const guild = message && message.guild;
+    const emojis = guild && guild.emojis;
+    if (!emojis) return '✅';
+    const cached = emojis.cache && typeof emojis.cache.values === 'function'
+      ? [...emojis.cache.values()] : [];
+    const hit = purpleCheckIn(cached);
+    if (hit) return hit;
+    // Cache may be empty before the gateway fills it: one fetch per
+    // guild, then trust the cache (a purple check added later shows
+    // up in cache and is picked up on the next count).
+    if (!cached.length && typeof emojis.fetch === 'function'
+      && guild.id && !countingEmojiFetchTried.has(guild.id)) {
+      countingEmojiFetchTried.add(guild.id);
+      const fetched = await emojis.fetch().catch(() => null);
+      const list = fetched && typeof fetched.values === 'function' ? [...fetched.values()] : [];
+      const fetchedHit = purpleCheckIn(list);
+      if (fetchedHit) return fetchedHit;
+    }
+  } catch { /* fall through to green */ }
+  return '✅';
+}
 /* Strip the bot's OWN red X off one counting message (never anyone
- * else's reaction). Owner order: only green checks in counting. */
+ * else's reaction). Owner order: only check marks in counting. */
 async function removeOwnX(ctx, message) {
   try {
     const me = ctx.client && ctx.client.user && ctx.client.user.id;
@@ -2824,7 +2861,8 @@ async function handleCountingMessage(ctx, message) {
   // counting): any plausible continuation ahead of the books is the
   // RIGHT number - green check, resync, award. Owner order absolute
   // (2026-12-16, restated 2026-12-20): NO red X in counting EVER,
-  // only green check marks. Wrong numbers (repeats/backwards/absurd
+  // only check marks (purple custom emoji if the guild has one, else
+  // green ✅). Wrong numbers (repeats/backwards/absurd
   // jump) get NO reaction at all and never reset the count; any stale
   // bot X already on the message is stripped.
   maybeSweepCountingX(ctx);
@@ -2856,7 +2894,9 @@ async function handleCountingMessage(ctx, message) {
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   await removeOwnX(ctx, message);
-  try { await message.react('✅'); } catch { /* best effort */ }
+  const check = await countingCheckEmoji(message);
+  try { await message.react(check); }
+  catch { if (check !== '✅') { try { await message.react('✅'); } catch { /* best effort */ } } }
   let roleNote = '';
   if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
     const granted = await grantRewardRole(ctx, message.guild, message.member, 'voodoo-vip');
@@ -2930,7 +2970,7 @@ async function handleCounting(ctx, interaction) {
   if (sub === 'rewards') {
     await reply(interaction, eph([
       '🔢 Counting rewards available:',
-      `• Every correct count: **+${c.bucksPerCount} Swamp Bucks** (silent, ✅ reaction only)`,
+      `• Every correct count: **+${c.bucksPerCount} Swamp Bucks** (silent, check reaction only)`,
       '• First correct count: **Voodoo VIP** role + every channel it opens',
       `• Every ${c.milestoneEvery} counts: **+${c.milestoneBucks} Swamp Bucks** to whoever lands it + a claimable Mystery Box drop`,
       '• 500 correct counts: **Bayou Legend** title + role',
@@ -2957,8 +2997,8 @@ async function handleCounting(ctx, interaction) {
   if (sub === 'rules') {
     await reply(interaction, { embeds: [embed('🔢 Counting rules', [
       'Count up one number at a time in the counting channel: 1, 2, 3...',
-      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts ✅, it never messages per count.`,
-      'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only green ✅ checks in counting, never a red X.',
+      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a check mark (purple if the server has one, else ✅), it never messages per count.`,
+      'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only check marks in counting, never a red X.',
       'First correct count earns the **Voodoo VIP** role and every channel that role opens.',
       `Every ${c.milestoneEvery} counts pays a milestone bonus + spawns a Mystery Box drop.`,
       'Numbers only in the counting channel - chat goes in the chat channels.',
@@ -3121,7 +3161,7 @@ module.exports = {
   oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, grantLighter, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
-  handleRewardsCommand, handleComponent, handleCountingMessage, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
+  handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,
 };
