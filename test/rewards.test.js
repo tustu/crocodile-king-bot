@@ -378,7 +378,7 @@ test('counting: first seen count is the baseline, never marked wrong', async () 
   assert.deepEqual(reactions, ['✅', '✅', '✅']);
 });
 
-test('counting: stale books right number gets green, repeat/backwards/far jump get X', async () => {
+test('counting: stale books right number gets green, repeat/backwards/far jump get NO reaction (never red X)', async () => {
   const rewards = require('../src/rewards');
   const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
   const ctx = { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async (r,a) => { r.swampBucks=(r.swampBucks||0)+a; } } };
@@ -393,10 +393,27 @@ test('counting: stale books right number gets green, repeat/backwards/far jump g
   await rewards.handleCountingMessage(ctx, msg('241','m2')); // repeat
   await rewards.handleCountingMessage(ctx, msg('240','m3')); // backwards
   await rewards.handleCountingMessage(ctx, msg('999999','m4')); // absurd far jump
-  assert.deepEqual(reactions, ['✅','❌','❌','❌']);
+  assert.deepEqual(reactions, ['✅'], 'wrong numbers: no reaction, no red X ever');
   assert.equal(st.counting.current, 241, 'wrong numbers never move/reset count');
   await rewards.handleCountingMessage(ctx, msg('242','m5'));
   await rewards.handleCountingMessage(ctx, msg('242','m5')); // duplicate delivery
-  assert.deepEqual(reactions, ['✅','❌','❌','❌','✅'], 'duplicate not double-reacted');
+  assert.deepEqual(reactions, ['✅','✅'], 'duplicate not double-reacted');
   assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
+});
+
+test('counting: sweep removes only the bot own stale red X from recent 100', async () => {
+  const rewards = require('../src/rewards');
+  const removed = [];
+  const mkMsg = (id, hasX) => ({ id, reactions: { cache: new Map(hasX
+    ? [['❌', { users: { remove: async (uid) => removed.push([id, uid]) } }]] : []) } });
+  const msgs = new Map([['a', mkMsg('a', true)], ['b', mkMsg('b', false)], ['c', mkMsg('c', true)]]);
+  let fetchLimit = null;
+  const channel = { messages: { fetch: async (o) => { fetchLimit = o.limit; return msgs; } } };
+  const ctx = { config: { countingChannelId: 'count-chan' },
+    client: { user: { id: 'bot1' }, channels: { fetch: async () => channel, cache: new Map() } } };
+  assert.equal(await rewards.sweepCountingXReactions(ctx), 2);
+  assert.equal(fetchLimit, 100);
+  assert.deepEqual(removed, [['a', 'bot1'], ['c', 'bot1']], 'own X only, nothing else touched');
+  const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
+  assert.equal(await rewards.sweepCountingXReactions(noChan), 0, 'unset channel: sweep nowhere');
 });
