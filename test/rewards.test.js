@@ -401,6 +401,42 @@ test('counting: stale books right number gets green check, repeat/backwards/far 
   assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
 });
 
+test('counting: restarted count judged by visible channel sequence (books ahead at 430, channel 17 -> 18)', async () => {
+  const rewards = require('../src/rewards');
+  const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
+  const paid = [];
+  const ctx = { store, config: { countingChannelId: 'count-chan-restart' },
+    bucksBridge: { adjust: async (r, a) => { paid.push(a); r.swampBucks = (r.swampBucks || 0) + a; } } };
+  const st = rewards.ensureRewardsState(store.data);
+  st.counting.current = 430; st.counting.totalCorrect = 430; st.counting.highest = 430;
+  const reactions = [];
+  // Visible channel run restarted: ...14, 15, 16, 17 (newest last).
+  const history = ['14', '15', '16', '17'].map((content, i) => ({
+    id: String(1000 + i), content, createdTimestamp: (i + 1) * 1000,
+  }));
+  const channel = { send: async () => {},
+    messages: { fetch: async () => new Map(history.map(m => [m.id, m])) } };
+  const msg = (content, id) => ({ id, channelId: 'count-chan-restart', content,
+    author: { id: 'u9' }, member: null, guild: null, channel,
+    react: async (e) => reactions.push([content, e]) });
+  await rewards.handleCountingMessage(ctx, msg('18', '2000'));
+  assert.deepEqual(reactions, [['18', '✅']], 'King green check on restarted 18, never red X');
+  assert.equal(st.counting.current, 18, 'resynced to the visible run');
+  assert.equal(st.counting.highest, 430, 'record not lowered');
+  assert.equal(paid.length, 1, 'Bucks paid as normal');
+  // Repeat/backwards against the channel: no reaction, no pay.
+  history.push({ id: '2000', content: '18', createdTimestamp: 5000 });
+  await rewards.handleCountingMessage(ctx, msg('18', '2001')); // repeat of visible 18
+  await rewards.handleCountingMessage(ctx, msg('17', '2002')); // backwards vs visible 18
+  assert.deepEqual(reactions, [['18', '✅']], 'repeat/backwards vs channel: no reaction');
+  assert.equal(paid.length, 1, 'repeat/backwards not paid');
+  assert.equal(st.counting.current, 18, 'count not reset by wrong numbers');
+  // Next in the visible run keeps working.
+  await rewards.handleCountingMessage(ctx, msg('19', '2003'));
+  assert.deepEqual(reactions, [['18', '✅'], ['19', '✅']]);
+  assert.equal(st.counting.current, 19);
+});
+
 test('counting: sweep adds King green to correct counts, other green left, own blue + X off', async () => {
   const rewards = require('../src/rewards');
   const removed = []; const reacted = [];
