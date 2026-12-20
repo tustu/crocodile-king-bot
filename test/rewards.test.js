@@ -415,5 +415,36 @@ test('counting: sweep removes only the bot own stale red X from recent 100', asy
   assert.equal(fetchLimit, 100);
   assert.deepEqual(removed, [['a', 'bot1'], ['c', 'bot1']], 'own X only, nothing else touched');
   const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
-  assert.equal(await rewards.sweepCountingXReactions(noChan), 0, 'unset channel: sweep nowhere');
+  assert.equal(await rewards.sweepCountingXReactions(noChan), null, 'unset channel: sweep nowhere, not marked done');
+});
+
+test('counting: X sweep retries until channel wired (boot before books import), then no-ops; force re-runs', async () => {
+  const rewards = require('../src/rewards');
+  const removed = [];
+  const greenRemoved = [];
+  const mkMsg = (id) => ({ id, reactions: { cache: new Map([
+    ['❌', { users: { remove: async (uid) => removed.push([id, uid]) } }],
+    ['✅', { users: { remove: async (uid) => greenRemoved.push([id, uid]) } }],
+  ]) } });
+  let fetches = 0;
+  let failFetch = true;
+  const channel = { messages: { fetch: async () => { fetches += 1; return new Map([['x1', mkMsg('x1')]]); } } };
+  const ctx = { config: {}, // wiped instance at boot: counting channel unset
+    client: { user: { id: 'bot1' }, channels: {
+      fetch: async () => { if (failFetch) throw new Error('not ready'); return channel; },
+      cache: new Map(),
+    } } };
+  assert.equal(await rewards.maybeSweepCountingX(ctx), false, 'unwired: no sweep, stays pending');
+  ctx.config.countingChannelId = 'count-chan-retry'; // books import wires it
+  assert.equal(await rewards.maybeSweepCountingX(ctx), false, 'fetch failing: stays pending');
+  assert.deepEqual(removed, []);
+  failFetch = false;
+  assert.equal(await rewards.maybeSweepCountingX(ctx), true, 'next tick sweeps');
+  assert.deepEqual(removed, [['x1', 'bot1']], 'own X removed');
+  assert.deepEqual(greenRemoved, [], 'green checks untouched');
+  const afterSuccess = fetches;
+  assert.equal(await rewards.maybeSweepCountingX(ctx), false, 'already swept: tick no-ops');
+  assert.equal(fetches, afterSuccess, 'no refetch once swept');
+  assert.equal(await rewards.maybeSweepCountingX(ctx, { force: true }), true, 'post-import force re-runs');
+  assert.equal(fetches, afterSuccess + 1);
 });
