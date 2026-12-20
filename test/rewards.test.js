@@ -401,21 +401,55 @@ test('counting: stale books right number gets green, repeat/backwards/far jump g
   assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
 });
 
-test('counting: sweep removes only the bot own stale red X from recent 100', async () => {
+test('counting: sweep ensures purple first, removes own X + own green, adds purple to own-green counts only', async () => {
   const rewards = require('../src/rewards');
+  const order = [];
   const removed = [];
-  const mkMsg = (id, hasX) => ({ id, reactions: { cache: new Map(hasX
-    ? [['❌', { users: { remove: async (uid) => removed.push([id, uid]) } }]] : []) } });
-  const msgs = new Map([['a', mkMsg('a', true)], ['b', mkMsg('b', false)], ['c', mkMsg('c', true)]]);
+  const reacted = [];
+  const purple = { id: '111', name: 'purple_check' };
+  const reaction = (id, emoji, own) => ({ me: own, emoji: { name: emoji },
+    users: { cache: new Map(own ? [['bot1', {}]] : []),
+      remove: async (uid) => removed.push([id, emoji, uid]) } });
+  const mkMsg = (id, entries) => ({ id,
+    reactions: { cache: new Map(entries.map(([key, emoji, own]) => [key, reaction(id, emoji, own)])) },
+    react: async (e) => { order.push(`react:${id}`); reacted.push([id, e]); } });
+  const msgs = new Map([
+    ['a', mkMsg('a', [['❌', '❌', true], ['✅', '✅', true]])],          // own X + own green -> purple, both off
+    ['b', mkMsg('b', [['✅', '✅', true]])],                              // own green only -> purple, green off
+    ['c', mkMsg('c', [['❌', '❌', true]])],                              // own X only -> X off, no purple
+    ['d', mkMsg('d', [['❌', '❌', false], ['✅', '✅', false]])],        // someone else's -> untouched
+    ['e', mkMsg('e', [['✅', '✅', true], ['111', 'purple_check', true]])], // already purple -> green off, no re-react
+  ]);
   let fetchLimit = null;
-  const channel = { messages: { fetch: async (o) => { fetchLimit = o.limit; return msgs; } } };
+  const guild = { id: 'g-sweep', emojis: { cache: new Map(),
+    fetch: async () => { order.push('ensure-emoji'); return new Map([[purple.id, purple]]); } } };
+  const channel = { guild, messages: { fetch: async (o) => { order.push('fetch-messages'); fetchLimit = o.limit; return msgs; } } };
   const ctx = { config: { countingChannelId: 'count-chan' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel, cache: new Map() } } };
-  assert.equal(await rewards.sweepCountingXReactions(ctx), 2);
+  assert.deepEqual(await rewards.sweepCountingXReactions(ctx),
+    { scanned: 5, xRemoved: 2, greenRemoved: 3, purpleAdded: 2 });
   assert.equal(fetchLimit, 100);
-  assert.deepEqual(removed, [['a', 'bot1'], ['c', 'bot1']], 'own X only, nothing else touched');
+  assert.ok(order.indexOf('ensure-emoji') < order.indexOf('fetch-messages'), 'purple_check ensured before sweeping');
+  assert.deepEqual(reacted, [['a', purple], ['b', purple]], 'purple only where bot green was, never re-added');
+  assert.deepEqual(removed, [
+    ['a', '❌', 'bot1'], ['a', '✅', 'bot1'],
+    ['b', '✅', 'bot1'],
+    ['c', '❌', 'bot1'],
+    ['e', '✅', 'bot1'],
+  ], 'own X and own green only, nobody else touched');
   const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
   assert.equal(await rewards.sweepCountingXReactions(noChan), null, 'unset channel: sweep nowhere, not marked done');
+  // purple cannot be ensured (no guild): own X still stripped, own green KEPT, sweep pending
+  const removed2 = [];
+  const msg2 = { id: 'z', reactions: { cache: new Map([
+    ['❌', { me: true, users: { remove: async (uid) => removed2.push(['❌', uid]) } }],
+    ['✅', { me: true, users: { remove: async (uid) => removed2.push(['✅', uid]) } }],
+  ]) }, react: async () => { throw new Error('must not react without purple'); } };
+  const channel2 = { messages: { fetch: async () => new Map([['z', msg2]]) } };
+  const ctx2 = { config: { countingChannelId: 'count-chan-nopurple' },
+    client: { user: { id: 'bot1' }, channels: { fetch: async () => channel2, cache: new Map() } } };
+  assert.equal(await rewards.sweepCountingXReactions(ctx2), null, 'no purple: not marked done, retries');
+  assert.deepEqual(removed2, [['❌', 'bot1']], 'X off, green kept until purple exists');
 });
 
 test('counting: X sweep retries until channel wired (boot before books import), then no-ops; force re-runs', async () => {
@@ -423,9 +457,9 @@ test('counting: X sweep retries until channel wired (boot before books import), 
   const removed = [];
   const greenRemoved = [];
   const mkMsg = (id) => ({ id, reactions: { cache: new Map([
-    ['❌', { users: { remove: async (uid) => removed.push([id, uid]) } }],
-    ['✅', { users: { remove: async (uid) => greenRemoved.push([id, uid]) } }],
-  ]) } });
+    ['❌', { me: true, users: { remove: async (uid) => removed.push([id, uid]) } }],
+    ['✅', { me: false, users: { remove: async (uid) => greenRemoved.push([id, uid]) } }],
+  ]) }, react: async () => { throw new Error('no own green: no purple'); } });
   let fetches = 0;
   let failFetch = true;
   const channel = { messages: { fetch: async () => { fetches += 1; return new Map([['x1', mkMsg('x1')]]); } } };
@@ -441,7 +475,7 @@ test('counting: X sweep retries until channel wired (boot before books import), 
   failFetch = false;
   assert.equal(await rewards.maybeSweepCountingX(ctx), true, 'next tick sweeps');
   assert.deepEqual(removed, [['x1', 'bot1']], 'own X removed');
-  assert.deepEqual(greenRemoved, [], 'green checks untouched');
+  assert.deepEqual(greenRemoved, [], "someone else's green check untouched");
   const afterSuccess = fetches;
   assert.equal(await rewards.maybeSweepCountingX(ctx), false, 'already swept: tick no-ops');
   assert.equal(fetches, afterSuccess, 'no refetch once swept');
