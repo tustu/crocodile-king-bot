@@ -401,50 +401,45 @@ test('counting: stale books right number gets blue ballot check, repeat/backward
   assert.equal(store.data.u1.swampBucks, 4, 'only two correct counts paid');
 });
 
-test('counting: sweep removes own X + own green, adds blue ☑️ to own-green counts only', async () => {
+test('counting: sweep adds blue beside correct counts, green (other bot) untouched, own X off', async () => {
   const rewards = require('../src/rewards');
-  const removed = [];
-  const reacted = [];
-  const reaction = (id, emoji, own) => ({ me: own, emoji: { name: emoji },
-    users: { cache: new Map(own ? [['bot1', {}]] : []),
+  const removed = []; const reacted = [];
+  const reaction = (id, emoji, own) => ({ me: false, emoji: { name: emoji },
+    users: { cache: new Map(),
+      fetch: async () => new Map(own ? [['bot1', { id: 'bot1' }]] : [['otherbot', { id: 'otherbot' }]]),
       remove: async (uid) => removed.push([id, emoji, uid]) } });
-  const mkMsg = (id, entries) => ({ id,
+  const mkMsg = (id, content, entries) => ({ id, content, createdTimestamp: Number(id) * 1000,
     reactions: { cache: new Map(entries.map(([key, emoji, own]) => [key, reaction(id, emoji, own)])) },
     react: async (e) => { reacted.push([id, e]); } });
-  const msgs = new Map([
-    ['a', mkMsg('a', [['❌', '❌', true], ['✅', '✅', true]])],          // own X + own green -> blue, both off
-    ['b', mkMsg('b', [['✅', '✅', true]])],                              // own green only -> blue, green off
-    ['c', mkMsg('c', [['❌', '❌', true]])],                              // own X only -> X off, no blue
-    ['d', mkMsg('d', [['❌', '❌', false], ['✅', '✅', false]])],        // someone else's -> untouched
-    ['e', mkMsg('e', [['✅', '✅', true], ['☑️', '☑️', true]])],        // already blue -> green off, no re-react
-  ]);
+  // counts 2..11 with the OTHER bot's green; King X on two; one already blue; chat + wrong repeat ignored
+  const msgs = new Map();
+  for (let n = 2; n <= 11; n++) {
+    const es = [['✅', '✅', false]];
+    if (n === 7 || n === 8) es.push(['❌', '❌', true]);
+    if (n === 11) es.push(['☑️', '☑️', true]);
+    msgs.set(String(n), mkMsg(String(n), String(n), es));
+  }
+  msgs.set('99', mkMsg('99', 'hello', [['✅', '✅', false]]));
   let fetchLimit = null;
   const channel = { messages: { fetch: async (o) => { fetchLimit = o.limit; return msgs; } } };
   const ctx = { config: { countingChannelId: 'count-chan' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel, cache: new Map() } } };
   assert.deepEqual(await rewards.sweepCountingXReactions(ctx),
-    { scanned: 5, xRemoved: 2, greenRemoved: 3, blueAdded: 2 });
+    { scanned: 11, xRemoved: 2, blueAdded: 9 });
   assert.equal(fetchLimit, 100);
-  assert.deepEqual(reacted, [['a', '☑️'], ['b', '☑️']], 'blue only where bot green was, never re-added');
-  assert.deepEqual(removed, [
-    ['a', '❌', 'bot1'], ['a', '✅', 'bot1'],
-    ['b', '✅', 'bot1'],
-    ['c', '❌', 'bot1'],
-    ['e', '✅', 'bot1'],
-  ], 'own X and own green only, nobody else touched');
+  assert.deepEqual(reacted.map(r => r[0]), ['2','3','4','5','6','7','8','9','10'], 'blue beside 2-10, 11 already blue');
+  assert.ok(reacted.every(([, e]) => e === '☑️'));
+  assert.deepEqual(removed, [['7', '❌', 'bot1'], ['8', '❌', 'bot1']], 'only King X removed, green untouched');
   const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
-  assert.equal(await rewards.sweepCountingXReactions(noChan), null, 'unset channel: sweep nowhere, not marked done');
-  // blue react fails: own X still stripped, own green KEPT, sweep pending for retry
-  const removed2 = [];
-  const msg2 = { id: 'z', reactions: { cache: new Map([
-    ['❌', { me: true, users: { remove: async (uid) => removed2.push(['❌', uid]) } }],
-    ['✅', { me: true, users: { remove: async (uid) => removed2.push(['✅', uid]) } }],
-  ]) }, react: async () => { throw new Error('missing perms'); } };
-  const channel2 = { messages: { fetch: async () => new Map([['z', msg2]]) } };
+  assert.equal(await rewards.sweepCountingXReactions(noChan), null, 'unset channel: sweep nowhere');
+  // blue react fails: sweep pending for retry, green still untouched
+  const msg2 = mkMsg('2', '2', [['✅', '✅', false]]);
+  msg2.react = async () => { throw new Error('missing perms'); };
+  const channel2 = { messages: { fetch: async () => new Map([['2', msg2]]) } };
   const ctx2 = { config: { countingChannelId: 'count-chan-bluefail' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel2, cache: new Map() } } };
-  assert.equal(await rewards.sweepCountingXReactions(ctx2), null, 'blue react failed: not marked done, retries');
-  assert.deepEqual(removed2, [['❌', 'bot1']], 'X off, green kept until blue lands');
+  assert.equal(await rewards.sweepCountingXReactions(ctx2), null, 'blue react failed: retries');
+  assert.deepEqual(removed.filter(r => r[1] === '✅'), [], 'green never removed');
 });
 
 test('counting: X sweep retries until channel wired (boot before books import), then no-ops; force re-runs', async () => {
