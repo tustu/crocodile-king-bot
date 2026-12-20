@@ -2751,11 +2751,10 @@ async function handleAdmin(ctx, interaction) {
  * only, never a message per count - no-spam rule). First correct count
  * also grants the Voodoo VIP role; whatever channels that role can see
  * open natively. Milestones announce in the counting channel only. */
-/* Owner order (2026-12-20): another colour the bot can do - the
- * blue ballot check ☑️ for correct counts, instead of green or a
- * purple custom emoji. No custom emoji is created. Never a red X.
+/* Owner order (2026-12-20): the King's green ✅ for correct
+ * counts, not blue. No custom emoji is created. Never a red X.
  * Rewards/roles unchanged. */
-const COUNTING_CHECK = '☑️';
+const COUNTING_CHECK = '✅';
 function countingCheckEmoji() { return COUNTING_CHECK; }
 /* Is this reaction the bot's OWN? discord.js sets reaction.me when
  * the client reacted; the users cache is the fallback proof. Never
@@ -2822,17 +2821,16 @@ async function removeOwnX(ctx, message) {
   return x.own ? removeOwnReaction(x.reaction, me) : false;
 }
 
-/* Sweep recent 100 counting messages. Owner correction
- * (2026-12-20): the green ✅ belong to ANOTHER counting bot -
- * leave them untouched. The King ADDs his blue ☑️ beside EVERY
- * plain-number message carrying that green ✅ (counts 1-11 and
- * any others in the recent 100 - no consecutive-run limit; the
- * run limit left half the right counts without blue) unless he
- * already reacted blue, and removes only his OWN stale ❌
- * (users fetched, me/cache can be empty on fetched messages).
+/* Sweep recent 100 counting messages. Owner order (2026-12-20):
+ * the King adds his OWN green ✅ to every plain-number count
+ * already carrying a green ✅ (the other counting bot's green is
+ * left in place - reacting ✅ joins that same reaction), unless
+ * the King already reacted ✅ himself. His own stale blue ☑️ and
+ * red ❌ come off those counts (users fetched, me/cache can be
+ * empty on fetched messages); nobody else's reactions are touched.
  * Nothing posted, rewards/roles unchanged. Returns
- * {scanned,xRemoved,blueAdded} or null when unfinished so
- * callers retry. */
+ * {scanned,xRemoved,blueRemoved,greenAdded} or null when
+ * unfinished so callers retry. */
 let countingXSweptFor = null;
 let countingXSweptAt = 0;
 let countingXSweepInFlight = null;
@@ -2850,7 +2848,7 @@ async function sweepCountingXReactions(ctx) {
   try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
-  const stats = { scanned: list.length, xRemoved: 0, blueAdded: 0 };
+  const stats = { scanned: list.length, xRemoved: 0, blueRemoved: 0, greenAdded: 0 };
   let complete = true;
   for (const m of list) {
     const x = await ownReactionFetched(m, '❌', me);
@@ -2859,15 +2857,23 @@ async function sweepCountingXReactions(ctx) {
       if (await removeOwnReaction(x.reaction, me)) stats.xRemoved += 1;
       else complete = false;
     }
-    // Blue goes beside every plain-number count the other bot
-    // already green-checked - no run/consecutive limit.
+    // King's green goes on every plain-number count already
+    // green-checked - no run/consecutive limit. The other bot's
+    // green stays; the King's own blue comes off only after his
+    // green is on, so a right count never loses its check.
     const plainNumber = /^\d+$/.test(String(m.content || '').trim().replace(/,/g, ''));
-    if (!plainNumber || !findReaction(m, '✅')) continue;
-    const blue = await ownReactionFetched(m, COUNTING_CHECK, me);
-    if (!blue.known) { complete = false; continue; }
-    if (blue.own) continue;
-    try { await m.react(COUNTING_CHECK); stats.blueAdded += 1; }
-    catch { complete = false; }
+    if (!plainNumber || !findReaction(m, COUNTING_CHECK)) continue;
+    const green = await ownReactionFetched(m, COUNTING_CHECK, me);
+    const blue = await ownReactionFetched(m, '☑️', me);
+    if (!green.known || !blue.known) { complete = false; continue; }
+    if (!green.own) {
+      try { await m.react(COUNTING_CHECK); stats.greenAdded += 1; }
+      catch { complete = false; continue; }
+    }
+    if (blue.own) {
+      if (await removeOwnReaction(blue.reaction, me)) stats.blueRemoved += 1;
+      else complete = false;
+    }
   }
   console.log('[counting] sweep', JSON.stringify({ ...stats, complete }));
   if (!complete) return null;
@@ -2903,9 +2909,9 @@ async function handleCountingMessage(ctx, message) {
   // before he arrived, so that number IS the count - never mark it wrong.
   // Books can also lag the channel (restore/deploy while members kept
   // counting): any plausible continuation ahead of the books is the
-  // RIGHT number - blue ballot check, resync, award. Owner order
+  // RIGHT number - green check, resync, award. Owner order
   // absolute (2026-12-16, restated 2026-12-20): NO red X in
-  // counting EVER, only the blue ballot check ☑️. Wrong numbers
+  // counting EVER, only the green check ✅. Wrong numbers
   // (repeats/backwards/absurd
   // jump) get NO reaction at all and never reset the count; any stale
   // bot X already on the message is stripped.
@@ -3039,7 +3045,7 @@ async function handleCounting(ctx, interaction) {
   if (sub === 'rules') {
     await reply(interaction, { embeds: [embed('🔢 Counting rules', [
       'Count up one number at a time in the counting channel: 1, 2, 3...',
-      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a blue ballot check ☑️, it never messages per count.`,
+      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a green check ✅, it never messages per count.`,
       'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only check marks in counting, never a red X.',
       'First correct count earns the **Voodoo VIP** role and every channel that role opens.',
       `Every ${c.milestoneEvery} counts pays a milestone bonus + spawns a Mystery Box drop.`,

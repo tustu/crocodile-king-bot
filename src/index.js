@@ -761,7 +761,7 @@ client.on(Events.MessageCreate, async (message) => {
   // pinned quilt, tidy the upload away. No XP farm, no spam.
   if (message.attachments.size > 0
       && await quiltLib.handleQuiltMessage(rewardsCtx({ grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), message).catch(() => false)) { store.save(); return; }
-  // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ☑️ only.
+  // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ✅ only.
   // A count is not chat XP and never triggers a bot message per count.
   if (await rewardsLib.handleCountingMessage(rewardsCtx(), message)) { store.save(); return; }
   // Pet levels up as its owner chats (+1 XP per message while a pet exists)
