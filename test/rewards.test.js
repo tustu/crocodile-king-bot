@@ -448,3 +448,48 @@ test('counting: X sweep retries until channel wired (boot before books import), 
   assert.equal(await rewards.maybeSweepCountingX(ctx, { force: true }), true, 'post-import force re-runs');
   assert.equal(fetches, afterSuccess + 1);
 });
+
+test('counting: purple check custom emoji when guild has one, green ✅ otherwise, never red X', async () => {
+  const rewards = require('../src/rewards');
+  const purple = { id: '111', name: 'purple_check' };
+  const decoys = [
+    { id: '222', name: 'purple_heart' },   // purple, no check
+    { id: '333', name: 'green_check' },    // check, no purple
+    { id: '444', name: 'checkmark' },
+  ];
+  const mkCtx = () => {
+    const store = { data: {}, save() {}, user: (id) => (store.data[id] ||= {}) };
+    return { store, config: { countingChannelId: 'count-chan' }, bucksBridge: { adjust: async () => {} } };
+  };
+  const mkMsg = (guild, reactions, failFirst) => ({
+    channelId: 'count-chan', content: '1', author: { id: 'u1' }, member: null, guild,
+    channel: { send: async () => {} },
+    react: async (e) => { if (failFirst && e !== '✅') throw new Error('missing perms'); reactions.push(e); },
+  });
+  // guild has a purple check in cache: that exact emoji, not ✅
+  let reactions = [];
+  const guildWith = { id: 'g-purple', emojis: { cache: new Map([...decoys, purple].map(e => [e.id, e])) } };
+  await rewards.handleCountingMessage(mkCtx(), mkMsg(guildWith, reactions));
+  assert.deepEqual(reactions, [purple], 'purple check custom emoji used');
+  // name variants match too
+  for (const name of ['PurpleCheckmark', 'check_purple', 'PURPLE-CHECK-MARK']) {
+    const e = { id: '999', name };
+    const g = { id: `g-${name}`, emojis: { cache: new Map([[e.id, e]]) } };
+    assert.equal(await rewards.countingCheckEmoji({ guild: g }), e, name);
+  }
+  // only decoys / no emojis / no guild: green ✅ fallback
+  reactions = [];
+  const guildDecoys = { id: 'g-decoys', emojis: { cache: new Map(decoys.map(e => [e.id, e])) } };
+  await rewards.handleCountingMessage(mkCtx(), mkMsg(guildDecoys, reactions));
+  assert.deepEqual(reactions, ['✅'], 'no purple check emoji: green fallback');
+  assert.equal(await rewards.countingCheckEmoji({ guild: null }), '✅');
+  assert.equal(await rewards.countingCheckEmoji({}), '✅');
+  // empty cache: one fetch finds it
+  const guildFetch = { id: 'g-fetch', emojis: { cache: new Map(), fetch: async () => new Map([[purple.id, purple]]) } };
+  assert.equal(await rewards.countingCheckEmoji({ guild: guildFetch }), purple, 'fetched when cache empty');
+  // custom react fails (perms): falls back to green, still no X
+  reactions = [];
+  await rewards.handleCountingMessage(mkCtx(), mkMsg(guildWith, reactions, true));
+  assert.deepEqual(reactions, ['✅'], 'custom emoji react failure falls back to green');
+  assert.ok(!reactions.includes('❌'));
+});
