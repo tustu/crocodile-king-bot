@@ -2346,6 +2346,42 @@ async function publishShowcases(ctx, guild, channelId) {
   save(ctx);
   return { ok: true };
 }
+function miniGamesEmbed() {
+  return embed('🎮 THE SWAMP Mini Games',
+    '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
+    '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
+    '🍄 **The Bayou Aftertaste** - grow Swamp Shrooms, cook and run the mushroom shop.\nPlay it: **/playbayouaftertaste**\n\n' +
+    '💰 All three games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
+}
+/** Auto-refresh the EXISTING mini-games showcase pin to the current
+ * 3-game text. Edit in place ONLY: the saved pin message in the set
+ * miniGames channel. Never posts a new message, never touches any
+ * other channel; every failure is silent apart from a log line. */
+async function refreshMiniGamesShowcase(ctx, guild) {
+  try {
+    const channelId = ctx && ctx.config && ctx.config.miniGamesChannelId;
+    const state = stateOf(ctx);
+    const msgId = state.showcase && state.showcase.gamesMessageId;
+    if (!channelId || !msgId) return false;
+    if (state.showcase.gamesChannelId && state.showcase.gamesChannelId !== channelId) return false;
+    let g = guild || null;
+    if (!g && ctx.client && ctx.client.guilds) {
+      const guildId = ctx.config.guildId;
+      if (guildId && ctx.client.guilds.cache) g = ctx.client.guilds.cache.get(guildId) || null;
+      if (!g && guildId && typeof ctx.client.guilds.fetch === 'function')
+        g = await ctx.client.guilds.fetch(guildId).catch(() => null);
+    }
+    if (!g) { console.warn('[mini-games] pin refresh skipped: guild not available'); return false; }
+    const { msg, error } = await panelPost.fetchPanelMessage(g, channelId, msgId, 'showcase-games');
+    if (!msg) { console.warn(`[mini-games] pin refresh skipped: saved pin not fetchable (${error || 'not found'})`); return false; }
+    const r = await panelPost.editPanel(msg, { embeds: [miniGamesEmbed()] }, 'showcase-games');
+    if (!r.msg) { console.warn(`[mini-games] pin refresh failed: ${r.error || 'unknown error'}`); return false; }
+    return true;
+  } catch (e) {
+    console.warn('[mini-games] pin refresh failed:', e && e.message);
+    return false;
+  }
+}
 async function handleAdmin(ctx, interaction) {
   const cmd = interaction.commandName;
   const sub = interaction.options.getSubcommand();
@@ -2370,11 +2406,7 @@ async function handleAdmin(ctx, interaction) {
         await reply(interaction, eph('🎮 No mini games channel set - pick one in /setup panel (Rewards page), or pass channel: here.'));
         return true;
       }
-      const gEmbed = embed('🎮 THE SWAMP Mini Games',
-        '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
-        '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
-        '🍄 **The Bayou Aftertaste** - grow Swamp Shrooms, cook and run the mushroom shop.\nPlay it: **/playbayouaftertaste**\n\n' +
-        '💰 All three games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
+      const gEmbed = miniGamesEmbed();
       let msg = null;
       if (state.showcase.gamesMessageId && state.showcase.gamesChannelId === targetId) {
         const { msg: old } = await panelPost.fetchPanelMessage(interaction.guild, targetId, state.showcase.gamesMessageId, 'showcase-games');
@@ -2391,7 +2423,7 @@ async function handleAdmin(ctx, interaction) {
       try { await msg.pin(); } catch { /* pin permission is staff's call */ }
       audit(state, 'staff', 'showcase-games-pin', targetId);
       save(ctx);
-      await reply(interaction, eph('📌 Mini games post pinned in the mini games channel - /highlifeplay and /pubgameplay, always on show.'));
+      await reply(interaction, eph('📌 Mini games post pinned in the mini games channel - /highlifeplay, /pubgameplay and /playbayouaftertaste, always on show.'));
       return true;
     }
     if (sub === 'configure') {
@@ -3213,5 +3245,5 @@ module.exports = {
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   COUNTING_CHECK,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
-  checkAchievements, grantRewardRole, assetExists,
+  checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase,
 };

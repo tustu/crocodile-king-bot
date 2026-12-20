@@ -122,6 +122,10 @@ const health = http.createServer((req, res) => {
       applyEffectiveConfig();
       rewardsLib.maybeSweepCountingX(rewardsCtx(), { force: true })
         .catch(e => console.warn('[counting] X sweep failed:', e.message));
+      // Books import wires the mini games channel + saved pin id:
+      // refresh that existing pin in place (never a new post).
+      rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
+        .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -624,6 +628,11 @@ client.once(Events.ClientReady, async (c) => {
   // Counting X sweep: now, then every 60s until it succeeds (boot may
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+  // Boot: refresh the existing mini-games pin in place (edit only,
+  // set miniGames channel only; silent if no pin/channel saved yet -
+  // the post-import refresh above covers the wiped-instance boot).
+  rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
+    .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
