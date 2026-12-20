@@ -2763,33 +2763,48 @@ async function removeOwnX(ctx, message) {
   return false;
 }
 
-/* One sweep per boot (plus first count if boot had no channel wired):
- * fetch the recent 100 counting messages and remove the bot's own
- * stale red X reactions. Touches nothing else, posts nothing. */
+/* Sweep the recent 100 counting messages and remove the bot's own
+ * stale red X reactions (green checks untouched, posts nothing).
+ * Returns how many were removed, or null when it could NOT run
+ * (channel not wired yet - e.g. boot on a wiped instance before the
+ * books import lands - bot not ready, or fetch failed) so callers
+ * retry instead of marking it done. Triggered at boot, after every
+ * backup import, on counts, and on a 60s tick that no-ops once a
+ * sweep has succeeded (re-checking hourly after that). */
 let countingXSweptFor = null;
+let countingXSweptAt = 0;
+let countingXSweepInFlight = null;
 async function sweepCountingXReactions(ctx) {
   const channelId = ctx && ctx.config && ctx.config.countingChannelId;
   const me = ctx && ctx.client && ctx.client.user && ctx.client.user.id;
-  if (!channelId || !me) return 0;
+  if (!channelId || !me) return null;
   let channel = null;
   try { channel = await ctx.client.channels.fetch(channelId); } catch { /* fall through */ }
   if (!channel && ctx.client.channels && ctx.client.channels.cache) {
     channel = ctx.client.channels.cache.get(channelId) || null;
   }
-  if (!channel || !channel.messages || !channel.messages.fetch) return 0;
-  const recent = await channel.messages.fetch({ limit: 100 });
+  if (!channel || !channel.messages || !channel.messages.fetch) return null;
+  let recent;
+  try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
   let removed = 0;
   for (const m of list) { if (await removeOwnX(ctx, m)) removed += 1; }
   countingXSweptFor = channelId;
+  countingXSweptAt = Date.now();
   return removed;
 }
-function maybeSweepCountingX(ctx) {
+function maybeSweepCountingX(ctx, opts = {}) {
   const channelId = ctx && ctx.config && ctx.config.countingChannelId;
-  if (!channelId || countingXSweptFor === channelId) return;
-  countingXSweptFor = channelId; // claim first: one sweep, no pile-up
-  sweepCountingXReactions(ctx).catch(() => { countingXSweptFor = null; });
+  if (!channelId) return Promise.resolve(false); // not wired yet: retry next tick/import
+  if (countingXSweepInFlight === channelId) return Promise.resolve(false);
+  const fresh = countingXSweptFor === channelId && Date.now() - countingXSweptAt < 60 * 60 * 1000;
+  if (fresh && !opts.force) return Promise.resolve(false);
+  countingXSweepInFlight = channelId; // claim first: one sweep, no pile-up
+  return sweepCountingXReactions(ctx)
+    .then((removed) => removed !== null)
+    .catch(() => false)
+    .finally(() => { if (countingXSweepInFlight === channelId) countingXSweepInFlight = null; });
 }
 
 async function handleCountingMessage(ctx, message) {
@@ -3106,7 +3121,7 @@ module.exports = {
   oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, grantLighter, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
-  handleRewardsCommand, handleComponent, handleCountingMessage, sweepCountingXReactions, rewardsSweep,
+  handleRewardsCommand, handleComponent, handleCountingMessage, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,
 };

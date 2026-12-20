@@ -114,8 +114,15 @@ const health = http.createServer((req, res) => {
   }
   if (pathname.startsWith('/backup/')) {
     // applyEffectiveConfig after import: the live `config` object must
-    // pick up the imported wiring at once, not at next restart.
-    backupLib.handleBackupHttp(store, config.backupSecret, req, res, pathname, applyEffectiveConfig)
+    // pick up the imported wiring at once, not at next restart. The
+    // counting X sweep also re-runs here: at boot on a wiped instance
+    // the counting channel is unset, so the boot sweep cannot run -
+    // the import is what wires it (60s tick retries if not ready yet).
+    backupLib.handleBackupHttp(store, config.backupSecret, req, res, pathname, () => {
+      applyEffectiveConfig();
+      rewardsLib.maybeSweepCountingX(rewardsCtx(), { force: true })
+        .catch(e => console.warn('[counting] X sweep failed:', e.message));
+    })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
   }
@@ -614,7 +621,10 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(questAnnouncementSweep, 60 * 1000);
   setInterval(() => { swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message)); }, 60 * 1000);
   swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message));
-  rewardsLib.sweepCountingXReactions(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+  // Counting X sweep: now, then every 60s until it succeeds (boot may
+  // precede the books import that wires the channel); hourly after.
+  rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+  setInterval(() => { rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
 });
