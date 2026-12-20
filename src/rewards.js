@@ -2863,26 +2863,64 @@ async function countingCheckEmoji(message, ctx) {
   } catch { /* fall through to green */ }
   return '✅';
 }
+/* Is this reaction the bot's OWN? discord.js sets reaction.me when
+ * the client reacted; the users cache is the fallback proof. Never
+ * touch anyone else's reactions. */
+function reactionIsOwn(reaction, me) {
+  if (!reaction || !me) return false;
+  if (reaction.me === true) return true;
+  const cache = reaction.users && reaction.users.cache;
+  return !!(cache && ((typeof cache.has === 'function' && cache.has(me))
+    || (typeof cache.get === 'function' && cache.get(me))));
+}
+function ownReaction(message, key, me) {
+  const cache = message && message.reactions && message.reactions.cache;
+  if (!cache || typeof cache.get !== 'function') return null;
+  const reaction = cache.get(key);
+  return reactionIsOwn(reaction, me) ? reaction : null;
+}
+function ownPurpleCheckReaction(message, purple, me) {
+  const cache = message && message.reactions && message.reactions.cache;
+  if (!cache) return null;
+  const byId = purple && purple.id && typeof cache.get === 'function' ? cache.get(purple.id) : null;
+  if (reactionIsOwn(byId, me)) return byId;
+  if (typeof cache.values === 'function') {
+    for (const reaction of cache.values()) {
+      const name = reaction && reaction.emoji && reaction.emoji.name;
+      if (name === PURPLE_CHECK_NAME && reactionIsOwn(reaction, me)) return reaction;
+    }
+  }
+  return null;
+}
+async function removeOwnReaction(reaction, me) {
+  try {
+    if (!reaction || !reaction.users || typeof reaction.users.remove !== 'function') return false;
+    await reaction.users.remove(me);
+    return true;
+  } catch { return false; }
+}
 /* Strip the bot's OWN red X off one counting message (never anyone
  * else's reaction). Owner order: only check marks in counting. */
 async function removeOwnX(ctx, message) {
-  try {
-    const me = ctx.client && ctx.client.user && ctx.client.user.id;
-    if (!me || !message || !message.reactions || !message.reactions.cache) return false;
-    const x = message.reactions.cache.get('❌');
-    if (x && x.users && x.users.remove) { await x.users.remove(me); return true; }
-  } catch { /* best effort */ }
-  return false;
+  const me = ctx && ctx.client && ctx.client.user && ctx.client.user.id;
+  if (!me) return false;
+  return removeOwnReaction(ownReaction(message, '❌', me), me);
 }
 
-/* Sweep the recent 100 counting messages and remove the bot's own
- * stale red X reactions (green checks untouched, posts nothing).
- * Returns how many were removed, or null when it could NOT run
- * (channel not wired yet - e.g. boot on a wiped instance before the
- * books import lands - bot not ready, or fetch failed) so callers
- * retry instead of marking it done. Triggered at boot, after every
- * backup import, on counts, and on a 60s tick that no-ops once a
- * sweep has succeeded (re-checking hourly after that). */
+/* Sweep the recent 100 counting messages: ensure purple_check FIRST,
+ * then on each message remove the bot's own stale red X, and swap
+ * the bot's own green ✅ for purple_check (purple added before the
+ * green comes off, so a correct count never loses its check; if
+ * purple cannot be ensured or the react fails, the green stays and
+ * the sweep stays pending for retry). Anyone else's reactions are
+ * never touched, nothing is posted, rewards/roles unchanged.
+ * Returns { scanned, xRemoved, greenRemoved, purpleAdded }, or null
+ * when it could NOT finish (channel not wired yet - e.g. boot on a
+ * wiped instance before the books import lands - bot not ready,
+ * fetch failed, or a swap still pending) so callers retry instead
+ * of marking it done. Triggered at boot, after every backup import,
+ * on counts, and on a 60s tick that no-ops once a sweep has
+ * succeeded (re-checking hourly after that). */
 let countingXSweptFor = null;
 let countingXSweptAt = 0;
 let countingXSweepInFlight = null;
@@ -2896,15 +2934,35 @@ async function sweepCountingXReactions(ctx) {
     channel = ctx.client.channels.cache.get(channelId) || null;
   }
   if (!channel || !channel.messages || !channel.messages.fetch) return null;
+  const purple = await ensurePurpleCheckEmoji(ctx, channel.guild || null).catch(() => null);
   let recent;
   try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
-  let removed = 0;
-  for (const m of list) { if (await removeOwnX(ctx, m)) removed += 1; }
+  const stats = { scanned: list.length, xRemoved: 0, greenRemoved: 0, purpleAdded: 0 };
+  let complete = true;
+  for (const m of list) {
+    const x = ownReaction(m, '❌', me);
+    if (x) {
+      if (await removeOwnReaction(x, me)) stats.xRemoved += 1;
+      else complete = false;
+    }
+    const green = ownReaction(m, '✅', me);
+    if (!green) continue;
+    if (!purple) { complete = false; continue; } // green stays until purple exists
+    if (!ownPurpleCheckReaction(m, purple, me)) {
+      let added = false;
+      try { await m.react(purple); added = true; } catch { /* green stays, retry */ }
+      if (!added) { complete = false; continue; }
+      stats.purpleAdded += 1;
+    }
+    if (await removeOwnReaction(green, me)) stats.greenRemoved += 1;
+    else complete = false;
+  }
+  if (!complete) return null;
   countingXSweptFor = channelId;
   countingXSweptAt = Date.now();
-  return removed;
+  return stats;
 }
 function maybeSweepCountingX(ctx, opts = {}) {
   const channelId = ctx && ctx.config && ctx.config.countingChannelId;
