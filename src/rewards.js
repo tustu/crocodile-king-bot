@@ -2824,13 +2824,15 @@ async function removeOwnX(ctx, message) {
 
 /* Sweep recent 100 counting messages. Owner correction
  * (2026-12-20): the green ✅ belong to ANOTHER counting bot -
- * leave them untouched. The King ADDs his blue ☑️ beside the
- * correct counts (the longest consecutive plain-number run in
- * the recent messages, e.g. 2-11) regardless of who owns the
- * green, and removes only his OWN stale ❌ (users fetched,
- * me/cache can be empty on fetched messages). Nothing posted,
- * rewards/roles unchanged. Returns {scanned,xRemoved,blueAdded}
- * or null when unfinished so callers retry. */
+ * leave them untouched. The King ADDs his blue ☑️ beside EVERY
+ * plain-number message carrying that green ✅ (counts 1-11 and
+ * any others in the recent 100 - no consecutive-run limit; the
+ * run limit left half the right counts without blue) unless he
+ * already reacted blue, and removes only his OWN stale ❌
+ * (users fetched, me/cache can be empty on fetched messages).
+ * Nothing posted, rewards/roles unchanged. Returns
+ * {scanned,xRemoved,blueAdded} or null when unfinished so
+ * callers retry. */
 let countingXSweptFor = null;
 let countingXSweptAt = 0;
 let countingXSweepInFlight = null;
@@ -2848,20 +2850,6 @@ async function sweepCountingXReactions(ctx) {
   try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
-  // Correct counts = longest consecutive ascending plain-number run,
-  // chronological (fetch returns newest first; sort by time/id).
-  const plain = list
-    .map(m => ({ m, n: /^\d+$/.test(String(m.content || '').trim().replace(/,/g, ''))
-      ? parseInt(String(m.content).trim().replace(/,/g, ''), 10) : null }))
-    .filter(x => x.n !== null)
-    .sort((a, b) => (a.m.createdTimestamp || 0) - (b.m.createdTimestamp || 0)
-      || String(a.m.id).localeCompare(String(b.m.id), undefined, { numeric: true }));
-  let best = [], run = [];
-  for (const x of plain) {
-    run = run.length && x.n === run[run.length - 1].n + 1 ? [...run, x] : [x];
-    if (run.length >= best.length) best = run;
-  }
-  const correct = new Set(best.map(x => x.m));
   const stats = { scanned: list.length, xRemoved: 0, blueAdded: 0 };
   let complete = true;
   for (const m of list) {
@@ -2871,7 +2859,10 @@ async function sweepCountingXReactions(ctx) {
       if (await removeOwnReaction(x.reaction, me)) stats.xRemoved += 1;
       else complete = false;
     }
-    if (!correct.has(m)) continue;
+    // Blue goes beside every plain-number count the other bot
+    // already green-checked - no run/consecutive limit.
+    const plainNumber = /^\d+$/.test(String(m.content || '').trim().replace(/,/g, ''));
+    if (!plainNumber || !findReaction(m, '✅')) continue;
     const blue = await ownReactionFetched(m, COUNTING_CHECK, me);
     if (!blue.known) { complete = false; continue; }
     if (blue.own) continue;
