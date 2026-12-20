@@ -2751,118 +2751,12 @@ async function handleAdmin(ctx, interaction) {
  * only, never a message per count - no-spam rule). First correct count
  * also grants the Voodoo VIP role; whatever channels that role can see
  * open natively. Milestones announce in the counting channel only. */
-/* Owner order (2026-12-20): purple check marks instead of green.
- * There is no purple check in Unicode, so the King brings his own:
- * assets/counting/purple-check.png, ensured as the guild emoji named
- * purple_check on boot, after every backup import, and on the 60s
- * tick (created when missing; needs Manage Expressions - without it
- * he only logs and counts fall back to green ✅). Counting reacts
- * with purple_check, never a red X. Rewards unchanged. */
-const PURPLE_CHECK_NAME = 'purple_check';
-const PURPLE_CHECK_ASSET = path.join(__dirname, '..', 'assets', 'counting', 'purple-check.png');
-const purpleCheckState = new Map(); // guildId -> { emoji, at, failedAt }
-const purpleCheckInFlight = new Map(); // guildId -> Promise
-function purpleCheckIn(list) {
-  for (const e of list) {
-    if (!e || !e.name || !e.id) continue;
-    const name = String(e.name).toLowerCase().replace(/[^a-z]/g, '');
-    if (name.includes('purple') && (name.includes('checkmark') || name.includes('check'))) return e;
-  }
-  return null;
-}
-function exactPurpleCheckIn(list) {
-  for (const e of list) if (e && e.name === PURPLE_CHECK_NAME && e.id) return e;
-  return null;
-}
-function emojiList(emojis) {
-  return emojis && emojis.cache && typeof emojis.cache.values === 'function'
-    ? [...emojis.cache.values()] : [];
-}
-function resolveCountingGuild(ctx, guildHint) {
-  if (guildHint && guildHint.emojis) return guildHint;
-  const guilds = ctx && ctx.client && ctx.client.guilds;
-  const cache = guilds && guilds.cache;
-  if (!cache) return null;
-  const guildId = ctx.config && ctx.config.guildId;
-  if (guildId) return (typeof cache.get === 'function' && cache.get(guildId)) || null;
-  if (typeof cache.first === 'function') return cache.first() || null;
-  if (typeof cache.values === 'function') return [...cache.values()][0] || null;
-  return null;
-}
-/* Ensure the guild has the purple_check emoji, creating it from the
- * bundled asset when missing. Returns the emoji, or null when it
- * cannot be ensured yet (no guild, no Manage Expressions, create
- * failed) - log only, never a channel post. Failures are throttled
- * so the 60s tick cannot spam the log or the API; force (boot /
- * backup import) retries at once. Success is re-verified hourly so
- * a deleted emoji is recreated. */
-async function ensurePurpleCheckEmoji(ctx, guildHint, opts = {}) {
-  const guild = resolveCountingGuild(ctx, guildHint);
-  if (!guild || !guild.emojis) return null;
-  const guildId = guild.id || 'guild';
-  if (purpleCheckInFlight.has(guildId)) return purpleCheckInFlight.get(guildId);
-  const run = (async () => {
-    const now = Date.now();
-    const state = purpleCheckState.get(guildId) || {};
-    if (state.emoji && !opts.force && now - (state.at || 0) < 60 * 60 * 1000) return state.emoji;
-    let hit = exactPurpleCheckIn(emojiList(guild.emojis));
-    if (!hit && typeof guild.emojis.fetch === 'function') {
-      const fetched = await guild.emojis.fetch().catch(() => null);
-      const list = fetched && typeof fetched.values === 'function' ? [...fetched.values()]
-        : Array.isArray(fetched) ? fetched : [];
-      hit = exactPurpleCheckIn(list);
-    }
-    if (hit) {
-      purpleCheckState.set(guildId, { emoji: hit, at: Date.now(), failedAt: 0 });
-      return hit;
-    }
-    if (!opts.force && state.failedAt && now - state.failedAt < 10 * 60 * 1000) return null;
-    const fail = (why) => {
-      purpleCheckState.set(guildId, { emoji: null, at: 0, failedAt: Date.now() });
-      console.warn(`[counting] purple_check emoji not ensured (${why}); counts use green check until it can be created`);
-      return null;
-    };
-    const me = guild.members && guild.members.me;
-    const perms = me && me.permissions;
-    if (perms && typeof perms.has === 'function'
-      && !perms.has(PermissionFlagsBits.ManageGuildExpressions)) {
-      return fail('missing Manage Expressions permission');
-    }
-    if (typeof guild.emojis.create !== 'function') return fail('emoji create unavailable');
-    try {
-      const created = await guild.emojis.create({
-        attachment: PURPLE_CHECK_ASSET,
-        name: PURPLE_CHECK_NAME,
-        reason: 'Counting purple check mark (owner order)',
-      });
-      if (!created || !created.id) return fail('create returned no emoji');
-      purpleCheckState.set(guildId, { emoji: created, at: Date.now(), failedAt: 0 });
-      console.log('[counting] purple_check emoji created');
-      return created;
-    } catch (e) {
-      return fail(e && e.message ? e.message : 'create failed');
-    }
-  })();
-  purpleCheckInFlight.set(guildId, run);
-  try { return await run; } finally { purpleCheckInFlight.delete(guildId); }
-}
-function maybeEnsurePurpleCheckEmoji(ctx, opts = {}) {
-  return ensurePurpleCheckEmoji(ctx, null, opts).catch(() => null);
-}
-async function countingCheckEmoji(message, ctx) {
-  try {
-    const guild = message && message.guild;
-    if (ctx) {
-      const ensured = await ensurePurpleCheckEmoji(ctx, guild);
-      if (ensured) return ensured;
-    }
-    const emojis = guild && guild.emojis;
-    if (!emojis) return '✅';
-    const hit = purpleCheckIn(emojiList(emojis));
-    if (hit) return hit;
-  } catch { /* fall through to green */ }
-  return '✅';
-}
+/* Owner order (2026-12-20): another colour the bot can do - the
+ * blue ballot check ☑️ for correct counts, instead of green or a
+ * purple custom emoji. No custom emoji is created. Never a red X.
+ * Rewards/roles unchanged. */
+const COUNTING_CHECK = '☑️';
+function countingCheckEmoji() { return COUNTING_CHECK; }
 /* Is this reaction the bot's OWN? discord.js sets reaction.me when
  * the client reacted; the users cache is the fallback proof. Never
  * touch anyone else's reactions. */
@@ -2879,19 +2773,6 @@ function ownReaction(message, key, me) {
   const reaction = cache.get(key);
   return reactionIsOwn(reaction, me) ? reaction : null;
 }
-function ownPurpleCheckReaction(message, purple, me) {
-  const cache = message && message.reactions && message.reactions.cache;
-  if (!cache) return null;
-  const byId = purple && purple.id && typeof cache.get === 'function' ? cache.get(purple.id) : null;
-  if (reactionIsOwn(byId, me)) return byId;
-  if (typeof cache.values === 'function') {
-    for (const reaction of cache.values()) {
-      const name = reaction && reaction.emoji && reaction.emoji.name;
-      if (name === PURPLE_CHECK_NAME && reactionIsOwn(reaction, me)) return reaction;
-    }
-  }
-  return null;
-}
 async function removeOwnReaction(reaction, me) {
   try {
     if (!reaction || !reaction.users || typeof reaction.users.remove !== 'function') return false;
@@ -2907,14 +2788,14 @@ async function removeOwnX(ctx, message) {
   return removeOwnReaction(ownReaction(message, '❌', me), me);
 }
 
-/* Sweep the recent 100 counting messages: ensure purple_check FIRST,
- * then on each message remove the bot's own stale red X, and swap
- * the bot's own green ✅ for purple_check (purple added before the
- * green comes off, so a correct count never loses its check; if
- * purple cannot be ensured or the react fails, the green stays and
- * the sweep stays pending for retry). Anyone else's reactions are
- * never touched, nothing is posted, rewards/roles unchanged.
- * Returns { scanned, xRemoved, greenRemoved, purpleAdded }, or null
+/* Sweep the recent 100 counting messages: on each message remove
+ * the bot's own stale red X, and swap the bot's own green ✅ for
+ * the blue ballot check ☑️ (☑️ added before the green comes off,
+ * so a correct count never loses its check; if the react fails,
+ * the green stays and the sweep stays pending for retry). Anyone
+ * else's reactions are never touched, nothing is posted,
+ * rewards/roles unchanged.
+ * Returns { scanned, xRemoved, greenRemoved, blueAdded }, or null
  * when it could NOT finish (channel not wired yet - e.g. boot on a
  * wiped instance before the books import lands - bot not ready,
  * fetch failed, or a swap still pending) so callers retry instead
@@ -2934,12 +2815,11 @@ async function sweepCountingXReactions(ctx) {
     channel = ctx.client.channels.cache.get(channelId) || null;
   }
   if (!channel || !channel.messages || !channel.messages.fetch) return null;
-  const purple = await ensurePurpleCheckEmoji(ctx, channel.guild || null).catch(() => null);
   let recent;
   try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
-  const stats = { scanned: list.length, xRemoved: 0, greenRemoved: 0, purpleAdded: 0 };
+  const stats = { scanned: list.length, xRemoved: 0, greenRemoved: 0, blueAdded: 0 };
   let complete = true;
   for (const m of list) {
     const x = ownReaction(m, '❌', me);
@@ -2949,12 +2829,11 @@ async function sweepCountingXReactions(ctx) {
     }
     const green = ownReaction(m, '✅', me);
     if (!green) continue;
-    if (!purple) { complete = false; continue; } // green stays until purple exists
-    if (!ownPurpleCheckReaction(m, purple, me)) {
+    if (!ownReaction(m, COUNTING_CHECK, me)) {
       let added = false;
-      try { await m.react(purple); added = true; } catch { /* green stays, retry */ }
+      try { await m.react(COUNTING_CHECK); added = true; } catch { /* green stays, retry */ }
       if (!added) { complete = false; continue; }
-      stats.purpleAdded += 1;
+      stats.blueAdded += 1;
     }
     if (await removeOwnReaction(green, me)) stats.greenRemoved += 1;
     else complete = false;
@@ -2992,10 +2871,10 @@ async function handleCountingMessage(ctx, message) {
   // before he arrived, so that number IS the count - never mark it wrong.
   // Books can also lag the channel (restore/deploy while members kept
   // counting): any plausible continuation ahead of the books is the
-  // RIGHT number - green check, resync, award. Owner order absolute
-  // (2026-12-16, restated 2026-12-20): NO red X in counting EVER,
-  // only check marks (purple custom emoji if the guild has one, else
-  // green ✅). Wrong numbers (repeats/backwards/absurd
+  // RIGHT number - blue ballot check, resync, award. Owner order
+  // absolute (2026-12-16, restated 2026-12-20): NO red X in
+  // counting EVER, only the blue ballot check ☑️. Wrong numbers
+  // (repeats/backwards/absurd
   // jump) get NO reaction at all and never reset the count; any stale
   // bot X already on the message is stripped.
   maybeSweepCountingX(ctx);
@@ -3027,9 +2906,7 @@ async function handleCountingMessage(ctx, message) {
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   u.countingBucks += c.bucksPerCount;
   await removeOwnX(ctx, message);
-  const check = await countingCheckEmoji(message, ctx);
-  try { await message.react(check); }
-  catch { if (check !== '✅') { try { await message.react('✅'); } catch { /* best effort */ } } }
+  try { await message.react(COUNTING_CHECK); } catch { /* best effort */ }
   let roleNote = '';
   if (firstCount || !(message.member && message.member.roles && rewardRoleId(ctx, 'voodoo-vip') && message.member.roles.cache.has(rewardRoleId(ctx, 'voodoo-vip')))) {
     const granted = await grantRewardRole(ctx, message.guild, message.member, 'voodoo-vip');
@@ -3130,7 +3007,7 @@ async function handleCounting(ctx, interaction) {
   if (sub === 'rules') {
     await reply(interaction, { embeds: [embed('🔢 Counting rules', [
       'Count up one number at a time in the counting channel: 1, 2, 3...',
-      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a purple check mark, it never messages per count.`,
+      `Correct number: **+${c.bucksPerCount} Swamp Bucks**, paid silently - the bot only reacts with a blue ballot check ☑️, it never messages per count.`,
       'Wrong number: no reaction, and the count does **not** reset. Just post the right next number - only check marks in counting, never a red X.',
       'First correct count earns the **Voodoo VIP** role and every channel that role opens.',
       `Every ${c.milestoneEvery} counts pays a milestone bonus + spawns a Mystery Box drop.`,
@@ -3295,7 +3172,7 @@ module.exports = {
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
-  ensurePurpleCheckEmoji, maybeEnsurePurpleCheckEmoji, PURPLE_CHECK_NAME, PURPLE_CHECK_ASSET,
+  COUNTING_CHECK,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
   checkAchievements, grantRewardRole, assetExists,
 };

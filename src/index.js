@@ -122,8 +122,6 @@ const health = http.createServer((req, res) => {
       applyEffectiveConfig();
       rewardsLib.maybeSweepCountingX(rewardsCtx(), { force: true })
         .catch(e => console.warn('[counting] X sweep failed:', e.message));
-      rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx(), { force: true })
-        .catch(e => console.warn('[counting] purple check ensure failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -626,10 +624,8 @@ client.once(Events.ClientReady, async (c) => {
   // Counting X sweep: now, then every 60s until it succeeds (boot may
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
-  rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx(), { force: true }).catch(e => console.warn('[counting] purple check ensure failed:', e.message));
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
-    rewardsLib.maybeEnsurePurpleCheckEmoji(rewardsCtx()).catch(e => console.warn('[counting] purple check ensure failed:', e.message));
   }, 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
@@ -765,7 +761,7 @@ client.on(Events.MessageCreate, async (message) => {
   // pinned quilt, tidy the upload away. No XP farm, no spam.
   if (message.attachments.size > 0
       && await quiltLib.handleQuiltMessage(rewardsCtx({ grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), message).catch(() => false)) { store.save(); return; }
-  // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ✅ only.
+  // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ☑️ only.
   // A count is not chat XP and never triggers a bot message per count.
   if (await rewardsLib.handleCountingMessage(rewardsCtx(), message)) { store.save(); return; }
   // Pet levels up as its owner chats (+1 XP per message while a pet exists)
