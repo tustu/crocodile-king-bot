@@ -2353,35 +2353,84 @@ function miniGamesEmbed() {
     '🍄 **The Bayou Aftertaste** - grow Swamp Shrooms, cook and run the mushroom shop.\nPlay it: **/playbayouaftertaste**\n\n' +
     '💰 All three games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
 }
-/** Auto-refresh the EXISTING mini-games showcase pin to the current
- * 3-game text. Edit in place ONLY: the saved pin message in the set
- * miniGames channel. Never posts a new message, never touches any
- * other channel; every failure is silent apart from a log line. */
-async function refreshMiniGamesShowcase(ctx, guild) {
-  try {
-    const channelId = ctx && ctx.config && ctx.config.miniGamesChannelId;
-    const state = stateOf(ctx);
-    const msgId = state.showcase && state.showcase.gamesMessageId;
-    if (!channelId || !msgId) return false;
-    if (state.showcase.gamesChannelId && state.showcase.gamesChannelId !== channelId) return false;
-    let g = guild || null;
-    if (!g && ctx.client && ctx.client.guilds) {
-      const guildId = ctx.config.guildId;
-      if (guildId && ctx.client.guilds.cache) g = ctx.client.guilds.cache.get(guildId) || null;
-      if (!g && guildId && typeof ctx.client.guilds.fetch === 'function')
-        g = await ctx.client.guilds.fetch(guildId).catch(() => null);
-    }
-    if (!g) { console.warn('[mini-games] pin refresh skipped: guild not available'); return false; }
-    const { msg, error } = await panelPost.fetchPanelMessage(g, channelId, msgId, 'showcase-games');
-    if (!msg) { console.warn(`[mini-games] pin refresh skipped: saved pin not fetchable (${error || 'not found'})`); return false; }
-    const r = await panelPost.editPanel(msg, { embeds: [miniGamesEmbed()] }, 'showcase-games');
-    if (!r.msg) { console.warn(`[mini-games] pin refresh failed: ${r.error || 'unknown error'}`); return false; }
-    return true;
-  } catch (e) {
-    console.warn('[mini-games] pin refresh failed:', e && e.message);
-    return false;
-  }
+/** Ensure THE SWAMP Mini Games post exists pinned in the set
+ * miniGames channel: scan pins + recent 100 for the bot's own embed,
+ * edit that one in place to the 3-game text and pin it, delete bot
+ * duplicates of the same embed; if none exists post+pin exactly one.
+ * Idempotent on every boot/import, in-flight guarded, never any
+ * other channel. */
+let miniGamesEnsureInFlight = null;
+function isMiniGamesPost(msg, botId) {
+  if (!msg || !msg.author || !botId || msg.author.id !== botId) return false;
+  return (msg.embeds || []).some(e => {
+    const t = (e && (e.title || (e.data && e.data.title))) || '';
+    return t.includes('THE SWAMP Mini Games');
+  });
 }
+async function ensureMiniGamesShowcase(ctx, guild) {
+  if (miniGamesEnsureInFlight) return miniGamesEnsureInFlight;
+  miniGamesEnsureInFlight = (async () => {
+    try {
+      const channelId = ctx && ctx.config && ctx.config.miniGamesChannelId;
+      if (!channelId) return false;
+      const state = stateOf(ctx);
+      let g = guild || null;
+      if (!g && ctx.client && ctx.client.guilds) {
+        const guildId = ctx.config.guildId;
+        if (guildId && ctx.client.guilds.cache) g = ctx.client.guilds.cache.get(guildId) || null;
+        if (!g && guildId && typeof ctx.client.guilds.fetch === 'function')
+          g = await ctx.client.guilds.fetch(guildId).catch(() => null);
+      }
+      if (!g) { console.warn('[mini-games] ensure skipped: guild not available'); return false; }
+      const { channel, error } = await panelPost.resolveChannel(g, channelId, 'showcase-games');
+      if (!channel || !channel.messages) {
+        console.warn(`[mini-games] ensure skipped: channel not resolvable (${error || 'no messages'})`);
+        return false;
+      }
+      const botId = (g.members && g.members.me && g.members.me.id)
+        || (ctx.client && ctx.client.user && ctx.client.user.id) || null;
+      const found = new Map();
+      const collect = (coll) => {
+        if (!coll) return;
+        const vals = typeof coll.values === 'function' ? coll.values() : coll;
+        for (const m of vals) if (isMiniGamesPost(m, botId)) found.set(m.id, m);
+      };
+      if (typeof channel.messages.fetchPinned === 'function')
+        collect(await channel.messages.fetchPinned().catch(() => null));
+      collect(await channel.messages.fetch({ limit: 100 }).catch(() => null));
+      const savedId = state.showcase && state.showcase.gamesMessageId;
+      const posts = [...found.values()];
+      const keeper = posts.find(m => m.id === savedId)
+        || posts.find(m => m.pinned) || posts[0] || null;
+      const payload = { embeds: [miniGamesEmbed()] };
+      let msg = keeper;
+      if (keeper) {
+        const r = await panelPost.editPanel(keeper, payload, 'showcase-games');
+        if (!r.msg) { console.warn(`[mini-games] ensure edit failed: ${r.error || 'unknown'}`); return false; }
+        msg = r.msg;
+        for (const dup of posts) {
+          if (dup.id === keeper.id) continue;
+          try { await dup.delete(); } catch (e) { console.warn('[mini-games] duplicate delete failed:', e && e.message); }
+        }
+      } else {
+        const posted = await panelPost.postPanel(g, channelId, payload, 'showcase-games');
+        if (!posted.msg) { console.warn(`[mini-games] ensure post failed: ${posted.error || 'unknown'}`); return false; }
+        msg = posted.msg;
+      }
+      if (!msg.pinned) { try { await msg.pin(); } catch (e) { console.warn('[mini-games] pin failed:', e && e.message); } }
+      state.showcase.gamesMessageId = msg.id;
+      state.showcase.gamesChannelId = channelId;
+      save(ctx);
+      console.log(`[mini-games] showcase pinned in ${channelId} msg ${msg.id} (${keeper ? 'edited' : 'posted'}, ${Math.max(0, posts.length - 1)} duplicates removed)`);
+      return true;
+    } catch (e) {
+      console.warn('[mini-games] ensure failed:', e && e.message);
+      return false;
+    } finally { miniGamesEnsureInFlight = null; }
+  })();
+  return miniGamesEnsureInFlight;
+}
+const refreshMiniGamesShowcase = ensureMiniGamesShowcase;
 async function handleAdmin(ctx, interaction) {
   const cmd = interaction.commandName;
   const sub = interaction.options.getSubcommand();
@@ -3245,5 +3294,5 @@ module.exports = {
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   COUNTING_CHECK,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
-  checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase,
+  checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase, ensureMiniGamesShowcase,
 };
