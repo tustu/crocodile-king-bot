@@ -411,23 +411,30 @@ test('counting: sweep adds blue beside correct counts, green (other bot) untouch
   const mkMsg = (id, content, entries) => ({ id, content, createdTimestamp: Number(id) * 1000,
     reactions: { cache: new Map(entries.map(([key, emoji, own]) => [key, reaction(id, emoji, own)])) },
     react: async (e) => { reacted.push([id, e]); } });
-  // counts 2..11 with the OTHER bot's green; King X on two; one already blue; chat + wrong repeat ignored
+  // counts 1..11 with the OTHER bot's green; King X on two; one already blue.
+  // No run limit: a green repeat and a green gap-jump also get blue.
+  // Chat with green and a plain number without green get none.
   const msgs = new Map();
-  for (let n = 2; n <= 11; n++) {
+  for (let n = 1; n <= 11; n++) {
     const es = [['✅', '✅', false]];
     if (n === 7 || n === 8) es.push(['❌', '❌', true]);
     if (n === 11) es.push(['☑️', '☑️', true]);
     msgs.set(String(n), mkMsg(String(n), String(n), es));
   }
-  msgs.set('99', mkMsg('99', 'hello', [['✅', '✅', false]]));
+  msgs.set('20', mkMsg('20', '3', [['✅', '✅', false]])); // repeat, green-checked
+  msgs.set('21', mkMsg('21', '99', [['✅', '✅', false]])); // gap, green-checked
+  msgs.set('22', mkMsg('22', '50', [])); // plain number, no green
+  msgs.set('99', mkMsg('99', 'hello', [['✅', '✅', false]])); // chat, not a count
   let fetchLimit = null;
   const channel = { messages: { fetch: async (o) => { fetchLimit = o.limit; return msgs; } } };
   const ctx = { config: { countingChannelId: 'count-chan' },
     client: { user: { id: 'bot1' }, channels: { fetch: async () => channel, cache: new Map() } } };
   assert.deepEqual(await rewards.sweepCountingXReactions(ctx),
-    { scanned: 11, xRemoved: 2, blueAdded: 9 });
+    { scanned: 15, xRemoved: 2, blueAdded: 12 });
   assert.equal(fetchLimit, 100);
-  assert.deepEqual(reacted.map(r => r[0]), ['2','3','4','5','6','7','8','9','10'], 'blue beside 2-10, 11 already blue');
+  assert.deepEqual(reacted.map(r => r[0]),
+    ['1','2','3','4','5','6','7','8','9','10','20','21'],
+    'blue beside every green plain-number count 1-10 + repeat/gap, 11 already blue');
   assert.ok(reacted.every(([, e]) => e === '☑️'));
   assert.deepEqual(removed, [['7', '❌', 'bot1'], ['8', '❌', 'bot1']], 'only King X removed, green untouched');
   const noChan = { config: {}, client: { user: { id: 'bot1' }, channels: { fetch: async () => channel } } };
