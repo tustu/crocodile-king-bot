@@ -2767,11 +2767,44 @@ function reactionIsOwn(reaction, me) {
   return !!(cache && ((typeof cache.has === 'function' && cache.has(me))
     || (typeof cache.get === 'function' && cache.get(me))));
 }
-function ownReaction(message, key, me) {
+function findReaction(message, key) {
   const cache = message && message.reactions && message.reactions.cache;
-  if (!cache || typeof cache.get !== 'function') return null;
-  const reaction = cache.get(key);
+  if (!cache) return null;
+  if (typeof cache.get === 'function') {
+    const direct = cache.get(key) || cache.get(key.replace(/\uFE0F/g, ''));
+    if (direct) return direct;
+  }
+  const bare = key.replace(/\uFE0F/g, '');
+  const values = typeof cache.values === 'function' ? [...cache.values()] : [];
+  return values.find(r => r && r.emoji && String(r.emoji.name || '').replace(/\uFE0F/g, '') === bare) || null;
+}
+function ownReaction(message, key, me) {
+  const reaction = findReaction(message, key);
   return reactionIsOwn(reaction, me) ? reaction : null;
+}
+/* Fetched messages often have reaction.me=false and an EMPTY users
+ * cache even for the bot's own reactions - that is why the live
+ * sweep swapped nothing. Fetch the reaction's users (limit 100)
+ * and check the bot id there; me/cache are only the fast path.
+ * Returns { reaction, own, known }: known=false when the users
+ * fetch failed, so the sweep stays pending and retries. */
+async function ownReactionFetched(message, key, me) {
+  const reaction = findReaction(message, key);
+  if (!reaction) return { reaction: null, own: false, known: true };
+  if (reactionIsOwn(reaction, me)) return { reaction, own: true, known: true };
+  const fetchUsers = reaction.users && reaction.users.fetch;
+  if (typeof fetchUsers !== 'function') return { reaction, own: false, known: true };
+  let users;
+  try { users = await fetchUsers.call(reaction.users, { limit: 100 }); }
+  catch { return { reaction, own: false, known: false }; }
+  let own = false;
+  if (users) {
+    if (typeof users.has === 'function') own = users.has(me);
+    if (!own && typeof users.get === 'function') own = !!users.get(me);
+    if (!own && typeof users.values === 'function') own = [...users.values()].some(u => u && u.id === me);
+    if (!own && Array.isArray(users)) own = users.some(u => u && u.id === me);
+  }
+  return { reaction, own, known: true };
 }
 async function removeOwnReaction(reaction, me) {
   try {
@@ -2785,23 +2818,19 @@ async function removeOwnReaction(reaction, me) {
 async function removeOwnX(ctx, message) {
   const me = ctx && ctx.client && ctx.client.user && ctx.client.user.id;
   if (!me) return false;
-  return removeOwnReaction(ownReaction(message, '❌', me), me);
+  const x = await ownReactionFetched(message, '❌', me);
+  return x.own ? removeOwnReaction(x.reaction, me) : false;
 }
 
-/* Sweep the recent 100 counting messages: on each message remove
- * the bot's own stale red X, and swap the bot's own green ✅ for
- * the blue ballot check ☑️ (☑️ added before the green comes off,
- * so a correct count never loses its check; if the react fails,
- * the green stays and the sweep stays pending for retry). Anyone
- * else's reactions are never touched, nothing is posted,
- * rewards/roles unchanged.
- * Returns { scanned, xRemoved, greenRemoved, blueAdded }, or null
- * when it could NOT finish (channel not wired yet - e.g. boot on a
- * wiped instance before the books import lands - bot not ready,
- * fetch failed, or a swap still pending) so callers retry instead
- * of marking it done. Triggered at boot, after every backup import,
- * on counts, and on a 60s tick that no-ops once a sweep has
- * succeeded (re-checking hourly after that). */
+/* Sweep recent 100 counting messages. Owner correction
+ * (2026-12-20): the green ✅ belong to ANOTHER counting bot -
+ * leave them untouched. The King ADDs his blue ☑️ beside the
+ * correct counts (the longest consecutive plain-number run in
+ * the recent messages, e.g. 2-11) regardless of who owns the
+ * green, and removes only his OWN stale ❌ (users fetched,
+ * me/cache can be empty on fetched messages). Nothing posted,
+ * rewards/roles unchanged. Returns {scanned,xRemoved,blueAdded}
+ * or null when unfinished so callers retry. */
 let countingXSweptFor = null;
 let countingXSweptAt = 0;
 let countingXSweepInFlight = null;
@@ -2819,25 +2848,37 @@ async function sweepCountingXReactions(ctx) {
   try { recent = await channel.messages.fetch({ limit: 100 }); } catch { return null; }
   const list = recent && typeof recent.values === 'function' ? [...recent.values()]
     : Array.isArray(recent) ? recent : [];
-  const stats = { scanned: list.length, xRemoved: 0, greenRemoved: 0, blueAdded: 0 };
+  // Correct counts = longest consecutive ascending plain-number run,
+  // chronological (fetch returns newest first; sort by time/id).
+  const plain = list
+    .map(m => ({ m, n: /^\d+$/.test(String(m.content || '').trim().replace(/,/g, ''))
+      ? parseInt(String(m.content).trim().replace(/,/g, ''), 10) : null }))
+    .filter(x => x.n !== null)
+    .sort((a, b) => (a.m.createdTimestamp || 0) - (b.m.createdTimestamp || 0)
+      || String(a.m.id).localeCompare(String(b.m.id), undefined, { numeric: true }));
+  let best = [], run = [];
+  for (const x of plain) {
+    run = run.length && x.n === run[run.length - 1].n + 1 ? [...run, x] : [x];
+    if (run.length >= best.length) best = run;
+  }
+  const correct = new Set(best.map(x => x.m));
+  const stats = { scanned: list.length, xRemoved: 0, blueAdded: 0 };
   let complete = true;
   for (const m of list) {
-    const x = ownReaction(m, '❌', me);
-    if (x) {
-      if (await removeOwnReaction(x, me)) stats.xRemoved += 1;
+    const x = await ownReactionFetched(m, '❌', me);
+    if (!x.known) complete = false;
+    if (x.own) {
+      if (await removeOwnReaction(x.reaction, me)) stats.xRemoved += 1;
       else complete = false;
     }
-    const green = ownReaction(m, '✅', me);
-    if (!green) continue;
-    if (!ownReaction(m, COUNTING_CHECK, me)) {
-      let added = false;
-      try { await m.react(COUNTING_CHECK); added = true; } catch { /* green stays, retry */ }
-      if (!added) { complete = false; continue; }
-      stats.blueAdded += 1;
-    }
-    if (await removeOwnReaction(green, me)) stats.greenRemoved += 1;
-    else complete = false;
+    if (!correct.has(m)) continue;
+    const blue = await ownReactionFetched(m, COUNTING_CHECK, me);
+    if (!blue.known) { complete = false; continue; }
+    if (blue.own) continue;
+    try { await m.react(COUNTING_CHECK); stats.blueAdded += 1; }
+    catch { complete = false; }
   }
+  console.log('[counting] sweep', JSON.stringify({ ...stats, complete }));
   if (!complete) return null;
   countingXSweptFor = channelId;
   countingXSweptAt = Date.now();
