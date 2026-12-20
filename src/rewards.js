@@ -2963,17 +2963,54 @@ async function sweepCountingXReactions(ctx) {
   countingXSweptAt = Date.now();
   return stats;
 }
+let countingXSweepForcedAt = 0;
 function maybeSweepCountingX(ctx, opts = {}) {
   const channelId = ctx && ctx.config && ctx.config.countingChannelId;
   if (!channelId) return Promise.resolve(false); // not wired yet: retry next tick/import
   if (countingXSweepInFlight === channelId) return Promise.resolve(false);
   const fresh = countingXSweptFor === channelId && Date.now() - countingXSweptAt < 60 * 60 * 1000;
   if (fresh && !opts.force) return Promise.resolve(false);
+  // Forced sweeps (restarted count / wrong-vs-books) run at most
+  // once a minute so a burst of counts can't pile up fetches; the
+  // sweep covers the recent 100, handler reacts to new counts itself.
+  if (opts.throttleForce && Date.now() - countingXSweepForcedAt < 60 * 1000) return Promise.resolve(false);
+  if (opts.throttleForce) countingXSweepForcedAt = Date.now();
   countingXSweepInFlight = channelId; // claim first: one sweep, no pile-up
   return sweepCountingXReactions(ctx)
     .then((removed) => removed !== null)
     .catch(() => false)
     .finally(() => { if (countingXSweepInFlight === channelId) countingXSweepInFlight = null; });
+}
+
+/* Previous plain-number message in the counting channel - the
+ * VISIBLE sequence members see. The books can be ahead of the
+ * channel (count restarted 1..18 while books current=430), so a
+ * count continuing the visible run (prev = n-1) is right even
+ * when it is behind the books. Returns the number, or null when
+ * history cannot be fetched (caller falls back to the books). */
+async function previousPlainNumber(ctx, message) {
+  let channel = message.channel && message.channel.messages ? message.channel : null;
+  if (!channel && ctx.client && ctx.client.channels && ctx.client.channels.fetch) {
+    try { channel = await ctx.client.channels.fetch(ctx.config.countingChannelId); } catch { channel = null; }
+  }
+  if (!channel || !channel.messages || typeof channel.messages.fetch !== 'function') return null;
+  let recent;
+  try {
+    const opts = { limit: 50 };
+    if (message.id && /^\d+$/.test(String(message.id))) opts.before = message.id;
+    recent = await channel.messages.fetch(opts);
+  } catch { return null; }
+  const list = recent && typeof recent.values === 'function' ? [...recent.values()]
+    : Array.isArray(recent) ? recent : [];
+  const sorted = list
+    .filter(m => m && m.id !== message.id)
+    .sort((a, b) => ((b.createdTimestamp || 0) - (a.createdTimestamp || 0))
+      || String(b.id || '').localeCompare(String(a.id || '')));
+  for (const m of sorted) {
+    const t = String(m.content || '').trim().replace(/,/g, '');
+    if (/^\d+$/.test(t)) return parseInt(t, 10);
+  }
+  return null;
 }
 
 async function handleCountingMessage(ctx, message) {
@@ -3000,9 +3037,25 @@ async function handleCountingMessage(ctx, message) {
   maybeSweepCountingX(ctx);
   const baseline = c.current === 0 && c.totalCorrect === 0;
   const plausibleAhead = n > c.current && n - c.current <= 1000;
-  if (!baseline && !plausibleAhead) {
+  // Judge by the visible channel sequence too: a restarted count
+  // (1..18 in channel, books current=430) continues prev=n-1, so
+  // accept + resync current=n even though the books are ahead.
+  // Repeat/backwards against the channel gets no reaction.
+  const prev = baseline ? null : await previousPlainNumber(ctx, message);
+  const continuesVisible = prev !== null && prev === n - 1;
+  const repeatOrBackwards = prev !== null && prev >= n;
+  if (!baseline && (repeatOrBackwards || (!plausibleAhead && !continuesVisible))) {
     await removeOwnX(ctx, message);
+    // Make sure the sweep runs: it adds the King's ✅ to every
+    // green-checked count already in the channel (e.g. the
+    // restarted run this message may belong to).
+    maybeSweepCountingX(ctx, { force: true, throttleForce: true });
     return true; // wrong number: no reaction, count never resets
+  }
+  if (continuesVisible && !plausibleAhead) {
+    // Restarted run accepted: sweep so the earlier counts in the
+    // run (already green-checked by the other bot) get King's ✅.
+    maybeSweepCountingX(ctx, { force: true, throttleForce: true });
   }
   c.current = n;
   if (message.id) c.lastMessageId = message.id;
