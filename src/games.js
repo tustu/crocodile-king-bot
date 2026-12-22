@@ -16,16 +16,20 @@
  * Spend in the server, the game sees it on next load.
  *
  * The server is the bookkeeper: a game save posts its balance, the
- * bot applies only the delta, capped per Halifax day so a tampered
- * client cannot print money. Losses apply in full, never below zero.
+ * bot applies only the delta. HIGH LIFE and the pub game keep their
+ * per-Halifax-day gain cap; The Bayou Aftertaste has NO gain cap, so
+ * Bucks earned there settle in full and never disappear on save.
+ * Losses/spends apply in full, never below zero.
  * First link to each game grants its 500 Bucks starter once
  * (owner order: 500 a game, both games), into the same server balance.
  * Connecting Discord to The Bayou Aftertaste (token launch / identity /
  * /tastelink redeem) ALSO grants a one-time 2,500 Swamp Bucks link bonus
  * into that same balance - everyone, including members who already
- * started playing. Idempotent: a flag on the member's existing
- * bayouaftertaste slot, set before the credit, so reconnecting (or
- * hitting several connect paths at once) can never pay it twice.
+ * started playing. Bayou players ALSO get another 5,000 Swamp Bucks
+ * once per Halifax day on those same entry paths. Both Bayou grants
+ * are idempotent: markers on the member's existing bayouaftertaste
+ * slot, set before the credit, so reconnecting (or hitting several
+ * connect paths at once) can never pay either one twice.
  */
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +50,7 @@ const GAMES = {
   bayouaftertaste: {
     id: 'bayouaftertaste', command: 'playbayouaftertaste', dir: 'bayouaftertaste',
     name: 'The Bayou Aftertaste', emoji: '🍄', color: 0x7a4a8e,
-    starter: 500, dailyGainCap: 500,
+    starter: 500, dailyGainCap: null, // Bayou only: earned Bucks never clawed back
     blurb: 'Grow Swamp Shrooms, cook, brew tonics, feed cap critters and serve travellers in your ' +
       'psychedelic mushroom shop. Your Bayou Bucks ARE your Swamp Bucks - one balance, game and server.',
   },
@@ -135,6 +139,26 @@ async function grantDiscordLinkBonus(ctx, userId) {
   ctx.store.save();
   return DISCORD_LINK_BONUS;
 }
+const BAYOU_DAILY_GRANT = 5000;
+/** Another 5,000 Swamp Bucks a day for everyone in The Bayou
+ *  Aftertaste, into the one wallet. Once per Halifax day per Bayou
+ *  player, on the existing Bayou entry paths only. Additive only:
+ *  the day marker lives on the member's existing bayouaftertaste
+ *  slot and is set synchronously BEFORE the awaited credit, so
+ *  concurrent entry paths (command + state load + identity +
+ *  tastelink) and same-day reconnects all see it and pay 0; the
+ *  next Halifax day pays again. Returns amount granted. */
+async function grantBayouDailyGrant(ctx, userId) {
+  const { rec, slot } = bayouSlot(ctx, userId);
+  const today = xpLib.dateKeyInHalifax(new Date(), ctx.tz || 'America/Halifax');
+  if (slot.dailyBayouGrantDay === today) return 0;
+  slot.dailyBayouGrantDay = today;
+  slot.dailyBayouGrantAmount = BAYOU_DAILY_GRANT;
+  slot.dailyBayouGrantAt = Date.now();
+  await ctx.bucksBridge.adjust(rec, BAYOU_DAILY_GRANT, 'Bayou Aftertaste daily 5,000');
+  ctx.store.save();
+  return BAYOU_DAILY_GRANT;
+}
 function issueToken(ctx, userId, gameId) {
   const tokens = ensureGamesState(ctx.store.data);
   const now = Date.now();
@@ -182,12 +206,16 @@ async function loadGame(ctx, userId, gameId) {
   // can never settle it back out). Already-started members included.
   const discordLinkBonus = gameId === 'bayouaftertaste'
     ? await grantDiscordLinkBonus(ctx, userId) : 0;
+  const bayouDailyGrant = gameId === 'bayouaftertaste'
+    ? await grantBayouDailyGrant(ctx, userId) : 0;
   ctx.store.save();
-  return { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus };
+  return { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus, bayouDailyGrant };
 }
 
 /** Save a game state + settle the money delta against the server book.
- *  Gains are capped per Halifax day; losses settle in full to zero. */
+ *  HIGH LIFE/pub gains stay capped per Halifax day; Bayou gains
+ *  (dailyGainCap: null) settle in full so earned Bucks never
+ *  disappear. Losses/spends settle in full, floored at zero. */
 async function saveGame(ctx, userId, gameId, postedState) {
   const game = GAMES[gameId];
   const rec = ctx.store.user(userId);
@@ -201,8 +229,10 @@ async function saveGame(ctx, userId, gameId, postedState) {
   let delta = postedBalance - rec.swampBucks;
   let capped = false;
   if (delta > 0) {
-    const room = Math.max(0, game.dailyGainCap - slot.gainedToday);
-    if (delta > room) { delta = room; capped = true; }
+    if (Number.isFinite(game.dailyGainCap)) {
+      const room = Math.max(0, game.dailyGainCap - slot.gainedToday);
+      if (delta > room) { delta = room; capped = true; }
+    }
     slot.gainedToday += delta;
   } else if (delta < -rec.swampBucks) {
     delta = -rec.swampBucks;
@@ -242,6 +272,7 @@ function bayouSlot(ctx, userId) {
 }
 async function bayouIdentity(ctx, userId) {
   const discordLinkBonus = await grantDiscordLinkBonus(ctx, userId);
+  const bayouDailyGrant = await grantBayouDailyGrant(ctx, userId);
   const { rec, slot } = bayouSlot(ctx, userId);
   let name = rec.username || 'Swamp Member';
   let handle = rec.username || '';
@@ -260,7 +291,8 @@ async function bayouIdentity(ctx, userId) {
   return { ok: true, linked: true, discordId: String(userId), id: String(userId),
     name, displayName: name, handle, username: handle, avatar,
     discoverable: !!slot.discoverable, balance: rec.swampBucks,
-    discordLinkBonus, discordLinkBonusGranted: !!slot.discordLinkBonusGranted };
+    discordLinkBonus, discordLinkBonusGranted: !!slot.discordLinkBonusGranted,
+    bayouDailyGrant };
 }
 async function bayouExchange(ctx, userId, ref, amount) {
   const amt = Math.floor(Number(amount));
@@ -294,7 +326,7 @@ async function redeemTasteCode(ctx,raw){
   delete codes[code]; ctx.store.save();
   const token=issueToken(ctx,entry.userId,'bayouaftertaste');
   const id=await bayouIdentity(ctx,entry.userId);
-  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance,discordLinkBonus:id.discordLinkBonus,discordLinkBonusGranted:id.discordLinkBonusGranted}};
+  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance,discordLinkBonus:id.discordLinkBonus,discordLinkBonusGranted:id.discordLinkBonusGranted,bayouDailyGrant:id.bayouDailyGrant}};
 }
 function readJsonBody(req, cb) {
   let body = '';
@@ -396,6 +428,8 @@ async function handleGameCommand(ctx, interaction) {
   const rec = ctx.store.user(interaction.user.id);
   const discordLinkBonus = game.id === 'bayouaftertaste'
     ? await grantDiscordLinkBonus(ctx, interaction.user.id) : 0;
+  const bayouDailyGrant = game.id === 'bayouaftertaste'
+    ? await grantBayouDailyGrant(ctx, interaction.user.id) : 0;
   const token = issueToken(ctx, interaction.user.id, game.id);
   const url = playUrl(ctx, game.id, token);
   if (!url) {
@@ -411,7 +445,8 @@ async function handleGameCommand(ctx, interaction) {
     .setTitle(`${game.emoji} ${game.name}`)
     .setDescription(
       `${game.blurb}\n\n💰 Your balance: **${rec.swampBucks} Swamp Bucks** (same money in the game and the server).` +
-      (discordLinkBonus ? `\n🍄 **+${discordLinkBonus} Swamp Bucks** Discord link bonus added to start you in the game.` : '') + '\n' +
+      (discordLinkBonus ? `\n🍄 **+${discordLinkBonus} Swamp Bucks** Discord link bonus added to start you in the game.` : '') +
+      (bayouDailyGrant ? `\n🍄 **+${bayouDailyGrant} Swamp Bucks** daily Bayou Bucks added for today.` : '') + '\n' +
       'Your private play link is below - it is yours alone and lasts 2 hours. Run the command again any time for a fresh one.')
     .setColor(game.color)
     .setFooter({ text: 'THE SWAMP 18+ • played through the Crocodile King' });
@@ -426,4 +461,5 @@ module.exports = {
   loadGame, saveGame, handleGameHttp, handleGameCommand,
   ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
   DISCORD_LINK_BONUS, grantDiscordLinkBonus,
+  BAYOU_DAILY_GRANT, grantBayouDailyGrant,
 };
