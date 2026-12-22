@@ -20,6 +20,12 @@
  * client cannot print money. Losses apply in full, never below zero.
  * First link to each game grants its 500 Bucks starter once
  * (owner order: 500 a game, both games), into the same server balance.
+ * Connecting Discord to The Bayou Aftertaste (token launch / identity /
+ * /tastelink redeem) ALSO grants a one-time 2,500 Swamp Bucks link bonus
+ * into that same balance - everyone, including members who already
+ * started playing. Idempotent: a flag on the member's existing
+ * bayouaftertaste slot, set before the credit, so reconnecting (or
+ * hitting several connect paths at once) can never pay it twice.
  */
 const fs = require('fs');
 const path = require('path');
@@ -111,6 +117,24 @@ function ensureUserGames(rec) {
   if (!rec.games || typeof rec.games !== 'object') rec.games = {};
   return rec.games;
 }
+const DISCORD_LINK_BONUS = 2500;
+/** One-time 2,500 Swamp Bucks for connecting Discord to The Bayou
+ *  Aftertaste, into the one wallet (server Swamp Bucks = game Bayou
+ *  Bucks). Additive only: one new flag on the member's existing game
+ *  slot, nothing else in the books touched, existing progress kept.
+ *  The flag is set synchronously BEFORE the awaited credit, so
+ *  concurrent connect paths (state load + identity + tastelink) and
+ *  later reconnects all see it and pay 0. Returns amount granted. */
+async function grantDiscordLinkBonus(ctx, userId) {
+  const { rec, slot } = bayouSlot(ctx, userId);
+  if (slot.discordLinkBonusGranted) return 0;
+  slot.discordLinkBonusGranted = true;
+  slot.discordLinkBonusAmount = DISCORD_LINK_BONUS;
+  slot.discordLinkBonusAt = Date.now();
+  await ctx.bucksBridge.adjust(rec, DISCORD_LINK_BONUS, 'Bayou Aftertaste Discord link bonus');
+  ctx.store.save();
+  return DISCORD_LINK_BONUS;
+}
 function issueToken(ctx, userId, gameId) {
   const tokens = ensureGamesState(ctx.store.data);
   const now = Date.now();
@@ -152,8 +176,14 @@ async function loadGame(ctx, userId, gameId) {
     starter = game.starter;
     await ctx.bucksBridge.adjust(rec, starter, `${game.name} starter`);
   }
+  // Token launch IS connecting Discord: grant the one-time 2,500 here
+  // too, before the balance is returned, so the wallet bridge sets the
+  // game's coins to a balance that already includes it (a later save
+  // can never settle it back out). Already-started members included.
+  const discordLinkBonus = gameId === 'bayouaftertaste'
+    ? await grantDiscordLinkBonus(ctx, userId) : 0;
   ctx.store.save();
-  return { state: slot.state, balance: rec.swampBucks, starter };
+  return { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus };
 }
 
 /** Save a game state + settle the money delta against the server book.
@@ -211,6 +241,7 @@ function bayouSlot(ctx, userId) {
   return { rec, slot: games.bayouaftertaste };
 }
 async function bayouIdentity(ctx, userId) {
+  const discordLinkBonus = await grantDiscordLinkBonus(ctx, userId);
   const { rec, slot } = bayouSlot(ctx, userId);
   let name = rec.username || 'Swamp Member';
   let handle = rec.username || '';
@@ -228,7 +259,8 @@ async function bayouIdentity(ctx, userId) {
   } catch { /* saved name fallback */ }
   return { ok: true, linked: true, discordId: String(userId), id: String(userId),
     name, displayName: name, handle, username: handle, avatar,
-    discoverable: !!slot.discoverable, balance: rec.swampBucks };
+    discoverable: !!slot.discoverable, balance: rec.swampBucks,
+    discordLinkBonus, discordLinkBonusGranted: !!slot.discordLinkBonusGranted };
 }
 async function bayouExchange(ctx, userId, ref, amount) {
   const amt = Math.floor(Number(amount));
@@ -262,7 +294,7 @@ async function redeemTasteCode(ctx,raw){
   delete codes[code]; ctx.store.save();
   const token=issueToken(ctx,entry.userId,'bayouaftertaste');
   const id=await bayouIdentity(ctx,entry.userId);
-  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance}};
+  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance,discordLinkBonus:id.discordLinkBonus,discordLinkBonusGranted:id.discordLinkBonusGranted}};
 }
 function readJsonBody(req, cb) {
   let body = '';
@@ -362,6 +394,8 @@ async function handleGameCommand(ctx, interaction) {
   const game = Object.values(GAMES).find(g => g.command === interaction.commandName);
   if (!game) return false;
   const rec = ctx.store.user(interaction.user.id);
+  const discordLinkBonus = game.id === 'bayouaftertaste'
+    ? await grantDiscordLinkBonus(ctx, interaction.user.id) : 0;
   const token = issueToken(ctx, interaction.user.id, game.id);
   const url = playUrl(ctx, game.id, token);
   if (!url) {
@@ -376,7 +410,8 @@ async function handleGameCommand(ctx, interaction) {
   const embed = new EmbedBuilder()
     .setTitle(`${game.emoji} ${game.name}`)
     .setDescription(
-      `${game.blurb}\n\n💰 Your balance: **${rec.swampBucks} Swamp Bucks** (same money in the game and the server).\n` +
+      `${game.blurb}\n\n💰 Your balance: **${rec.swampBucks} Swamp Bucks** (same money in the game and the server).` +
+      (discordLinkBonus ? `\n🍄 **+${discordLinkBonus} Swamp Bucks** Discord link bonus added to start you in the game.` : '') + '\n' +
       'Your private play link is below - it is yours alone and lasts 2 hours. Run the command again any time for a fresh one.')
     .setColor(game.color)
     .setFooter({ text: 'THE SWAMP 18+ • played through the Crocodile King' });
@@ -390,4 +425,5 @@ module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
   ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
+  DISCORD_LINK_BONUS, grantDiscordLinkBonus,
 };
