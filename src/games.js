@@ -191,11 +191,64 @@ const MIME = {
   '.css': 'text/css', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
   '.svg': 'image/svg+xml', '.json': 'application/json',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
 };
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 }
+
+/* ---- Bayou Aftertaste Discord identity + Swamp Bucks exchange ----
+ * Additive only: token launch IS the Discord link. Identity reads the
+ * member from Discord (fallback: saved username); discoverable flag and
+ * exchange refs live on the member's existing bayouaftertaste game slot.
+ * Exchange is idempotent per ref (same ref never credits twice), no
+ * daily/total limit. Nothing else in the books is touched. */
+function bayouSlot(ctx, userId) {
+  const rec = ctx.store.user(userId);
+  const games = ensureUserGames(rec);
+  if (!games.bayouaftertaste) games.bayouaftertaste = { state: null, starterGranted: false, gainDay: '', gainedToday: 0 };
+  return { rec, slot: games.bayouaftertaste };
+}
+async function bayouIdentity(ctx, userId) {
+  const { rec, slot } = bayouSlot(ctx, userId);
+  let name = rec.username || 'Swamp Member';
+  let handle = rec.username || '';
+  let avatar = '';
+  try {
+    const guildId = ctx.config && ctx.config.guildId;
+    const guild = guildId && ctx.client ? await ctx.client.guilds.fetch(guildId).catch(() => null) : null;
+    const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
+    const user = member ? member.user : (ctx.client ? await ctx.client.users.fetch(userId).catch(() => null) : null);
+    if (user) {
+      handle = user.username || handle;
+      name = (member && member.displayName) || user.globalName || user.username || name;
+      avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 128 }) : '';
+    }
+  } catch { /* saved name fallback */ }
+  return { ok: true, linked: true, discordId: String(userId), id: String(userId),
+    name, displayName: name, handle, username: handle, avatar,
+    discoverable: !!slot.discoverable, balance: rec.swampBucks };
+}
+async function bayouExchange(ctx, userId, ref, amount) {
+  const amt = Math.floor(Number(amount));
+  if (!ref || typeof ref !== 'string' || ref.length > 128) return { code: 400, body: { ok: false, reason: 'bad ref' } };
+  if (!Number.isFinite(amt) || amt <= 0) return { code: 400, body: { ok: false, reason: 'bad amount' } };
+  const { rec, slot } = bayouSlot(ctx, userId);
+  if (!slot.exchangeRefs || typeof slot.exchangeRefs !== 'object') slot.exchangeRefs = {};
+  const prior = slot.exchangeRefs[ref];
+  if (prior) return { code: 200, body: { ok: true, credited: true, duplicate: true, amount: prior.amount, balance: rec.swampBucks } };
+  await ctx.bucksBridge.adjust(rec, amt, 'Bayou Aftertaste exchange');
+  slot.exchangeRefs[ref] = { amount: amt, at: Date.now(), balance: rec.swampBucks };
+  ctx.store.save();
+  return { code: 200, body: { ok: true, credited: true, duplicate: false, amount: amt, balance: rec.swampBucks } };
+}
+function readJsonBody(req, cb) {
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
+  req.on('end', () => { try { cb(JSON.parse(body || '{}')); } catch { cb(null); } });
+}
+
 /** Returns true when the request was a game route (handled). */
 async function handleGameHttp(ctx, req, res, pathname, url) {
   if (pathname === '/api/games/state' && req.method === 'GET') {
@@ -218,6 +271,33 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
       } catch (e) {
         sendJson(res, 400, { ok: false, reason: 'bad save' });
       }
+    });
+    return true;
+  }
+
+  if ((pathname === '/games/bayouaftertaste/identity' || pathname === '/api/games/identity') && req.method === 'GET') {
+    const entry = verifyToken(ctx, url.searchParams.get('token'), 'bayouaftertaste');
+    if (!entry) { sendJson(res, 401, { ok: false, linked: false, reason: 'link expired - run /playbayouaftertaste again in Discord' }); return true; }
+    sendJson(res, 200, await bayouIdentity(ctx, entry.userId));
+    return true;
+  }
+  if ((pathname === '/games/bayouaftertaste/identity/discoverable' || pathname === '/api/games/identity/discoverable') && req.method === 'POST') {
+    readJsonBody(req, (data) => {
+      const entry = data && verifyToken(ctx, data.token, 'bayouaftertaste');
+      if (!entry) { sendJson(res, 401, { ok: false, reason: 'link expired' }); return; }
+      const { slot } = bayouSlot(ctx, entry.userId);
+      slot.discoverable = !!data.discoverable;
+      ctx.store.save();
+      sendJson(res, 200, { ok: true, discoverable: slot.discoverable });
+    });
+    return true;
+  }
+  if ((pathname === '/games/bayouaftertaste/exchange' || pathname === '/api/games/exchange') && req.method === 'POST') {
+    readJsonBody(req, async (data) => {
+      const entry = data && verifyToken(ctx, data.token, 'bayouaftertaste');
+      if (!entry) { sendJson(res, 401, { ok: false, credited: false, reason: 'link expired' }); return; }
+      const out = await bayouExchange(ctx, entry.userId, data.ref, data.amount);
+      sendJson(res, out.code, out.body);
     });
     return true;
   }
@@ -276,5 +356,5 @@ async function handleGameCommand(ctx, interaction) {
 module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
-  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted,
+  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange,
 };
