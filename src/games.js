@@ -243,6 +243,27 @@ async function bayouExchange(ctx, userId, ref, amount) {
   ctx.store.save();
   return { code: 200, body: { ok: true, credited: true, duplicate: false, amount: amt, balance: rec.swampBucks } };
 }
+/* /tastelink: one-time code (10 min) tied to Discord account, ephemeral
+ * reply only. Redeem in game -> fresh play token + linked identity. */
+const TASTELINK_TTL_MS = 10 * 60 * 1000;
+function tasteCodes(ctx){ const d=ctx.store.data; if(!d.tasteLinkCodes||typeof d.tasteLinkCodes!=='object') d.tasteLinkCodes={}; return d.tasteLinkCodes; }
+function issueTasteCode(ctx,userId){
+  const codes=tasteCodes(ctx); const now=Date.now();
+  for(const [c,v] of Object.entries(codes)) if(!v||v.expiresAt<=now||v.userId===String(userId)) delete codes[c];
+  const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code='';
+  for(let i=0;i<8;i++) code+=alphabet[crypto.randomInt(alphabet.length)];
+  codes[code]={userId:String(userId),expiresAt:now+TASTELINK_TTL_MS};
+  ctx.store.save(); return code;
+}
+async function redeemTasteCode(ctx,raw){
+  const code=String(raw||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const codes=tasteCodes(ctx); const entry=codes[code];
+  if(!entry||entry.expiresAt<=Date.now()){ if(entry){delete codes[code];ctx.store.save();} return {code:401,body:{ok:false,linked:false,reason:'code expired or already used - run /tastelink again in Discord'}}; }
+  delete codes[code]; ctx.store.save();
+  const token=issueToken(ctx,entry.userId,'bayouaftertaste');
+  const id=await bayouIdentity(ctx,entry.userId);
+  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance}};
+}
 function readJsonBody(req, cb) {
   let body = '';
   req.on('data', (chunk) => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
@@ -301,6 +322,13 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
     });
     return true;
   }
+  if ((pathname === '/games/bayouaftertaste/tastelink/redeem' || pathname === '/api/games/tastelink/redeem') && req.method === 'POST') {
+    readJsonBody(req, async (data) => {
+      const out = await redeemTasteCode(ctx, data && data.code);
+      sendJson(res, out.code, out.body);
+    });
+    return true;
+  }
   const m = pathname.match(/^\/games\/(highlife|pubgame|bayouaftertaste)(\/.*)?$/);
   if (m && req.method === 'GET') {
     if (m[1] === 'bayouaftertaste') ensureBayouAftertasteExtracted();
@@ -326,6 +354,11 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
 
 /* ---------------- slash commands ---------------- */
 async function handleGameCommand(ctx, interaction) {
+  if (interaction.commandName === 'tastelink') {
+    const code = issueTasteCode(ctx, interaction.user.id);
+    await interaction.reply({ content: `🍄 **The Bayou Aftertaste link code:** \`${code}\`\nEnter it in the game (My Profile → Link Discord) within 10 minutes. One use only, tied to your Discord account.`, ephemeral: true });
+    return true;
+  }
   const game = Object.values(GAMES).find(g => g.command === interaction.commandName);
   if (!game) return false;
   const rec = ctx.store.user(interaction.user.id);
@@ -356,5 +389,5 @@ async function handleGameCommand(ctx, interaction) {
 module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
-  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange,
+  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
 };
