@@ -115,6 +115,10 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlspecialcard .txt .kicker{font-weight:900;letter-spacing:2px;color:#f3ecd8}
 .hlspecialcard .txt h3{font-size:clamp(26px,5vw,38px);margin:8px 0;color:#fff;line-height:1.1}
 .hlspecialcard img{width:min(520px,100%);flex:1.2;min-width:260px;object-fit:cover;display:block}
+.hlarcade{background-size:cover;background-position:center;border:2px solid #c9a44a;border-radius:20px;overflow:hidden;min-height:430px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;padding:0}
+.hlarcade .bd{background:linear-gradient(180deg,rgba(5,15,5,0),rgba(5,15,5,.92) 38%);padding:56px 14px 16px}
+.hlarcade h3{font-size:26px;margin:0 0 6px;color:#fff;text-shadow:0 2px 8px #000}
+.hlarcade p{color:#f3ecd8;text-shadow:0 1px 6px #000}
 .hlpills{display:flex;gap:12px;margin:12px 0;flex-wrap:wrap}
 .hlpills button{flex:1;min-width:130px;padding:13px;border-radius:999px;border:2px solid #c9a44a;background:#0d1f10;color:#f3ecd8;font-weight:900;font-size:19px}
 .hlpills button.on{background:linear-gradient(180deg,#c6ff4d,#9bf00a);color:#0a1405;border-color:#c6ff4d}
@@ -545,8 +549,8 @@ function renderArcade(){const best=g=>S.arcade[g]?`<span class="tag gold">Best $
  ["match","🍔","Munchie Match","Tap matching snack pairs before the munchies fade."],
  ["maze","🌿","Bayou Maze","Guide the frog through the hedge maze to the pond."],
  ["reaction","⚡","Reaction Trip","Wait for green… then tap as fast as you can."]].map(g=>`
- <div class="card" style="text-align:center"><div style="font-size:56px">${g[1]}</div><h3>${g[2]}</h3><p class="muted">${g[3]}</p>${best(g[0])}
- <p><button class="btn gold" onclick="arcadeGame='${g[0]}';render()">▶ Play</button></p></div>`).join("")}
+ <div class="hlarcade" style="background-image:url(assets/addition/arcade-${g[0]==="match"?"munchie":g[0]}.jpg)"><div class="bd"><h3>${g[2]}</h3><p>${g[3]}</p>${best(g[0])}
+ <p><button class="btn gold" onclick="arcadeGame='${g[0]}';render()">▶ Play</button></p></div></div>`).join("")}
  </div>`}
 function arcadeHead(title){return `<div class="row"><button class="btn ghost sm" onclick="arcadeGame='menu';stopArcade();render()">← Arcade</button><h2 class="sec" style="margin:0">${title}</h2></div><p></p>`}
 let arcadeTimers=[];function stopArcade(){arcadeTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});arcadeTimers=[]}
