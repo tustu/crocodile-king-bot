@@ -98,8 +98,8 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlcard img{width:100%;aspect-ratio:556/210;object-fit:cover}
 .hlcard:active{transform:scale(.98)}
 @media(max-width:640px){.hlcards{grid-template-columns:1fr}}
-.hlpagebtn{display:flex;align-items:center;gap:12px;background:#1c2a16;border:2px solid #587a35;border-radius:16px;color:#f3ecd8;font-weight:900;font-size:17px;padding:8px;text-align:left}
-.hlpagebtn img{width:84px;height:64px;object-fit:cover;border-radius:12px;flex:none}.hlpagebtn span{min-width:0}
+.hlpagebtn{display:flex;align-items:stretch;gap:0;background:#1c2a16;border:2px solid #587a35;border-radius:16px;color:#f3ecd8;font-weight:900;font-size:17px;padding:0;text-align:left;overflow:hidden;min-height:96px}
+.hlpagebtn img{width:128px;height:auto;min-height:96px;object-fit:cover;object-position:center;flex:none;display:block}.hlpagebtn span{min-width:0;align-self:center;padding:10px 14px}
 .hlwide{display:flex;gap:14px;background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;padding:12px;margin-bottom:12px;align-items:stretch}
 .hljar{width:170px;height:170px;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:14px;flex:none;display:block}
 .hlwidebd{flex:1;min-width:0}.hlwidebd h3{margin:6px 0;font-size:24px}
@@ -759,10 +759,10 @@ function renderMenu(){
  <p class="sub">Menu cards live here on their own page. The extras — Upgrades, Perks, Prestige/Legacy and the Bong Collection — are each their own page too.</p>
  ${prestigeBtnHTML("go('prestige')")}
  <div class="grid g2" style="margin-top:14px">
- <button class="hlpagebtn" onclick="go('upgrades')"><img src="assets/addition/icon-wrench.jpg" alt="Gold wrench"><span>🔧 Upgrades</span></button>
- <button class="hlpagebtn" onclick="go('perks')"><img src="assets/addition/icon-serpent.jpg" alt="Purple serpent"><span>🐍 Perks</span></button>
- <button class="hlpagebtn" onclick="go('bongs')"><img src="assets/addition/menu-stash-bongs.jpg" alt="Bongs"><span>🫙 Bong Collection</span></button>
- <button class="hlpagebtn" onclick="go('vault')"><img src="assets/addition/perk-collector.jpg" alt="Legacy Vault"><span>🔐 Legacy Vault</span></button>
+ <button class="hlpagebtn" onclick="go('upgrades')"><img src="assets/addition/extras-upgrades.jpg" alt="Gold wrench"><span>🔧 Upgrades</span></button>
+ <button class="hlpagebtn" onclick="go('perks')"><img src="assets/addition/extras-perks.jpg" alt="Purple serpent"><span>🐍 Perks</span></button>
+ <button class="hlpagebtn" onclick="go('bongs')"><img src="assets/addition/extras-bongs.jpg" alt="Bongs"><span>🫙 Bong Collection</span></button>
+ <button class="hlpagebtn" onclick="go('vault')"><img src="assets/addition/extras-vault.jpg" alt="Legacy Vault"><span>🔐 Legacy Vault</span></button>
  </div></div>`
  +menuSection("Grow",[
   ["assets/addition/menu-grow-myplants.jpg","go('grow')","My Plants"],
@@ -786,7 +786,7 @@ function renderMenu(){
   ["assets/addition/menu-arcade-rewards.jpg","arcadeGame='menu';go('arcade');setTimeout(()=>scrollToId('hl-arc-rewards'),60)","Rewards"]])
  +menuSection("Stash",[
   ["assets/addition/menu-stash-flower.jpg","stashFilter='flower';go('stash')","Flower"],
-  ["assets/addition/menu-stash-bongs.jpg","go('bongs')","Bongs"],
+  ["assets/addition/extras-bongs.jpg","go('bongs')","Bongs"],
   ["assets/addition/menu-stash-collectibles.jpg","stashFilter='collectibles';go('stash')","Collectibles"]])
  +menuSection("Lounge",[
   ["assets/addition/menu-lounge-friends.jpg","go('lounge');setTimeout(()=>scrollToId('hl-lounge-friends'),60)","Friends"],
@@ -1020,7 +1020,7 @@ renderLounge=function(){const today=new Date().toDateString();const feat=bongByI
 function renderUpgrades(){const cur=TIERS[S.tier],next=TIERS[S.tier+1];
  const owned=[cur.name+" (grow area)",...DECOR.filter(d=>S.decor[d[1]]).map(d=>d[0]+" "+d[1]),
   ...GLASS.filter(g=>S.glass[g[1]]).map(g=>g[0]+" "+g[1]),...TRAYS.filter(g=>S.trays[g[1]]).map(g=>g[0]+" "+g[1])];
- $("#app").innerHTML=backBar()+ `<div class="hlpagehead"><img src="assets/addition/icon-wrench.jpg" alt="Gold wrench"><div>
+ $("#app").innerHTML=backBar()+ `<div class="hlpagehead"><img src="assets/addition/extras-upgrades.jpg" alt="Gold wrench"><div>
  <h2 class="sec" style="margin:0">🔧 Upgrades</h2><p class="sub">Your current setup beside the next version — what improves and the price in Bayou Bucks. Balance: <b class="price">${S.bucks}</b></p></div></div>
  <div class="card"><h3>🏡 Grow Area</h3><div class="hlversus">
  <div class="hlver"><span class="tag">Current</span><img src="assets/stage-08.jpg" alt="Current grow area"><b>${cur.name}</b><span class="muted">${cur.beds} bed(s)</span></div>
