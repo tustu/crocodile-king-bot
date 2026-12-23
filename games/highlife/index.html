@@ -101,17 +101,17 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlpagebtn{display:flex;align-items:center;gap:12px;background:#1c2a16;border:2px solid #587a35;border-radius:16px;color:#f3ecd8;font-weight:900;font-size:17px;padding:8px;text-align:left}
 .hlpagebtn img{width:84px;height:64px;object-fit:cover;border-radius:12px;flex:none}.hlpagebtn span{min-width:0}
 .hlwide{display:flex;gap:14px;background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;padding:12px;margin-bottom:12px;align-items:stretch}
-.hljar{width:170px;min-height:170px;object-fit:cover;border-radius:14px;flex:none}
+.hljar{width:170px;height:170px;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:14px;flex:none;display:block}
 .hlwidebd{flex:1;min-width:0}.hlwidebd h3{margin:6px 0;font-size:24px}
 .hlwidesell{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;border-left:1px solid #33481f;padding-left:14px;text-align:center;min-width:118px}
 .hlwidesell b{font-size:20px}
-@media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:120px;min-height:120px}.hlwidesell{border-left:0;padding-left:0;flex-direction:row;width:100%;justify-content:space-between}}
+@media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:120px;height:120px}.hlwidesell{border-left:0;padding-left:0;flex-direction:row;width:100%;justify-content:space-between}}
 .hlspecial{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:#d99a1f}
 .hlportraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.hlportrait{background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;color:#f3ecd8;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;font-weight:900}
+.hlportrait{background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;color:#f3ecd8;padding:0 0 10px;display:flex;flex-direction:column;gap:7px;align-items:center;font-weight:900;overflow:hidden}
 .hlportrait.on{border-color:#b6ff5e;box-shadow:0 0 0 2px #7ed321}
-.hlportrait img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
-.hlemoji{font-size:84px;line-height:1.3}
+.hlportrait img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:center;display:block;border-radius:0}
+.hlemoji{font-size:84px;line-height:1;width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center}
 .hlcritdetail{display:flex;gap:16px;flex-wrap:wrap}
 .hlcritdetail>img{width:min(380px,100%);border-radius:16px;object-fit:cover;aspect-ratio:4/3.1}
 .hlfeed{width:100%;background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a;border:0;border-radius:999px;padding:14px;font-weight:900;font-size:20px;box-shadow:0 4px 0 #2c5208}
@@ -788,7 +788,7 @@ function stashOfStrain(id){return S.stash.map((d,i)=>[d,i]).filter(x=>x[0].strai
 renderShop=function(){
  const flowerCards=STRAINS.map((s,idx)=>{const locked=s.unlock&&lvl()<s.unlock;const mine=stashOfStrain(s.id);
   const grams=mine.reduce((a,x)=>a+x[0].grams,0);
-  return `<div class="hlwide"><img class="hljar" src="assets/addition/jar-${idx%4}.jpg" alt="${s.name} branded jar">
+  return `<div class="hlwide"><img class="hljar" src="${s.img}" alt="${s.name} branded jar">
   <div class="hlwidebd"><span class="tag purp">${s.type}</span> <span class="tag">${s.rarity}</span>
   <h3>${s.name}</h3><div class="muted">🧪 THC ${s.thc} · 😌 ${s.chill}<br>🍬 ${s.flavor}</div>
   <div class="kv"><span>Seeds owned</span><b>${S.seeds[s.id]||0}</b></div>
