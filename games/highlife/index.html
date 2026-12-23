@@ -95,17 +95,17 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlmenu{background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a;border:0;border-radius:999px;padding:10px 18px;font-weight:900;font-size:16px;box-shadow:0 4px 0 #2c5208;flex:none}
 .hlcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .hlcard{padding:0;border:2px solid #587a35;border-radius:16px;overflow:hidden;background:#0a1a0c;min-height:0}
-.hlcard img{width:100%;aspect-ratio:556/210;object-fit:cover}
+.hlcard img{width:100%;height:auto;display:block}
 .hlcard:active{transform:scale(.98)}
 @media(max-width:640px){.hlcards{grid-template-columns:1fr}}
 .hlpagebtn{display:flex;align-items:stretch;gap:0;background:#1c2a16;border:2px solid #587a35;border-radius:16px;color:#f3ecd8;font-weight:900;font-size:17px;padding:0;text-align:left;overflow:hidden;min-height:96px}
 .hlpagebtn img{width:128px;height:auto;min-height:96px;object-fit:cover;object-position:center;flex:none;display:block}.hlpagebtn span{min-width:0;align-self:center;padding:10px 14px}
-.hlwide{display:flex;gap:14px;background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;padding:12px;margin-bottom:12px;align-items:stretch}
-.hljar{width:170px;height:170px;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:14px;flex:none;display:block}
-.hlwidebd{flex:1;min-width:0}.hlwidebd h3{margin:6px 0;font-size:24px}
-.hlwidesell{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;border-left:1px solid #33481f;padding-left:14px;text-align:center;min-width:118px}
+.hlwide{display:flex;gap:0;background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;padding:0;margin-bottom:12px;align-items:stretch;overflow:hidden}
+.hljar{width:200px;height:auto;align-self:stretch;object-fit:cover;object-position:center;border-radius:0;flex:none;display:block}
+.hlwidebd{flex:1;min-width:0;padding:14px}.hlwidebd h3{margin:6px 0;font-size:24px}
+.hlwidesell{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;border-left:1px solid #33481f;padding:14px;text-align:center;min-width:118px}
 .hlwidesell b{font-size:20px}
-@media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:120px;height:120px}.hlwidesell{border-left:0;padding-left:0;flex-direction:row;width:100%;justify-content:space-between}}
+@media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:140px;min-height:160px}.hlwidesell{border-left:0;flex-direction:row;width:100%;justify-content:space-between}}
 .hlspecial{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:#d99a1f}
 .hlmunchhead{text-align:center;margin:6px 0 14px}
 .hlmunchhead .brand{font-family:Georgia,serif;font-style:italic;font-size:clamp(22px,4.6vw,34px);color:#f3ecd8}
@@ -114,7 +114,7 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlspecialcard .txt{flex:1;min-width:230px;padding:18px}
 .hlspecialcard .txt .kicker{font-weight:900;letter-spacing:2px;color:#f3ecd8}
 .hlspecialcard .txt h3{font-size:clamp(26px,5vw,38px);margin:8px 0;color:#fff;line-height:1.1}
-.hlspecialcard img{width:min(520px,100%);flex:1.2;min-width:260px;object-fit:cover;display:block}
+.hlspecialcard img{width:min(520px,100%);flex:1.2;min-width:260px;align-self:stretch;object-fit:cover;display:block}
 .hlarcade{background-size:cover;background-position:center;border:2px solid #c9a44a;border-radius:20px;overflow:hidden;min-height:430px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;padding:0}
 .hlarcade .bd{background:linear-gradient(180deg,rgba(5,15,5,0),rgba(5,15,5,.92) 38%);padding:56px 14px 16px}
 .hlarcade h3{font-size:26px;margin:0 0 6px;color:#fff;text-shadow:0 2px 8px #000}
@@ -143,8 +143,8 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlnameplate{background:rgba(10,20,8,.92);border:1.5px solid #c9a44a;border-radius:999px;padding:5px 14px;font-weight:900;font-size:clamp(12px,2.6vw,16px);text-align:center}
 .hlbongbig{background:radial-gradient(ellipse at 50% 30%,#1d3316,#070f06 75%);border:2px solid #8a6d2f;border-radius:20px;padding:14px;text-align:center}
 .hlbongbig img{max-height:62vh;margin:auto;object-fit:contain}
-.hlprofile{display:flex;gap:16px;align-items:center;background:linear-gradient(90deg,#14240f,#241038);border:2px solid #587a35;border-radius:18px;padding:12px;margin-bottom:14px;flex-wrap:wrap}
-.hlprofile img{width:220px;max-width:100%;border-radius:14px;aspect-ratio:3/2;object-fit:cover}
+.hlprofile{display:flex;gap:0;align-items:stretch;background:linear-gradient(90deg,#14240f,#241038);border:2px solid #587a35;border-radius:18px;padding:0;margin-bottom:14px;flex-wrap:wrap;overflow:hidden}
+.hlprofile img{width:260px;max-width:100%;border-radius:0;align-self:stretch;object-fit:cover;display:block}.hlprofile>div{padding:14px}
 .hlpagehead{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .hlpagehead img{width:130px;height:104px;object-fit:cover;border-radius:16px;border:2px solid #8a6d2f}
 .hlversus{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
@@ -192,9 +192,9 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hllegcard:active{transform:scale(.98)}
 @media(max-width:480px){.hlleggrid{grid-template-columns:1fr 1fr}.hlstatgrid{grid-template-columns:1fr 1fr}}
 .hlvaultgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-.hlvaultitem{background:linear-gradient(180deg,#14240f,#160b26);border:2px solid #8a6d2f;border-radius:18px;padding:14px;text-align:center}
+.hlvaultitem{background:linear-gradient(180deg,#14240f,#160b26);border:2px solid #8a6d2f;border-radius:18px;padding:0 14px 16px;text-align:center;overflow:hidden}
 .hlvaultitem .ic{font-size:54px;line-height:1.2}
-.hlvaultitem img{width:100%;height:150px;object-fit:cover;border-radius:12px}
+.hlvaultitem img{width:calc(100% + 28px);max-width:none;height:170px;object-fit:cover;border-radius:0;margin:0 -14px 12px;display:block}
 .hlvaultitem.owned{border-color:#b6ff5e}
 .hlroyalframe{border:4px double #e9c46a!important;box-shadow:0 0 0 3px #2b1a08,0 0 26px rgba(233,196,106,.5)}
 .hlskin{border-color:#e879f9!important;box-shadow:0 0 0 3px #7c3aed,0 0 26px rgba(232,121,249,.65)!important;background:radial-gradient(ellipse at 50% 30%,#3b1d5e,#160b26 75%)!important}
@@ -463,7 +463,7 @@ window.doTrade=function(i,id,n){S.stash.splice(i,1);S.seeds[id]=(S.seeds[id]||0)
 const ING=[["🍔","Swamp Burger","salty"],["🍟","Bayou Fries","salty"],["🧀","Cheese Lava","salty"],["🥓","Gator Bacon","salty"],
 ["🍩","Moon Donut","sweet"],["🍫","Mud Chocolate","sweet"],["🍯","Cypress Honey","sweet"],["🍦","Firefly Ice Cream","sweet"],
 ["🌶️","Dragon Pepper","spicy"],["🔥","Hot Sauce Falls","spicy"],["🥒","Pickle Lightning","tangy"],["🍋","Lemon Swamp Slush","tangy"],
-["🍕","Pizza Raft","salty"],["🌮","Taco Canoe","spicy"],["🍓","Marsh Berries","sweet"],["🥑","Avocado Bog Dip","fresh"],["🥗","Lily Pad Salad","fresh"],["🍉","Watermelon Moon","fresh"]];
+["🍕","Pizza Raft","salty"],["🌮","Taco Canoe","spicy"],["🍓","Marsh Berries","sweet"],["🥑","Avocado Bog Dip","fresh"],["🥗","Lily Pad Salad","fresh"],["🍉","Watermelon Moon","fresh"],["🥤","Voodoo Grape Soda","sweet"]];
 const CUSTOMERS=[["🐊","Gator Gus","salty"],["🐸","Froggy Fran","sweet"],["🦝","Raccoon Rita","spicy"],["🦉","Owl Oliver","fresh"],["🐢","Turtle Tess","tangy"],["🦦","Otter Otis","sweet"],["🦩","Flamingo Flo","fresh"],["🐗","Boar Boris","salty"]];
 let munchSel=[],customer=null;
 function newCustomer(){customer=CUSTOMERS[Math.floor(Math.random()*CUSTOMERS.length)]}
@@ -753,7 +753,7 @@ function backBar(){return `<div class="hlbackbar"><button class="btn ghost sm" o
 window.openHlMenu=function(){go('menu')};
 window.hlGo=function(page){go(page)};
 function menuSection(title,cards){return `<div class="hlhub hlmenusection"><div class="hlhubhead"><div><div class="hlbrand">🌿 Highlife</div><h2 class="hltitle">${title}</h2></div></div>
-<div class="hlcards">${cards.map(c=>`<button class="hlcard" onclick="${c[1]}"><img src="${c[0]}" alt="${c[2]}"><span class="lab">${c[2]}</span></button>`).join("")}</div></div>`}
+<div class="hlcards">${cards.map(c=>`<button class="hlcard" onclick="${c[1]}"><img src="${c[0]}" alt="${c[2]}"></button>`).join("")}</div></div>`}
 function renderMenu(){
  $("#app").innerHTML=`<div class="hlhub"><div class="hlhubhead"><div><div class="hlbrand">🌿 Highlife</div><h2 class="hltitle">Menu</h2></div></div>
  <p class="sub">Menu cards live here on their own page. The extras — Upgrades, Perks, Prestige/Legacy and the Bong Collection — are each their own page too.</p>
@@ -819,7 +819,7 @@ renderShop=function(){
   </div><div class="hlwidesell"><div class="muted">Stock</div><b>${grams} g</b>
   <button class="btn gold" ${mine.length?"":"disabled"} onclick="sellStash(${mine.length?mine[0][1]:0})">Sell</button>
   ${mine.length?`<span class="muted">${esc(mine[0][0].name)}</span>`:`<span class="muted">Grow &amp; package to sell</span>`}</div></div>`}).join("");
- const preroll=`<div class="card"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with strain jars, baggies and blunts labeled 5 Bayou Bucks" style="border-radius:12px;aspect-ratio:16/9;object-fit:cover;width:100%">
+ const preroll=`<div class="card" style="overflow:hidden"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with strain jars, baggies and blunts labeled 5 Bayou Bucks" style="border-radius:0;aspect-ratio:16/9;object-fit:cover;width:calc(100% + 28px);max-width:none;margin:-14px -14px 0;display:block">
  <h3 style="margin-top:10px">🚬 Pre-rolls — Joint or Blunt, 5 Bayou Bucks</h3>
  <p class="muted">Pick your strain, pick your roll. +15 XP and critters get the munchies.</p>
  <div class="row"><select id="rollstrain">${STRAINS.map(s=>`<option value="${s.id}">${s.name}</option>`).join("")}</select>
@@ -831,7 +831,7 @@ renderShop=function(){
  <span class="row"><button class="btn sm" onclick="sellStash(${i})">Sell · ${val}</button><button class="btn purple sm" onclick="tradeStash(${i})">🔁 Trade</button></span></div>`}).join("")
  :`<p class="muted">Nothing packaged to sell yet. Harvest, dry, cure and package in your Stash, then sell it here.</p>`}
  <div class="kv"><span>Your balance</span><b class="price">${S.bucks} Bayou Bucks</b></div></div>`;
- $("#app").innerHTML= `<img class="banner" src="assets/addition/dispensary-head.jpg" alt="Highlife dispensary header art">
+ $("#app").innerHTML= `<img class="banner" style="aspect-ratio:auto;height:auto" src="assets/addition/dispensary-head.jpg" alt="Highlife dispensary header art">
  <h2 class="sec" id="hl-disp-main">🏪 Dispensary</h2>
  <p class="sub">Manage your harvest and sell premium flower. You have <b class="price">${S.bucks} Bayou Bucks</b>. Joints &amp; blunts are <b>5 Bayou Bucks</b>.</p>
  <div class="row" style="margin-bottom:12px">${[["flower","🌿 Flower"],["prerolls","🚬 Pre-rolls"],["sales","🧾 Sales"]].map(f=>`<button class="btn ${dispFilter===f[0]?"gold":"ghost"} sm" onclick="setDispFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
@@ -845,7 +845,7 @@ function collectorApplies(d){if(!S.perks||!S.perks.collector)return false;const 
  return !!(s&&["Rare","Epic","Exotic","Legendary"].includes(s.rarity))}
 function stashValue(d){let v=Math.round(d.grams*(2+d.score/14));if(collectorApplies(d))v=Math.round(v*1.5);return Math.round(v*(1+prestigePct()/100))}
 /* Munchies: Today's Special + Food/Desserts/Drinks filters */
-const MUNCH_CAT=["snacks","snacks","snacks","snacks","desserts","desserts","desserts","desserts","snacks","snacks","snacks","drinks","snacks","snacks","desserts","snacks","snacks","drinks"];
+const MUNCH_CAT=["snacks","snacks","snacks","snacks","desserts","desserts","desserts","desserts","snacks","snacks","snacks","drinks","snacks","snacks","desserts","snacks","snacks","drinks","drinks"];
 window.setMunchFilter=function(f){munchFilter=f;render();scrollToId("hl-munch-main")};
 function todaysSpecial(){const day=Math.floor(Date.now()/864e5);return [day%18,(day*5+3)%18,(day*7+9)%18].filter((v,i,a)=>a.indexOf(v)===i).concat([1,4]).slice(0,3)}
 window.pickSpecial=function(){munchSel=todaysSpecial();render();scrollToId("hl-munch-main");toast("⭐ Today's Special loaded — hit Serve it!")};
@@ -861,7 +861,7 @@ renderMunchies=function(){if(!customer)newCustomer();const sp=todaysSpecial();
  <img src="assets/addition/munchies-special.jpg" alt="Crispy Oyster Mushroom Po'boy"></div>
  <div class="hlpills" id="hl-munch-main">${[["food","Food"],["desserts","Desserts"],["drinks","Drinks"]].map(f=>`<button class="${munchFilter===f[0]||(f[0]==="food"&&munchFilter==="snacks")?"on":""}" onclick="setMunchFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
  <div class="grid g2">
- <div class="card" style="text-align:center"><div style="font-size:84px">${customer[0]}</div><h3>${customer[1]}</h3>
+ <div class="card" style="text-align:center;overflow:hidden">${({"Gator Gus":"critter-gator.jpg","Froggy Fran":"critter-frog.jpg","Raccoon Rita":"critter-raccoon.jpg","Owl Oliver":"critter-owl.jpg","Turtle Tess":"critter-turtle.jpg","Otter Otis":"critter-otter.jpg","Boar Boris":"customer-boris.jpg"})[customer[1]]?`<img src="assets/addition/${({"Gator Gus":"critter-gator.jpg","Froggy Fran":"critter-frog.jpg","Raccoon Rita":"critter-raccoon.jpg","Owl Oliver":"critter-owl.jpg","Turtle Tess":"critter-turtle.jpg","Otter Otis":"critter-otter.jpg","Boar Boris":"customer-boris.jpg"})[customer[1]]}" alt="${customer[1]}" style="width:calc(100% + 28px);max-width:none;height:240px;object-fit:cover;object-position:center;margin:-14px -14px 10px;display:block">`:`<div style="font-size:84px">${customer[0]}</div>`}<h3>${customer[1]}</h3>
  <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>
  <div class="log" style="text-align:left">🧾 <b>Your creation:</b> ${munchSel.length?munchSel.map(i=>ING[i][0]+" "+ING[i][1]).join(" + "):"pick 3 ingredients →"}</div>
  <div class="row" style="justify-content:center;margin-top:12px">
