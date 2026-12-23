@@ -107,6 +107,17 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .hlwidesell b{font-size:20px}
 @media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:120px;height:120px}.hlwidesell{border-left:0;padding-left:0;flex-direction:row;width:100%;justify-content:space-between}}
 .hlspecial{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:#d99a1f}
+.hlmunchhead{text-align:center;margin:6px 0 14px}
+.hlmunchhead .brand{font-family:Georgia,serif;font-style:italic;font-size:clamp(22px,4.6vw,34px);color:#f3ecd8}
+.hlmunchhead h2{font-size:clamp(40px,8vw,64px);margin:0;color:#f7f0d8;letter-spacing:1px}
+.hlspecialcard{display:flex;gap:0;padding:0;overflow:hidden;border:2px solid #c9a44a;border-radius:20px;background:linear-gradient(180deg,#14240f,#0d1a0a);margin-bottom:14px;flex-wrap:wrap}
+.hlspecialcard .txt{flex:1;min-width:230px;padding:18px}
+.hlspecialcard .txt .kicker{font-weight:900;letter-spacing:2px;color:#f3ecd8}
+.hlspecialcard .txt h3{font-size:clamp(26px,5vw,38px);margin:8px 0;color:#fff;line-height:1.1}
+.hlspecialcard img{width:min(520px,100%);flex:1.2;min-width:260px;object-fit:cover;display:block}
+.hlpills{display:flex;gap:12px;margin:12px 0;flex-wrap:wrap}
+.hlpills button{flex:1;min-width:130px;padding:13px;border-radius:999px;border:2px solid #c9a44a;background:#0d1f10;color:#f3ecd8;font-weight:900;font-size:19px}
+.hlpills button.on{background:linear-gradient(180deg,#c6ff4d,#9bf00a);color:#0a1405;border-color:#c6ff4d}
 .hlportraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .hlportrait{background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;color:#f3ecd8;padding:0 0 10px;display:flex;flex-direction:column;gap:7px;align-items:center;font-weight:900;overflow:hidden}
 .hlportrait.on{border-color:#b6ff5e;box-shadow:0 0 0 2px #7ed321}
@@ -836,12 +847,15 @@ function todaysSpecial(){const day=Math.floor(Date.now()/864e5);return [day%18,(
 window.pickSpecial=function(){munchSel=todaysSpecial();render();scrollToId("hl-munch-main");toast("⭐ Today's Special loaded — hit Serve it!")};
 renderMunchies=function(){if(!customer)newCustomer();const sp=todaysSpecial();
  const shown=ING.map((g,i)=>[g,i]).filter(x=>munchFilter==="food"||MUNCH_CAT[x[1]]===munchFilter);
- $("#app").innerHTML= `<h2 class="sec">🍔 Midnight Munchies</h2>
+ $("#app").innerHTML= `<div class="hlmunchhead"><div class="brand">The Swamp • HighLife</div><h2>Munchies</h2></div>
  <p class="sub">Create ridiculous food combinations and serve hungry swamp creatures. Match their craving for the biggest tips${S.perks&&S.perks.doubletips?" — <b>Double Tips active: tips pay 2×!</b>":""}. Served so far: <b>${S.served}</b></p>
- <div class="card hlspecial"><div style="font-size:44px">⭐</div><div style="flex:1;min-width:200px"><h3>Today's Special</h3>
- <p class="muted">${sp.map(i=>ING[i][0]+" "+ING[i][1]).join(" + ")}</p></div>
+ <div class="hlspecialcard"><div class="txt"><div class="kicker">TODAY'S<br>SPECIAL</div>
+ <h3>Crispy Oyster Mushroom Po'boy</h3>
+ <p class="muted">Golden-fried oyster mushrooms, lettuce, tomato, pickles, and bayou remoulade on a toasted Leidenheimer roll.</p>
+ <p class="muted">Today's combo: ${sp.map(i=>ING[i][0]+" "+ING[i][1]).join(" + ")}</p>
  <button class="btn gold" onclick="pickSpecial()">Load Today's Special</button></div>
- <div class="row" style="margin:12px 0" id="hl-munch-main">${[["food","🍔 Food"],["snacks","🍟 Snacks"],["desserts","🍩 Desserts"],["drinks","🥤 Drinks"]].map(f=>`<button class="btn ${munchFilter===f[0]?"gold":"ghost"} sm" onclick="setMunchFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
+ <img src="assets/addition/munchies-special.jpg" alt="Crispy Oyster Mushroom Po'boy"></div>
+ <div class="hlpills" id="hl-munch-main">${[["food","Food"],["desserts","Desserts"],["drinks","Drinks"]].map(f=>`<button class="${munchFilter===f[0]||(f[0]==="food"&&munchFilter==="snacks")?"on":""}" onclick="setMunchFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
  <div class="grid g2">
  <div class="card" style="text-align:center"><div style="font-size:84px">${customer[0]}</div><h3>${customer[1]}</h3>
  <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>
