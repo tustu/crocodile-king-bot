@@ -490,7 +490,7 @@ window.serveMunch=function(){const tags=munchSel.map(i=>ING[i][2]);const match=t
  $("#munchmsg").innerHTML=`<p><span class="tag gold">+${pay} Bayou Bucks${S.perks&&S.perks.doubletips&&match?" (Double Tips 2×)":""}${prestigePct()&&match?" (Prestige +"+prestigePct()+"% on tip)":""}</span></p><p class="muted">${who[0]} ${who[1]} devoured the <b>${name}</b> (${esc(combo)}). ${match>=2?"“PERFECT. Exactly what I craved!”":match===1?"“Pretty tasty, friend.”":"“Weird… but somehow it works?”"}</p>`;hud()};
 
 /* ---------- STONER CRITTERS ---------- */
-const CRITTERS=[["frog","🐸","Frog","Bubbles",60],["gator","🐊","Baby Gator","Chomp",150],["raccoon","🦝","Raccoon","Bandit",90],["owl","🦉","Owl","Professor Hoot",110],["turtle","🐢","Turtle","Slowpoke",70],["otter","🦦","Otter","Splash",130],["salamander","🦎","Salamander","Ember",80]];
+const CRITTERS=[["frog","🐸","Frog","Bubbles",60],["gator","🐊","Baby Gator","Chomp",150],["raccoon","🦝","Baby Raccoon","Bandit",90],["owl","🦉","White Owl","Professor Hoot",110],["turtle","🐢","Turtle","Slowpoke",70],["otter","🦦","White Otter","Splash",130],["salamander","🦎","Salamander","Ember",80]];
 const OUTFITS=["None","🎩 Top Hat","🕶️ Shades","👑 Tiny Crown","🧢 Swamp Cap","🎀 Bow","🧣 Scarf","🌸 Flower Crown"];
 const MUTATIONS=["Glow spots","Extra-long tail","Rainbow shimmer","Tiny wings","Crystal shell","Firefly glow"];
 function renderCritters(){$("#app").innerHTML=`<h2 class="sec">🐸 Stoner Critters</h2>
@@ -870,7 +870,7 @@ renderMunchies=function(){if(!customer)newCustomer();const sp=todaysSpecial();
  ${S.menu.length?S.menu.map(m=>`<div class="kv"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.combo)}</span></span><span class="tag gold">sold ×${m.sold}</span></div>`).join(""):`<p class="muted">Serve a combo the creatures love and it joins the menu.</p>`}
  </div></div>`};
 /* Critters: portrait cards + selected detail */
-const CRITTER_IMG={frog:"assets/addition/critter-frog.jpg",turtle:"assets/addition/critter-turtle.jpg",salamander:"assets/addition/critter-salamander.jpg"};
+const CRITTER_IMG={frog:"assets/addition/critter-frog.jpg",gator:"assets/addition/critter-gator.jpg",raccoon:"assets/addition/critter-raccoon.jpg",owl:"assets/addition/critter-owl.jpg",turtle:"assets/addition/critter-turtle.jpg",otter:"assets/addition/critter-otter.jpg",salamander:"assets/addition/critter-salamander.jpg"};
 window.selCrit=function(id){selCritter=id;render();scrollToId("hl-crit-detail")};
 window.critterBig=function(id){selCritter=id;const c=CRITTERS.find(x=>x[0]===id),p=S.critters[id];
  openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">${c[1]} ${p?esc(p.name):c[3]} the ${c[2]}</h2>
