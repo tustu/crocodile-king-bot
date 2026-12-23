@@ -87,12 +87,111 @@ canvas.game{width:100%;max-width:520px;display:block;margin:auto;background:#120
 .react.go{background:#3f9e12}
 .hotspot{position:relative}.hotspot button{position:absolute;width:44px;height:44px;min-height:44px;border-radius:50%;background:transparent;border:0}
 @media(orientation:landscape) and (max-height:520px){.hero img{height:200px}}
+/* 2026-12-23 addition */
+.hlhub{background:linear-gradient(180deg,#0d2410,#081708);border:2px solid #3f6b24;border-radius:20px;padding:14px;margin-bottom:16px;box-shadow:0 14px 36px rgba(0,0,0,.5)}
+.hlhubhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.hlbrand{font-family:Rye,serif;color:#f3ecd8;font-size:20px;text-shadow:0 0 10px rgba(182,255,94,.5)}
+.hltitle{font-family:Rye,serif;color:#f7efda;font-size:clamp(30px,6vw,46px);margin:2px 0 0;text-shadow:2px 2px 0 #000}
+.hlmenu{background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a;border:0;border-radius:999px;padding:10px 18px;font-weight:900;font-size:16px;box-shadow:0 4px 0 #2c5208;flex:none}
+.hlcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.hlcard{padding:0;border:2px solid #587a35;border-radius:16px;overflow:hidden;background:#0a1a0c;min-height:0}
+.hlcard img{width:100%;aspect-ratio:556/210;object-fit:cover}
+.hlcard:active{transform:scale(.98)}
+@media(max-width:640px){.hlcards{grid-template-columns:1fr}}
+.hlpagebtn{display:flex;align-items:center;gap:12px;background:#1c2a16;border:2px solid #587a35;border-radius:16px;color:#f3ecd8;font-weight:900;font-size:17px;padding:8px;text-align:left}
+.hlpagebtn img{width:84px;height:64px;object-fit:cover;border-radius:12px;flex:none}.hlpagebtn span{min-width:0}
+.hlwide{display:flex;gap:14px;background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;padding:12px;margin-bottom:12px;align-items:stretch}
+.hljar{width:170px;min-height:170px;object-fit:cover;border-radius:14px;flex:none}
+.hlwidebd{flex:1;min-width:0}.hlwidebd h3{margin:6px 0;font-size:24px}
+.hlwidesell{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;border-left:1px solid #33481f;padding-left:14px;text-align:center;min-width:118px}
+.hlwidesell b{font-size:20px}
+@media(max-width:640px){.hlwide{flex-wrap:wrap}.hljar{width:120px;min-height:120px}.hlwidesell{border-left:0;padding-left:0;flex-direction:row;width:100%;justify-content:space-between}}
+.hlspecial{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:#d99a1f}
+.hlportraits{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.hlportrait{background:linear-gradient(180deg,#14240f,#0d1a0a);border:2px solid #42582a;border-radius:18px;color:#f3ecd8;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;font-weight:900}
+.hlportrait.on{border-color:#b6ff5e;box-shadow:0 0 0 2px #7ed321}
+.hlportrait img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
+.hlemoji{font-size:84px;line-height:1.3}
+.hlcritdetail{display:flex;gap:16px;flex-wrap:wrap}
+.hlcritdetail>img{width:min(380px,100%);border-radius:16px;object-fit:cover;aspect-ratio:4/3.1}
+.hlfeed{width:100%;background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a;border:0;border-radius:999px;padding:14px;font-weight:900;font-size:20px;box-shadow:0 4px 0 #2c5208}
+.hlbongpage{background:linear-gradient(180deg,#101d0d,#08130a);border:2px solid #8a6d2f;border-radius:22px;padding:16px}
+.hlfilters{display:grid;grid-template-columns:1fr 1fr 1fr;background:#0a1408;border:2px solid #8a6d2f;border-radius:999px;padding:4px;margin-bottom:14px}
+.hlfilters button{background:none;border:0;color:#f3ecd8;font-weight:900;border-radius:999px;padding:10px 4px;font-size:clamp(12px,3vw,16px)}
+.hlfilters button.on{background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a}
+.hlbonggrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:900px){.hlbonggrid{grid-template-columns:repeat(3,1fr)}}
+.hlbongtile{background:radial-gradient(ellipse at 50% 30%,#1d3316,#070f06 75%);border:2px solid #8a6d2f;border-radius:20px;padding:12px 10px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;color:#f3ecd8;min-height:0}
+.hlbongtile.on{border-color:#b6ff5e;box-shadow:0 0 18px rgba(126,211,33,.45)}
+.hlbongtile img{height:300px;max-width:100%;object-fit:contain}
+@media(max-width:640px){.hlbongtile img{height:210px}}
+.hlnameplate{background:rgba(10,20,8,.92);border:1.5px solid #c9a44a;border-radius:999px;padding:5px 14px;font-weight:900;font-size:clamp(12px,2.6vw,16px);text-align:center}
+.hlbongbig{background:radial-gradient(ellipse at 50% 30%,#1d3316,#070f06 75%);border:2px solid #8a6d2f;border-radius:20px;padding:14px;text-align:center}
+.hlbongbig img{max-height:62vh;margin:auto;object-fit:contain}
+.hlprofile{display:flex;gap:16px;align-items:center;background:linear-gradient(90deg,#14240f,#241038);border:2px solid #587a35;border-radius:18px;padding:12px;margin-bottom:14px;flex-wrap:wrap}
+.hlprofile img{width:220px;max-width:100%;border-radius:14px;aspect-ratio:3/2;object-fit:cover}
+.hlpagehead{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.hlpagehead img{width:130px;height:104px;object-fit:cover;border-radius:16px;border:2px solid #8a6d2f}
+.hlversus{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+.hlver{display:flex;flex-direction:column;gap:7px;align-items:flex-start;background:#0d1a0a;border:1.5px solid #42582a;border-radius:16px;padding:12px}
+.hlver img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px}
+.hlarrow{font-size:30px;color:#b6ff5e}
+@media(max-width:640px){.hlversus{grid-template-columns:1fr}.hlarrow{transform:rotate(90deg);justify-self:center}}
+
+/* Prestige / Legacy */
+.hlprestigebtn{grid-column:1/-1;background:#fff;border:4px solid #587a35;border-radius:18px;padding:12px 10px 10px;text-align:center;position:relative;color:#111;width:100%}
+.hlprestigebtn img{width:min(320px,86%);margin:0 auto}
+.hlprestigebtn .hth{display:block;color:#7c3aed;font-weight:900;font-size:clamp(22px,5vw,34px);letter-spacing:1px;margin-top:4px}
+.hlprestigebtn .pm{display:block;color:#2e7d32;font-weight:900;font-size:clamp(14px,3vw,19px);letter-spacing:3px}
+.hlprestigebtn .tagline{display:block;color:#333;font-weight:700;font-size:13px;margin-top:3px}
+.hlprestigebtn .pips{display:block;font-size:15px;margin-top:5px;min-height:19px}
+.hlprestigebtn .pbadge{position:absolute;top:8px;right:8px;background:#2b1a08;color:#ffd98a;border:2px solid #c9a44a;border-radius:999px;padding:3px 11px;font-weight:900}
+.hlprestigebtn.ev1{border-color:#c9a44a;box-shadow:0 0 0 3px #2b1a08,0 0 18px rgba(201,164,74,.55)}
+.hlprestigebtn.ev2{border-color:#a855f7;box-shadow:0 0 0 3px #c9a44a,0 0 22px rgba(168,85,247,.65)}
+.hlprestigebtn.ev3{border-color:#e879f9;box-shadow:0 0 0 3px #7c3aed,0 0 0 6px #b6ff5e,0 0 28px rgba(232,121,249,.7)}
+.hlprestigebtn.ev4{border-color:#67e8f9;box-shadow:0 0 0 3px #c9a44a,0 0 0 7px #7c3aed,0 0 36px rgba(103,232,249,.85)}
+.hllegacy{background:linear-gradient(180deg,#0d2410,#081708 55%,#160b26);border:2px solid #8a6d2f;border-radius:22px;padding:20px 16px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.hllegacy .crown{font-size:52px;line-height:1}
+.hllegacy h2{font-family:Rye,serif;color:#e9c46a;font-size:clamp(28px,6vw,46px);margin:6px 0 2px;letter-spacing:1px;text-shadow:2px 2px 0 #000}
+.hllegacy .rise{color:#d8d0b4;font-weight:700;margin:0 0 14px}
+.hllegacy .cur{color:#c9c2a8;font-weight:900;letter-spacing:2px;font-size:13px}
+.hllegacy .roman{color:#b6ff5e;font-size:44px;font-weight:900;line-height:1.1}
+.hllegacy .rankname{font-size:28px;font-weight:900;color:#f7efda}
+.hllegacy .nextrank{color:#c9c2a8;font-weight:700;margin:2px 0 12px}
+.hlprog{height:16px;background:#0b1207;border:1px solid #587a35;border-radius:99px;overflow:hidden;margin:6px 0 14px}
+.hlprog i{display:block;height:100%;background:linear-gradient(90deg,#7ed321,#b6ff5e);border-radius:99px}
+.hlstatgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.hlstat{background:rgba(10,20,8,.75);border:1.5px solid #42582a;border-radius:16px;padding:14px}
+.hlstat .ic{font-size:28px}.hlstat .num{font-size:32px;font-weight:900;color:#e9c46a}
+.hlstat .num.green{color:#f7efda}.hlstat .lab{color:#c9c2a8;font-weight:700}
+.hlclaim{width:100%;background:linear-gradient(180deg,#3f6212,#2c4a0c);color:#d9f99d;border:2px solid #587a35;border-radius:16px;padding:16px;font-weight:900;font-size:clamp(17px,4vw,22px)}
+.hlclaim.ready{background:linear-gradient(180deg,#b6ff5e,#7ed321);color:#10240a;box-shadow:0 0 24px rgba(126,211,33,.55)}
+.hlclaim:disabled{opacity:.75;cursor:not-allowed}
+.hlleggrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.hllegcard{background:rgba(10,20,8,.75);border:1.5px solid #42582a;border-radius:16px;padding:18px 10px;color:#f7efda;font-weight:900;font-size:17px}
+.hllegcard .ic{display:block;font-size:32px;margin-bottom:6px}
+.hllegcard:active{transform:scale(.98)}
+@media(max-width:480px){.hlleggrid{grid-template-columns:1fr 1fr}.hlstatgrid{grid-template-columns:1fr 1fr}}
+.hlvaultgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.hlvaultitem{background:linear-gradient(180deg,#14240f,#160b26);border:2px solid #8a6d2f;border-radius:18px;padding:14px;text-align:center}
+.hlvaultitem .ic{font-size:54px;line-height:1.2}
+.hlvaultitem img{width:100%;height:150px;object-fit:cover;border-radius:12px}
+.hlvaultitem.owned{border-color:#b6ff5e}
+.hlroyalframe{border:4px double #e9c46a!important;box-shadow:0 0 0 3px #2b1a08,0 0 26px rgba(233,196,106,.5)}
+.hlskin{border-color:#e879f9!important;box-shadow:0 0 0 3px #7c3aed,0 0 26px rgba(232,121,249,.65)!important;background:radial-gradient(ellipse at 50% 30%,#3b1d5e,#160b26 75%)!important}
+.hlcrowns{font-size:30px;letter-spacing:4px}
+
+.hlcard .lab{display:block;padding:7px 4px;font-weight:900;color:#f7efda;background:#0a1a0c}
+.hlmenusection{margin-bottom:16px}
+.hlbackbar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.top .hlmenu{padding:7px 14px;font-size:14px}
 </style></head><body>
 <header class="top"><div class="topin">
 <div class="logo">THE SWAMP <span>: HIGH LIFE</span></div><div class="spacer"></div>
 <span class="pill bucks"><img src="assets/bayou-bucks.jpg" alt="Bayou Bucks bills"><span id="bucks">500</span>&nbsp;Bayou Bucks</span>
 <span class="pill xp">⭐ Lv <span id="lvl">1</span> · <span id="xp">0</span> XP</span>
 <span class="pill">🔥 <span id="streak">0</span>-day streak</span>
+<button class="hlmenu" id="hl-menu-btn" onclick="openHlMenu()">☰ Menu</button>
 </div></header>
 <main class="wrap" id="app"></main>
 <nav class="tabs"><div class="in" id="tabs"></div></nav>
@@ -129,13 +228,13 @@ const EVENTS=[["🌧️ Heavy Rain","Rain soaks the beds — water topped up for
 </script>
 <script>
 let S;
-function fresh(){return{bucks:500,xp:0,tier:0,beds:[null],seeds:{swamp:3,bayou:2,frog:1},drying:[],curing:[],stash:[],decor:{},glass:{},trays:{},critters:{},menu:[],best:0,harvests:0,streak:0,lastDay:"",lastClaim:"",eventDay:"",eventIdx:0,notes:[],friendWaterDay:"",arcade:{},lastTick:Date.now(),served:0,hunts:0}}
+function fresh(){return{bucks:500,xp:0,tier:0,beds:[null],seeds:{swamp:3,bayou:2,frog:1},drying:[],curing:[],stash:[],decor:{},glass:{},trays:{},critters:{},menu:[],best:0,harvests:0,streak:0,lastDay:"",lastClaim:"",eventDay:"",eventIdx:0,notes:[],friendWaterDay:"",arcade:{},lastTick:Date.now(),served:0,hunts:0,perks:{},featuredBong:"croc",prestige:0,legacyTokens:0,legacyStars:0,vault:{},challengesClaimed:{},lifetimeEarned:0,sales:0,critterCare:0}}
 function save(){S.lastTick=Date.now();try{localStorage.setItem("swamp-high-life",JSON.stringify(S))}catch(e){}}
-function load(){try{S=JSON.parse(localStorage.getItem("swamp-high-life"))||fresh()}catch(e){S=fresh()} const f=fresh();for(const k in f)if(S[k]===undefined)S[k]=f[k];
+function load(){try{S=JSON.parse(localStorage.getItem("swamp-high-life"))||fresh()}catch(e){S=fresh()} if(S.lifetimeEarned===undefined)S.lifetimeEarned=Math.max(0,(S.bucks||500)-500); const f=fresh();for(const k in f)if(S[k]===undefined)S[k]=f[k];
  const today=new Date().toDateString();
  if(S.lastDay!==today){const y=new Date(Date.now()-864e5).toDateString();S.streak=(S.lastDay===y)?S.streak+1:1;S.lastDay=today;
    if(S.eventDay!==today){S.eventDay=today;S.eventIdx=Math.floor(Math.random()*EVENTS.length);const ev=EVENTS[S.eventIdx];if(ev[2])setTimeout(()=>{ev[2](S);save();render()},50)}}
- offline();save();}
+ offline();if(typeof autoCollect==="function")autoCollect(true);save();}
 function lvl(){return Math.floor(Math.sqrt(S.xp/100))+1}
 function addXP(n){S.xp+=n}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400)}
@@ -154,13 +253,13 @@ function growTick(dtH){S.beds.forEach(p=>{if(!p||p.stage===12)return;const st=st
  });}
 function offline(){const dtH=Math.min(72,(Date.now()-(S.lastTick||Date.now()))/36e5);if(dtH>0.01)growTick(dtH);
  const now=Date.now();S.drying.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});S.curing.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});}
-setInterval(()=>{growTick(5/3600);offline();save();hud();if(tab==="grow"&&!$("#modal").classList.contains("open"))renderGrow(false)},5000);
+setInterval(()=>{growTick(5/3600);offline();if(typeof autoCollect==="function")autoCollect(false);save();hud();if(tab==="grow"&&!$("#modal").classList.contains("open"))renderGrow(false)},5000);
 function hud(){$("#bucks").textContent=S.bucks;$("#lvl").textContent=lvl();$("#xp").textContent=S.xp;$("#streak").textContent=S.streak}
 let tab="grow";
 const TABS=[["grow","🌱","Grow"],["shop","🏪","Dispensary"],["munchies","🍔","Munchies"],["critters","🐸","Critters"],["arcade","🕹️","Arcade"],["stash","🫙","Stash"],["lounge","🛋️","Lounge"]];
 function renderTabs(){$("#tabs").innerHTML=TABS.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="go('${t[0]}')"><span class="ic">${t[1]}</span>${t[2]}</button>`).join("")}
-function go(t){tab=t;render();window.scrollTo(0,0)}
-function render(){hud();renderTabs();({grow:renderGrow,shop:renderShop,munchies:renderMunchies,critters:renderCritters,arcade:renderArcade,stash:renderStash,lounge:renderLounge})[tab]()}
+function go(t){if(["upgrades","perks","bongs","prestige","vault","menu"].includes(t)){hlPage=t}else{tab=t;hlPage=null}render();window.scrollTo(0,0)}
+function render(){hud();renderTabs();if(hlPage==="upgrades")return renderUpgrades();if(hlPage==="perks")return renderPerks();if(hlPage==="bongs")return renderBongs();if(hlPage==="prestige")return renderPrestige();if(hlPage==="vault")return renderVault();if(hlPage==="menu")return renderMenu();({grow:renderGrow,shop:renderShop,munchies:renderMunchies,critters:renderCritters,arcade:renderArcade,stash:renderStash,lounge:renderLounge})[tab]()}
 function meter(label,val,color){return `<div class="mlab"><span>${label}</span><span>${Math.round(val)}%</span></div><div class="meter"><i style="width:${Math.max(0,Math.min(100,val))}%;background:${color}"></i></div>`}
 function dailyCard(){const today=new Date().toDateString(),can=S.lastClaim!==today;
  return `<div class="event"><div style="font-size:34px">🎁</div><div style="flex:1;min-width:200px"><b>Daily Swamp Drop</b><div class="muted">Come back every day — no competition, just chill rewards. Streak: ${S.streak} day(s).</div></div>
@@ -332,7 +431,7 @@ function renderStash(){offline();
  <p class="muted">Milky trichomes with a few amber heads = peak harvest. Clear = wait. All amber = sleepy-time bud.</p></div>`}
 window.toCure=function(i){const d=S.drying.splice(i,1)[0];d.until=Date.now()+120000;d.ready=false;d.grams=Math.max(2,Math.round(d.grams*.78));S.curing.push(d);save();toast("🫙 Into the curing jar — about 2 minutes.");render()};
 window.packageJar=function(i){const d=S.curing.splice(i,1)[0];S.stash.push({kind:"Cured Jar",strain:d.strain,name:d.name,grams:d.grams,grade:d.grade,score:d.score});addXP(35);save();toast("🏷️ Labeled & packaged: "+d.name+" ("+d.grade+")");render()};
-window.sellStash=function(i){const d=S.stash.splice(i,1)[0];const val=Math.round(d.grams*(2+d.score/14));S.bucks+=val;addXP(20);save();toast("💵 Sold "+d.name+" for "+val+" Bayou Bucks!");render()};
+window.sellStash=function(i){const d=S.stash.splice(i,1)[0];const val=stashValue(d);S.bucks+=val;S.lifetimeEarned=(S.lifetimeEarned||0)+val;S.sales=(S.sales||0)+1;addXP(20);save();toast("💵 Sold "+d.name+" for "+val+" Bayou Bucks!"+(collectorApplies(d)?" Collector Bonus +50% applied.":"")+(prestigePct()?" Prestige bonus +"+prestigePct()+"% applied.":""));render()};
 window.tradeStash=function(i){const d=S.stash[i];const friend=["Merf","Lucky","Tab","Old Man Cypress"][Math.floor(Math.random()*4)];
  const offer=STRAINS[Math.floor(Math.random()*STRAINS.length)];const n=1+Math.floor(Math.random()*3);
  openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🔁 Trade offer</h2>
@@ -369,14 +468,14 @@ window.pickIng=function(i){if(munchSel.includes(i))munchSel=munchSel.filter(x=>x
 window.serveMunch=function(){const tags=munchSel.map(i=>ING[i][2]);const match=tags.filter(t=>t===customer[2]).length;
  const weird=new Set(tags).size;const name=["Swamp","Midnight","Bayou","Moonlit","Gator","Voodoo"][Math.floor(Math.random()*6)]+" "+["Tower","Meltdown","Surprise","Stack","Dream","Avalanche"][Math.floor(Math.random()*6)];
  const combo=munchSel.map(i=>ING[i][1]).join(" + ");
- const pay=12+match*14+weird*5+Math.floor(Math.random()*8);
- S.bucks+=pay;S.served++;addXP(12+match*6);
+ const tip=Math.round(match*14*(S.perks&&S.perks.doubletips?2:1)*(1+prestigePct()/100));const pay=12+tip+weird*5+Math.floor(Math.random()*8);
+ S.bucks+=pay;S.lifetimeEarned=(S.lifetimeEarned||0)+pay;S.served++;addXP(12+match*6);
  const ex=S.menu.find(m=>m.combo===combo);if(ex)ex.sold++;else{S.menu.unshift({name,combo,sold:1});S.menu=S.menu.slice(0,8)}
  const who=customer;munchSel=[];newCustomer();save();render();
- $("#munchmsg").innerHTML=`<p><span class="tag gold">+${pay} Bayou Bucks</span></p><p class="muted">${who[0]} ${who[1]} devoured the <b>${name}</b> (${esc(combo)}). ${match>=2?"“PERFECT. Exactly what I craved!”":match===1?"“Pretty tasty, friend.”":"“Weird… but somehow it works?”"}</p>`;hud()};
+ $("#munchmsg").innerHTML=`<p><span class="tag gold">+${pay} Bayou Bucks${S.perks&&S.perks.doubletips&&match?" (Double Tips 2×)":""}${prestigePct()&&match?" (Prestige +"+prestigePct()+"% on tip)":""}</span></p><p class="muted">${who[0]} ${who[1]} devoured the <b>${name}</b> (${esc(combo)}). ${match>=2?"“PERFECT. Exactly what I craved!”":match===1?"“Pretty tasty, friend.”":"“Weird… but somehow it works?”"}</p>`;hud()};
 
 /* ---------- STONER CRITTERS ---------- */
-const CRITTERS=[["frog","🐸","Frog","Bubbles",60],["gator","🐊","Baby Gator","Chomp",150],["raccoon","🦝","Raccoon","Bandit",90],["owl","🦉","Owl","Professor Hoot",110],["turtle","🐢","Turtle","Slowpoke",70],["otter","🦦","Otter","Splash",130]];
+const CRITTERS=[["frog","🐸","Frog","Bubbles",60],["gator","🐊","Baby Gator","Chomp",150],["raccoon","🦝","Raccoon","Bandit",90],["owl","🦉","Owl","Professor Hoot",110],["turtle","🐢","Turtle","Slowpoke",70],["otter","🦦","Otter","Splash",130],["salamander","🦎","Salamander","Ember",80]];
 const OUTFITS=["None","🎩 Top Hat","🕶️ Shades","👑 Tiny Crown","🧢 Swamp Cap","🎀 Bow","🧣 Scarf","🌸 Flower Crown"];
 const MUTATIONS=["Glow spots","Extra-long tail","Rainbow shimmer","Tiny wings","Crystal shell","Firefly glow"];
 function renderCritters(){$("#app").innerHTML=`<h2 class="sec">🐸 Stoner Critters</h2>
@@ -400,7 +499,7 @@ function renderCritters(){$("#app").innerHTML=`<h2 class="sec">🐸 Stoner Critt
 window.adopt=function(id,cost){if(S.bucks<cost)return toast("Need "+cost+" Bayou Bucks to adopt.");S.bucks-=cost;const c=CRITTERS.find(x=>x[0]===id);
  S.critters[id]={name:c[3],hunger:70,happy:80,bond:1,bondXp:10,outfit:"None",mutation:null,huntUntil:0};addXP(30);save();toast(c[1]+" "+c[3]+" adopted!");render()};
 window.feedCritter=function(id){if(S.bucks<5)return toast("Snacks are 5 Bayou Bucks.");S.bucks-=5;const p=S.critters[id];
- p.hunger=Math.min(100,p.hunger+30);p.happy=Math.min(100,p.happy+10);bondUp(p,12);save();toast("🍔 Munch munch. Very happy critter.");render()};
+ p.hunger=Math.min(100,p.hunger+30);p.happy=Math.min(100,p.happy+10);S.critterCare=(S.critterCare||0)+1;bondUp(p,12);save();toast("🍔 Munch munch. Very happy critter.");render()};
 function bondUp(p,n){p.bondXp+=n;if(p.bondXp>=100){p.bondXp-=100;p.bond++;if(p.bond>=3&&!p.mutation){p.mutation=MUTATIONS[Math.floor(Math.random()*MUTATIONS.length)];toast("🧬 Mutation unlocked: "+p.mutation+"!")}}}
 window.setOutfit=function(id,v){S.critters[id].outfit=v;S.critters[id].happy=Math.min(100,S.critters[id].happy+6);save();render()};
 window.renameCritter=function(id){const p=S.critters[id];openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🏷️ Rename critter</h2>
@@ -417,7 +516,7 @@ window.collectHunt=function(id){const p=S.critters[id];p.huntUntil=0;S.hunts++;b
 <script>
 /* ---------- THE BLAZED ARCADE ---------- */
 let arcadeGame="menu";
-function arcadeReward(game,score,bucks){S.bucks+=bucks;addXP(Math.min(40,5+Math.floor(score/10)));
+function arcadeReward(game,score,bucks){S.bucks+=bucks;S.lifetimeEarned=(S.lifetimeEarned||0)+bucks;addXP(Math.min(40,5+Math.floor(score/10)));
  if(!S.arcade[game]||score>S.arcade[game])S.arcade[game]=score;save();hud();
  toast("🕹️ Score "+score+" — +"+bucks+" Bayou Bucks!")}
 function renderArcade(){const best=g=>S.arcade[g]?`<span class="tag gold">Best ${S.arcade[g]}</span>`:"";
@@ -615,6 +714,535 @@ window.toggleMusic=function(){if(musicOn){musicOn=false;clearInterval(musicTimer
  play();musicTimer=setInterval(play,720);render()};
 
 window.resetGame=function(b){if(b.dataset.arm){localStorage.removeItem('swamp-high-life');location.reload()}else{b.dataset.arm=1;b.textContent='⚠️ Tap again to erase everything and restart with 500 Bucks'}};
+
+/* ===== 2026-12-23 ADDITION: menu hubs, Bong Collection, Upgrades, Perks ===== */
+let hlPage=null, dispFilter="flower", munchFilter="food", stashFilter="all", perkFilter="available", selCritter="frog";
+const BONGS=[
+["croc","Crowned Emerald Croc","assets/addition/bong-croc.webp"],
+["serpent","Purple Serpent Queen","assets/addition/bong-serpent.webp"],
+["lily","Pink Lily Queen","assets/addition/bong-lily.webp"],
+["crescent","Blue Crescent Queen","assets/addition/bong-crescent.webp"],
+["venom","Queen Venom","assets/addition/bong-venom.webp"],
+["ember","Queen Ember","assets/addition/bong-ember.webp"],
+["raven","Queen Raven","assets/addition/bong-raven.webp"],
+["cypress","Blue Moon Cypress","assets/addition/bong-cypress.webp"],
+["ivy","Queen Ivy","assets/addition/bong-ivy.webp"],
+["mushroom","Pink Mushroom Glass","assets/addition/bong-mushroom.webp"]];
+const bongById=id=>BONGS.find(b=>b[0]===id)||BONGS[0];
+function scrollToId(id){const e=document.getElementById(id);if(e)e.scrollIntoView({behavior:"smooth",block:"start"})}
+function backBar(){return `<div class="hlbackbar"><button class="btn ghost sm" onclick="go('menu')">← Menu</button></div>`}
+window.openHlMenu=function(){go('menu')};
+window.hlGo=function(page){go(page)};
+function menuSection(title,cards){return `<div class="hlhub hlmenusection"><div class="hlhubhead"><div><div class="hlbrand">🌿 Highlife</div><h2 class="hltitle">${title}</h2></div></div>
+<div class="hlcards">${cards.map(c=>`<button class="hlcard" onclick="${c[1]}"><img src="${c[0]}" alt="${c[2]}"><span class="lab">${c[2]}</span></button>`).join("")}</div></div>`}
+function renderMenu(){
+ $("#app").innerHTML=`<div class="hlhub"><div class="hlhubhead"><div><div class="hlbrand">🌿 Highlife</div><h2 class="hltitle">Menu</h2></div></div>
+ <p class="sub">Menu cards live here on their own page. The extras — Upgrades, Perks, Prestige/Legacy and the Bong Collection — are each their own page too.</p>
+ ${prestigeBtnHTML("go('prestige')")}
+ <div class="grid g2" style="margin-top:14px">
+ <button class="hlpagebtn" onclick="go('upgrades')"><img src="assets/addition/icon-wrench.jpg" alt="Gold wrench"><span>🔧 Upgrades</span></button>
+ <button class="hlpagebtn" onclick="go('perks')"><img src="assets/addition/icon-serpent.jpg" alt="Purple serpent"><span>🐍 Perks</span></button>
+ <button class="hlpagebtn" onclick="go('bongs')"><img src="assets/addition/menu-stash-bongs.jpg" alt="Bongs"><span>🫙 Bong Collection</span></button>
+ <button class="hlpagebtn" onclick="go('vault')"><img src="assets/addition/perk-collector.jpg" alt="Legacy Vault"><span>🔐 Legacy Vault</span></button>
+ </div></div>`
+ +menuSection("Grow",[
+  ["assets/addition/menu-grow-myplants.jpg","go('grow')","My Plants"],
+  ["assets/addition/menu-grow-seeds.jpg","go('grow')","Seeds"],
+  ["assets/addition/menu-grow-harvest.jpg","go('grow')","Harvest"]])
+ +menuSection("Dispensary",[
+  ["assets/addition/menu-dispensary-flower.jpg","dispFilter='flower';go('shop')","Flower"],
+  ["assets/addition/menu-dispensary-prerolls.jpg","dispFilter='prerolls';go('shop')","Pre-rolls"],
+  ["assets/addition/menu-dispensary-sales.jpg","dispFilter='sales';go('shop')","Sales"]])
+ +menuSection("Munchies",[
+  ["assets/addition/menu-munchies-snacks.jpg","munchFilter='snacks';go('munchies')","Snacks"],
+  ["assets/addition/menu-munchies-desserts.jpg","munchFilter='desserts';go('munchies')","Desserts"],
+  ["assets/addition/menu-munchies-drinks.jpg","munchFilter='drinks';go('munchies')","Drinks"]])
+ +menuSection("Critters",[
+  ["assets/addition/menu-critters-mycritters.jpg","go('critters');setTimeout(()=>scrollToId('hl-crit-detail'),60)","My Critters"],
+  ["assets/addition/menu-critters-care.jpg","go('critters');setTimeout(()=>scrollToId('hl-crit-detail'),60)","Care"],
+  ["assets/addition/menu-critters-collection.jpg","go('critters');setTimeout(()=>scrollToId('hl-crit-all'),60)","Collection"]])
+ +menuSection("Arcade",[
+  ["assets/addition/menu-arcade-games.jpg","arcadeGame='menu';go('arcade');setTimeout(()=>scrollToId('hl-arc-games'),60)","Games"],
+  ["assets/addition/menu-arcade-highscores.jpg","arcadeGame='menu';go('arcade');setTimeout(()=>scrollToId('hl-arc-scores'),60)","High Scores"],
+  ["assets/addition/menu-arcade-rewards.jpg","arcadeGame='menu';go('arcade');setTimeout(()=>scrollToId('hl-arc-rewards'),60)","Rewards"]])
+ +menuSection("Stash",[
+  ["assets/addition/menu-stash-flower.jpg","stashFilter='flower';go('stash')","Flower"],
+  ["assets/addition/menu-stash-bongs.jpg","go('bongs')","Bongs"],
+  ["assets/addition/menu-stash-collectibles.jpg","stashFilter='collectibles';go('stash')","Collectibles"]])
+ +menuSection("Lounge",[
+  ["assets/addition/menu-lounge-friends.jpg","go('lounge');setTimeout(()=>scrollToId('hl-lounge-friends'),60)","Friends"],
+  ["assets/addition/menu-lounge-invites.jpg","go('lounge');setTimeout(()=>scrollToId('hl-lounge-friends'),60)","Invites"],
+  ["assets/addition/menu-lounge-featured.jpg","go('lounge');setTimeout(()=>scrollToId('hl-lounge-featured'),60)","Featured Glass"]])
+ +menuSection("Upgrades",[
+  ["assets/addition/menu-upgrades-display.jpg","go('bongs')","Display Cases"],
+  ["assets/addition/menu-upgrades-storage.jpg","go('stash')","Storage"],
+  ["assets/addition/menu-upgrades-owned.jpg","go('upgrades');setTimeout(()=>scrollToId('hl-up-owned'),60)","Owned Upgrades"]])
+ +menuSection("Perks",[
+  ["assets/addition/menu-perks-available.jpg","perkFilter='available';go('perks')","Available"],
+  ["assets/addition/menu-perks-owned.jpg","perkFilter='owned';go('perks')","Owned"],
+  ["assets/addition/menu-perks-details.jpg","perkFilter='details';go('perks')","Perk Details"]]);
+}
+/* Dispensary: wide cards, jar left, strain/stock/price/Sell right */
+window.setDispFilter=function(f){dispFilter=f;render();scrollToId("hl-disp-main")};
+function stashOfStrain(id){return S.stash.map((d,i)=>[d,i]).filter(x=>x[0].strain===id)}
+renderShop=function(){
+ const flowerCards=STRAINS.map((s,idx)=>{const locked=s.unlock&&lvl()<s.unlock;const mine=stashOfStrain(s.id);
+  const grams=mine.reduce((a,x)=>a+x[0].grams,0);
+  return `<div class="hlwide"><img class="hljar" src="assets/addition/jar-${idx%4}.jpg" alt="${s.name} branded jar">
+  <div class="hlwidebd"><span class="tag purp">${s.type}</span> <span class="tag">${s.rarity}</span>
+  <h3>${s.name}</h3><div class="muted">🧪 THC ${s.thc} · 😌 ${s.chill}<br>🍬 ${s.flavor}</div>
+  <div class="kv"><span>Seeds owned</span><b>${S.seeds[s.id]||0}</b></div>
+  <div class="kv"><span>Stock in stash</span><b>${grams?grams+" g":"0 g"}</b></div>
+  ${locked?`<p class="muted">🔒 Unlocks at Level ${s.unlock} (you're Lv ${lvl()}).</p>`:`<div class="row" style="margin-top:8px">
+  <button class="btn sm" onclick="buySeed('${s.id}')">🌰 Seed · ${seedPrice(s)}</button>
+  <button class="btn ghost sm" onclick="buyProduct('${s.id}','3.5g Baggie',${s.bag35})">🛍️ 3.5g · ${s.bag35}</button>
+  <button class="btn ghost sm" onclick="buyProduct('${s.id}','Full Jar',${s.jar})">🫙 Jar · ${s.jar}</button></div>`}
+  </div><div class="hlwidesell"><div class="muted">Stock</div><b>${grams} g</b>
+  <button class="btn gold" ${mine.length?"":"disabled"} onclick="sellStash(${mine.length?mine[0][1]:0})">Sell</button>
+  ${mine.length?`<span class="muted">${esc(mine[0][0].name)}</span>`:`<span class="muted">Grow &amp; package to sell</span>`}</div></div>`}).join("");
+ const preroll=`<div class="card"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with strain jars, baggies and blunts labeled 5 Bayou Bucks" style="border-radius:12px;aspect-ratio:16/9;object-fit:cover;width:100%">
+ <h3 style="margin-top:10px">🚬 Pre-rolls — Joint or Blunt, 5 Bayou Bucks</h3>
+ <p class="muted">Pick your strain, pick your roll. +15 XP and critters get the munchies.</p>
+ <div class="row"><select id="rollstrain">${STRAINS.map(s=>`<option value="${s.id}">${s.name}</option>`).join("")}</select>
+ <button class="btn gold" onclick="buyRoll('Joint')">Buy Joint · 5</button><button class="btn gold" onclick="buyRoll('Blunt')">Buy Blunt · 5</button></div>
+ <h3 style="margin-top:16px">🛍️ 3.5g Baggies</h3>${STRAINS.map(s=>`<div class="kv"><span><b>${s.name}</b> <span class="muted">${s.rarity}</span></span>
+ <button class="btn ghost sm" onclick="buyProduct('${s.id}','3.5g Baggie',${s.bag35})">${s.bag35} Bucks</button></div>`).join("")}</div>`;
+ const sales=`<div class="card"><h3>🧾 Sales — sell your packaged stash</h3>
+ ${S.stash.length?S.stash.map((d,i)=>{const val=stashValue(d);return `<div class="kv"><span><b>${esc(d.name)}</b><br><span class="muted">${d.kind||"Packaged harvest"} · ${d.grams}g · ${d.grade}${collectorApplies(d)?" · Collector Bonus +50%":""}</span></span>
+ <span class="row"><button class="btn sm" onclick="sellStash(${i})">Sell · ${val}</button><button class="btn purple sm" onclick="tradeStash(${i})">🔁 Trade</button></span></div>`}).join("")
+ :`<p class="muted">Nothing packaged to sell yet. Harvest, dry, cure and package in your Stash, then sell it here.</p>`}
+ <div class="kv"><span>Your balance</span><b class="price">${S.bucks} Bayou Bucks</b></div></div>`;
+ $("#app").innerHTML= `<img class="banner" src="assets/addition/dispensary-head.jpg" alt="Highlife dispensary header art">
+ <h2 class="sec" id="hl-disp-main">🏪 Dispensary</h2>
+ <p class="sub">Manage your harvest and sell premium flower. You have <b class="price">${S.bucks} Bayou Bucks</b>. Joints &amp; blunts are <b>5 Bayou Bucks</b>.</p>
+ <div class="row" style="margin-bottom:12px">${[["flower","🌿 Flower"],["prerolls","🚬 Pre-rolls"],["sales","🧾 Sales"]].map(f=>`<button class="btn ${dispFilter===f[0]?"gold":"ghost"} sm" onclick="setDispFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
+ ${dispFilter==="flower"?flowerCards:dispFilter==="prerolls"?preroll:sales}
+ <h2 class="sec">🫧 Glass &amp; Rolling Trays</h2><p class="sub">Collect glass pieces and trays for the lounge shelf.</p>
+ <div class="grid g2"><div class="card"><h3>Glass collection</h3>${GLASS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.glass[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('glass','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}</div>
+ <div class="card"><h3>Rolling trays</h3>${TRAYS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.trays[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('trays','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ <img src="assets/baggies.jpg" alt="Row of THE SWAMP 3.5g strain baggies" style="border-radius:12px;margin-top:10px;width:100%"></div></div>`;
+};
+function collectorApplies(d){if(!S.perks||!S.perks.collector)return false;const s=d.strain?strain(d.strain):null;
+ return !!(s&&["Rare","Epic","Exotic","Legendary"].includes(s.rarity))}
+function stashValue(d){let v=Math.round(d.grams*(2+d.score/14));if(collectorApplies(d))v=Math.round(v*1.5);return Math.round(v*(1+prestigePct()/100))}
+/* Munchies: Today's Special + Food/Desserts/Drinks filters */
+const MUNCH_CAT=["snacks","snacks","snacks","snacks","desserts","desserts","desserts","desserts","snacks","snacks","snacks","drinks","snacks","snacks","desserts","snacks","snacks","drinks"];
+window.setMunchFilter=function(f){munchFilter=f;render();scrollToId("hl-munch-main")};
+function todaysSpecial(){const day=Math.floor(Date.now()/864e5);return [day%18,(day*5+3)%18,(day*7+9)%18].filter((v,i,a)=>a.indexOf(v)===i).concat([1,4]).slice(0,3)}
+window.pickSpecial=function(){munchSel=todaysSpecial();render();scrollToId("hl-munch-main");toast("⭐ Today's Special loaded — hit Serve it!")};
+renderMunchies=function(){if(!customer)newCustomer();const sp=todaysSpecial();
+ const shown=ING.map((g,i)=>[g,i]).filter(x=>munchFilter==="food"||MUNCH_CAT[x[1]]===munchFilter);
+ $("#app").innerHTML= `<h2 class="sec">🍔 Midnight Munchies</h2>
+ <p class="sub">Create ridiculous food combinations and serve hungry swamp creatures. Match their craving for the biggest tips${S.perks&&S.perks.doubletips?" — <b>Double Tips active: tips pay 2×!</b>":""}. Served so far: <b>${S.served}</b></p>
+ <div class="card hlspecial"><div style="font-size:44px">⭐</div><div style="flex:1;min-width:200px"><h3>Today's Special</h3>
+ <p class="muted">${sp.map(i=>ING[i][0]+" "+ING[i][1]).join(" + ")}</p></div>
+ <button class="btn gold" onclick="pickSpecial()">Load Today's Special</button></div>
+ <div class="row" style="margin:12px 0" id="hl-munch-main">${[["food","🍔 Food"],["snacks","🍟 Snacks"],["desserts","🍩 Desserts"],["drinks","🥤 Drinks"]].map(f=>`<button class="btn ${munchFilter===f[0]?"gold":"ghost"} sm" onclick="setMunchFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
+ <div class="grid g2">
+ <div class="card" style="text-align:center"><div style="font-size:84px">${customer[0]}</div><h3>${customer[1]}</h3>
+ <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>
+ <div class="log" style="text-align:left">🧾 <b>Your creation:</b> ${munchSel.length?munchSel.map(i=>ING[i][0]+" "+ING[i][1]).join(" + "):"pick 3 ingredients →"}</div>
+ <div class="row" style="justify-content:center;margin-top:12px">
+ <button class="btn gold" ${munchSel.length===3?"":"disabled"} onclick="serveMunch()">🍽️ Serve it!</button>
+ <button class="btn ghost" onclick="munchSel=[];render()">Clear</button>
+ <button class="btn ghost" onclick="newCustomer();render()">Next creature</button></div><div id="munchmsg"></div></div>
+ <div class="card"><h3>🧺 Ingredient shelf <span class="muted">(pick 3)</span></h3><div class="row">
+ ${shown.map(x=>`<button class="btn ${munchSel.includes(x[1])?"gold":"ghost"} sm" onclick="pickIng(${x[1]})">${x[0][0]} ${x[0][1]} <span class="muted">${x[0][2]}</span></button>`).join("")}</div>
+ <h3 style="margin-top:16px">📋 Shop menu — your famous combos</h3>
+ ${S.menu.length?S.menu.map(m=>`<div class="kv"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.combo)}</span></span><span class="tag gold">sold ×${m.sold}</span></div>`).join(""):`<p class="muted">Serve a combo the creatures love and it joins the menu.</p>`}
+ </div></div>`};
+/* Critters: portrait cards + selected detail */
+const CRITTER_IMG={frog:"assets/addition/critter-frog.jpg",turtle:"assets/addition/critter-turtle.jpg",salamander:"assets/addition/critter-salamander.jpg"};
+window.selCrit=function(id){selCritter=id;render();scrollToId("hl-crit-detail")};
+window.critterBig=function(id){selCritter=id;const c=CRITTERS.find(x=>x[0]===id),p=S.critters[id];
+ openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">${c[1]} ${p?esc(p.name):c[3]} the ${c[2]}</h2>
+ ${CRITTER_IMG[id]?`<img class="big" src="${id==="frog"?"assets/addition/critter-frog-big.jpg":CRITTER_IMG[id]}" alt="${c[2]} portrait">`:`<div class="critter">${c[1]}</div>`}
+ ${p?`<p class="muted">Bond Lv ${p.bond}${p.mutation?" · 🧬 "+p.mutation:""} · Outfit: ${p.outfit}</p>
+ <div class="row"><button class="btn" onclick="closeModal();feedCritter('${id}')">🍔 Feed snack · 5</button>
+ <button class="btn gold" onclick="closeModal();hunt('${id}')">🗺️ Treasure hunt</button>
+ <button class="btn ghost" onclick="renameCritter('${id}')">🏷️ Rename</button></div>`
+ :`<p class="muted">Looking for a chill home and unlimited snacks.</p><button class="btn gold" onclick="closeModal();adopt('${id}',${c[4]})">Adopt · ${c[4]} Bucks</button>`}`)};
+renderCritters=function(){
+ if(!CRITTERS.find(c=>c[0]===selCritter))selCritter="frog";
+ const c=CRITTERS.find(x=>x[0]===selCritter),p=S.critters[selCritter];
+ const away=p&&p.huntUntil&&Date.now()<p.huntUntil;
+ $("#app").innerHTML= `<h2 class="sec">🐸 Stoner Critters</h2>
+ <p class="sub">Tap a portrait for a larger image and care buttons. Feed them snacks, dress them up, unlock mutations, send them treasure hunting.</p>
+ <div class="hlportraits">${CRITTERS.map(x=>`<button class="hlportrait ${selCritter===x[0]?"on":""}" onclick="critterBig('${x[0]}')">
+ ${CRITTER_IMG[x[0]]?`<img src="${CRITTER_IMG[x[0]]}" alt="${x[2]}">`:`<span class="hlemoji">${x[1]}</span>`}
+ <span>${S.critters[x[0]]?esc(S.critters[x[0]].name):x[2]}</span>${S.critters[x[0]]?`<span class="tag">Owned ✓</span>`:`<span class="tag gold">${x[4]} Bucks</span>`}</button>`).join("")}</div>
+ <div class="card" id="hl-crit-detail" style="margin-top:14px"><div class="hlcritdetail">
+ ${CRITTER_IMG[selCritter]?`<img src="${selCritter==="frog"?"assets/addition/critter-frog-big.jpg":CRITTER_IMG[selCritter]}" alt="${c[2]}">`:`<div class="critter">${c[1]}</div>`}
+ <div style="flex:1;min-width:220px"><h3 style="font-size:26px">${p?esc(p.name):c[3]} <span class="muted">the ${c[2]}</span></h3>
+ ${p?`${meter("🌿 Mood",p.happy,"#a3e635")}${meter("🍔 Munchies",100-p.hunger,"#f59e0b")}${meter("🌀 Vibes",p.bondXp,"#c084fc")}
+ ${meter("⭐ Bond Lv "+p.bond,p.bondXp,"#38bdf8")}
+ ${p.mutation?`<p><span class="tag purp">🧬 Mutation: ${p.mutation}</span></p>`:""}
+ ${away?`<p class="muted">🗺️ Treasure hunting… back in ${timerText(p.huntUntil)}</p><button class="btn ghost sm" onclick="render()">Check again</button>`
+ :`<button class="hlfeed" onclick="feedCritter('${selCritter}')">🌿 Feed · 5</button>
+ <div class="row" style="margin-top:10px"><button class="btn gold sm" onclick="hunt('${selCritter}')">🗺️ Treasure hunt</button>
+ ${p.huntUntil?`<button class="btn purple sm" onclick="collectHunt('${selCritter}')">🎁 Collect loot</button>`:""}
+ <select onchange="setOutfit('${selCritter}',this.value)">${OUTFITS.map(o=>`<option ${p.outfit===o?"selected":""}>${o}</option>`).join("")}</select>
+ <button class="btn ghost sm" onclick="renameCritter('${selCritter}')">🏷️ Rename</button></div>`}`
+ :`<p class="muted">Not adopted yet — looking for a chill home and unlimited snacks.</p>
+ <button class="hlfeed" onclick="adopt('${selCritter}',${c[4]})">Adopt ${c[3]} · ${c[4]} Bucks</button>`}
+ </div></div></div>
+ <h2 class="sec" id="hl-crit-all">🐾 Collection</h2>
+ <div class="grid g3">${CRITTERS.map(x=>{const q=S.critters[x[0]];
+  return `<div class="card" style="text-align:center">${CRITTER_IMG[x[0]]?`<img src="${CRITTER_IMG[x[0]]}" alt="${x[2]}" style="border-radius:12px;aspect-ratio:1;object-fit:cover;width:100%">`:`<div class="critter">${x[1]}</div>`}
+  <h3 style="margin-top:8px">${q?esc(q.name):x[3]} the ${x[2]}</h3>
+  ${q?`${meter("🍔 Fullness",q.hunger,"#f59e0b")}${meter("😌 Happiness",q.happy,"#a3e635")}
+  <div class="row" style="justify-content:center"><button class="btn sm" onclick="feedCritter('${x[0]}')">🍔 Feed · 5</button>
+  <button class="btn ghost sm" onclick="selCrit('${x[0]}')">Care</button></div>`
+  :`<p class="muted">Looking for a chill home.</p><button class="btn gold" onclick="adopt('${x[0]}',${x[4]})">Adopt · ${x[4]} Bucks</button>`}</div>`}).join("")}</div>`};
+/* Arcade high scores + rewards (menu cards live on Menu page) */
+const _renderArcade=renderArcade;
+renderArcade=function(){_renderArcade();if(arcadeGame!=="menu")return;
+ const app=$("#app");
+ const h=app.querySelector("h2.sec");if(h)h.id="hl-arc-games";
+ const names={pinball:"🌌 Psychedelic Pinball",memory:"🧠 Stoner Memory",bubble:"🫧 Bubble Pop",match:"🍔 Munchie Match",maze:"🌿 Bayou Maze",reaction:"⚡ Reaction Trip"};
+ app.insertAdjacentHTML("beforeend",`<h2 class="sec" id="hl-arc-scores">🏆 High Scores</h2>
+ <div class="card">${Object.keys(names).map(g=>`<div class="kv"><span>${names[g]}</span><b>${S.arcade[g]?"Best "+S.arcade[g]:"Not played yet"}</b></div>`).join("")}</div>
+ <h2 class="sec" id="hl-arc-rewards">🎟️ Rewards</h2>${dailyCard()}
+ <div class="card"><p class="muted">Every arcade game pays Bayou Bucks and XP for your score — chill, never punishing. Your balance: <b class="price">${S.bucks} Bayou Bucks</b>.</p></div>`);
+};
+/* Stash + Bong Collection */
+window.setStashFilter=function(f){if(f==="bongs"){go("bongs");return}stashFilter=f;render();scrollToId("hl-stash-main")};
+renderStash=function(){offline();
+ const packaged=S.stash.length?S.stash.map((d,i)=>{const val=stashValue(d);return `<div class="kv"><span><b>${esc(d.name)}</b><br><span class="muted">${d.kind||"Packaged harvest"} · ${d.grams}g · ${d.grade}${collectorApplies(d)?" · Collector Bonus +50%":""}</span></span>
+ <span class="row"><button class="btn sm" onclick="sellStash(${i})">Sell · ${val}</button><button class="btn purple sm" onclick="tradeStash(${i})">🔁 Trade</button></span></div>`}).join("")
+ :`<p class="muted">Nothing packaged yet. Your finished jars and baggies land here.</p>`;
+ const drying=`<div class="card"><h3>🌬️ Drying Rack</h3>${S.drying.length?S.drying.map((d,i)=>`<div class="kv"><span><b>${esc(d.name)}</b> · ${d.grams}g · ${d.grade}</span>
+ ${d.ready?`<button class="btn sm" onclick="toCure(${i})">🫙 Move to curing jar</button>`:`<span class="tag">Drying… ${timerText(d.until)}</span>`}</div>`).join(""):`<p class="muted">Empty. Harvest a Stage 11 plant and hang the branches here.</p>`}
+ <h3 style="margin-top:16px">🫙 Curing Jars</h3>${S.curing.length?S.curing.map((d,i)=>`<div class="kv"><span><b>${esc(d.name)}</b> · ${d.grams}g · ${d.grade}</span>
+ ${d.ready?`<button class="btn gold sm" onclick="packageJar(${i})">🏷️ Label &amp; package</button>`:`<span class="tag purp">Curing… ${timerText(d.until)}</span>`}</div>`).join(""):`<p class="muted">No jars curing.</p>`}</div>`;
+ const flower=`<div class="grid g2">${drying}<div class="card"><h3>🎒 Packaged Flower</h3>${packaged}
+ <div class="kv"><span>Seeds</span><b>${STRAINS.filter(s=>S.seeds[s.id]).map(s=>s.name+" ×"+S.seeds[s.id]).join(", ")||"none"}</b></div></div></div>`;
+ const collect=`<div class="card" style="margin-bottom:14px"><h3>👑 Legacy Vault Collectibles</h3>${VAULT.filter(v=>S.vault&&S.vault[v.id]).length?VAULT.filter(v=>S.vault&&S.vault[v.id]).map(v=>`<div class="kv"><span>${v.icon} ${v.name}</span><span class="tag gold">Owned ✓</span></div>`).join(""):`<p class="muted">None yet — earn Legacy Tokens through Prestige and spend them in the Legacy Vault.</p>`}<button class="btn gold sm" onclick="go('vault')">🔐 Open Legacy Vault</button>${S.vault&&S.vault.inventory?`<p class="muted">🎒 Permanent extra inventory space: <b>+20 slots</b></p>`:""}</div><div class="grid g2"><div class="card"><h3>🫧 Glass</h3>${GLASS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.glass[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('glass','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ <button class="btn gold" style="margin-top:10px" onclick="go('bongs')">🫙 Open Bong Collection</button></div>
+ <div class="card"><h3>🪵 Trays &amp; Decor</h3>${TRAYS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.trays[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('trays','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ ${DECOR.map(d=>`<div class="kv"><span>${d[0]} ${d[1]}</span>${S.decor[d[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyDecor('${d[1]}',${d[2]})">${d[2]} Bucks</button>`}</div>`).join("")}</div></div>`;
+ $("#app").innerHTML= `<img class="banner" src="assets/strain-inventory.jpg" alt="THE SWAMP strain inventory — strain jars, baggies, joints and blunts, and Bayou Bucks bills">
+ <h2 class="sec" id="hl-stash-main">🫙 Stash</h2>
+ <p class="sub">Harvest → drying rack → curing jars → packaged stash. Sell it or trade with swamp friends.</p>
+ <div class="row" style="margin-bottom:12px">${[["all","All Items"],["flower","🌿 Flower"],["bongs","🫙 Bong Collection"],["collectibles","✨ Collectibles"]].map(f=>`<button class="btn ${stashFilter===f[0]?"gold":"ghost"} sm" onclick="setStashFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
+ ${stashFilter==="flower"?flower:stashFilter==="collectibles"?collect:flower+`<div style="margin-top:14px">${collect}</div>`}
+ <div class="card" style="margin-top:14px"><h3>🔎 Inspect the frost</h3><div class="grid g2">
+ <img src="assets/bud-purple.jpg" alt="Purple frosty bud close-up" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%">
+ <img src="assets/bud-green.jpg" alt="Green frosty bud close-up" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%"></div>
+ <p class="muted">Milky trichomes with a few amber heads = peak harvest.</p></div>`;
+};
+window.bongBig=function(id){const b=bongById(id);
+ openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">${b[1]}</h2>
+ <div class="hlbongbig ${S.vault&&S.vault.bongskin?"hlskin":""}"><img src="${b[2]}" alt="${b[1]}"></div>
+ <p class="muted" style="text-align:center">Swamp Royalty Glass Collection ${S.featuredBong===id?"· ⭐ Your Featured Glass":""}</p>
+ <div class="row" style="justify-content:center"><button class="btn gold" onclick="setFeatured('${id}')">⭐ Set as Featured Glass</button>
+ <button class="btn ghost" onclick="closeModal();go('lounge')">🛋️ See it in the Lounge</button></div>`)};
+window.setFeatured=function(id){S.featuredBong=id;save();toast("⭐ Featured Glass: "+bongById(id)[1]);closeModal();render()};
+function renderBongs(){const feat=bongById(S.featuredBong);
+ $("#app").innerHTML=`<div class="hlbongpage">
+ <div class="hlhubhead"><div><div class="hlbrand">The Swamp • HighLife</div><h2 class="hltitle">Stash</h2></div>
+ <div class="row"><button class="btn ghost sm" onclick="go('menu')">← Menu</button><button class="hlmenu" onclick="openHlMenu()">☰ Menu</button></div></div>
+ <div class="hlfilters"><button onclick="stashFilter='all';go('stash')">All Items</button>
+ <button class="on">Bong Collection</button>
+ <button onclick="stashFilter='collectibles';go('stash')">Collectibles</button></div>
+ <p class="sub" style="text-align:center">Swamp Royalty Glass Collection — tap a bong for the full-size view and to pick your Featured Glass. Featured now: <b>${feat[1]}</b> ⭐</p>
+ <div class="hlbonggrid">${BONGS.map(b=>`<button class="hlbongtile ${S.featuredBong===b[0]?"on":""} ${S.vault&&S.vault.bongskin?"hlskin":""}" onclick="bongBig('${b[0]}')">
+ <img src="${b[2]}" alt="${b[1]}"><span class="hlnameplate">${b[1]}${S.featuredBong===b[0]?" ⭐":""}</span></button>`).join("")}</div>
+ <img src="assets/addition/bongs-footer.jpg" alt="" style="width:100%;border-radius:14px;margin-top:14px">
+ </div>`}
+/* Lounge: banner, friends online, invites, featured glass */
+window.inviteFriend=function(name){addXP(5);save();toast("✉️ Invite sent to "+name+" — see you in the Lounge!");hud()};
+renderLounge=function(){const today=new Date().toDateString();const feat=bongById(S.featuredBong);
+ $("#app").innerHTML= `<div class="hlprofile ${S.vault&&S.vault.royalframe?"hlroyalframe":""}"><img src="${S.vault&&S.vault.queenart?"assets/addition/bong-raven.webp":"assets/addition/lounge-friends-art.jpg"}" alt="${S.vault&&S.vault.queenart?"Exclusive Swamp Queen profile artwork":"Swamp friends in the lounge"}">
+ <div><h2 class="sec" style="margin:0">🛋️ Smoke Shack Lounge</h2>
+ <p class="muted">⭐ Lv ${lvl()} · ${S.bucks} Bayou Bucks · 🔥 ${S.streak}-day streak · 🌾 ${S.harvests} harvests · Best ${S.best}g</p>${S.prestige?`<p><span class="tag gold">👑 Prestige ${ROMAN[S.prestige]} · ${PRESTIGE_RANKS[S.prestige-1].name}</span></p>`:""}${S.vault&&S.vault.royalframe?`<p><span class="tag gold">👑 Royal profile frame</span></p>`:""}${S.vault&&S.vault.queenart?`<p><span class="tag purp">👸 Exclusive Swamp Queen profile artwork</span></p>`:""}</div></div>
+ <div class="grid g2">
+ <div class="card" id="hl-lounge-friends"><h3>🟢 Friends Online</h3>
+ ${FRIENDS.map(f=>`<div class="kv"><span>🟢 ${f[0]} <b>${f[1]}</b><br><span class="muted">Growing ${f[2]} · Best: ${f[3]}</span></span>
+ <span class="row"><button class="btn gold sm" onclick="inviteFriend('${f[1]}')">✉️ Invite</button>
+ <button class="btn ghost sm" onclick="visitFriend('${f[1]}')">👀 Visit</button>
+ <button class="btn ghost sm" onclick="giftSeed('${f[1]}')">🎁 Gift seed</button></span></div>`).join("")}
+ <div class="row" style="margin-top:10px">
+ <button class="btn sm" ${S.friendWaterDay===today?"disabled":""} onclick="friendWater()">${S.friendWaterDay===today?"💧 Friends watered today ✓":"💧 Water a friend's plants (daily)"}</button>
+ <button class="btn purple sm" onclick="enterComp()">🏆 Enter grow competition</button></div>
+ <h3 style="margin-top:16px">🏆 Best harvests (friendly board)</h3>
+ ${[...FRIENDS.map(f=>[f[1],parseInt(f[3].split("·")[1])]),["You",S.best]].sort((a,b)=>b[1]-a[1]).map((r,i)=>`<div class="kv"><span>${i+1}. ${r[0]}</span><b>${r[1]}g</b></div>`).join("")}
+ <h3 style="margin-top:16px">📝 Leave a note on the shack wall</h3>
+ <div class="row"><input type="text" id="note" maxlength="90" placeholder="Say something chill…" style="flex:1;min-width:180px">
+ <button class="btn sm" onclick="leaveNote()">📌 Pin it</button></div>
+ <div class="log" style="margin-top:10px">${S.notes.length?S.notes.slice().reverse().map(n=>"📌 "+esc(n)).join("<br>"):"The wall is blank. Pin the first note."}</div></div>
+ <div>
+ <div class="card hlfeatured" id="hl-lounge-featured"><h3>⭐ Featured Glass</h3>
+ <button class="hlbongtile on ${S.vault&&S.vault.bongskin?"hlskin":""}" style="width:min(300px,100%);margin:auto" onclick="bongBig('${feat[0]}')">
+ <img src="${feat[2]}" alt="${feat[1]}"><span class="hlnameplate">${feat[1]} ⭐</span></button>
+ <p class="muted" style="text-align:center">Your favorite bong from the Swamp Royalty Glass Collection.</p>
+ <div class="row" style="justify-content:center"><button class="btn gold" onclick="go('bongs')">🫙 Pick a different bong</button></div></div>
+ <div class="card" style="margin-top:14px"><h3>🎵 Music lounge</h3><p class="muted">A slow swamp groove, generated live. Kick back.</p>
+ <button class="btn purple" onclick="toggleMusic()">${musicOn?"⏸️ Stop the groove":"▶️ Play swamp groove"}</button>
+ <h3 style="margin-top:16px">🎣 Swamp fishing</h3><p class="muted">Cast into the bayou. Something always bites eventually.</p>
+ <button class="btn" onclick="fish()">🎣 Cast a line</button> <span id="fishmsg" class="muted"></span>
+ <h3 style="margin-top:16px">🫧 Glass blowing</h3><p class="muted">Tap BLOW when the heat needle is in the green to shape a piece for the shelf.</p>
+ <div class="meter" style="height:18px;position:relative;background:linear-gradient(90deg,#7a2a2a 0 35%,#4c8a12 35% 65%,#7a2a2a 65%)"><i id="needle" style="width:4px;background:#fff;position:absolute;left:0"></i></div>
+ <button class="btn gold" onclick="blowGlass()">🫧 BLOW!</button> <span id="glassmsg" class="muted"></span></div>
+ <div class="card" style="margin-top:14px"><h3>🔦 Late-night scavenger hunt</h3>
+ <p class="muted">Three hidden treasures are tucked into the dispensary shelf. Tap around the picture to find them.</p>
+ <div class="hotspot"><img src="assets/dispensary-shelf.jpg" alt="Dispensary shelf with jars, baggies and blunts — hidden treasures tucked in" style="border-radius:12px;width:100%">
+ ${[[12,18],[55,62],[86,30]].map((p,i)=>`<button style="left:${p[0]}%;top:${p[1]}%" aria-label="Search spot ${i+1}" onclick="findTreasure(${i},this)"></button>`).join("")}</div>
+ <p class="muted" id="huntmsg">Found: <b id="huntcount">0</b>/3 tonight</p></div>
+ </div></div>
+ <div class="card" style="margin-top:14px"><h3>⚙️ Your save</h3>
+ <p class="muted">Progress saves automatically — plants keep growing between visits.</p>
+ <button class="btn ghost sm" onclick="resetGame(this)">↺ Reset game</button></div>`;
+ startNeedle()};
+/* Upgrades page */
+function renderUpgrades(){const cur=TIERS[S.tier],next=TIERS[S.tier+1];
+ const owned=[cur.name+" (grow area)",...DECOR.filter(d=>S.decor[d[1]]).map(d=>d[0]+" "+d[1]),
+  ...GLASS.filter(g=>S.glass[g[1]]).map(g=>g[0]+" "+g[1]),...TRAYS.filter(g=>S.trays[g[1]]).map(g=>g[0]+" "+g[1])];
+ $("#app").innerHTML=backBar()+ `<div class="hlpagehead"><img src="assets/addition/icon-wrench.jpg" alt="Gold wrench"><div>
+ <h2 class="sec" style="margin:0">🔧 Upgrades</h2><p class="sub">Your current setup beside the next version — what improves and the price in Bayou Bucks. Balance: <b class="price">${S.bucks}</b></p></div></div>
+ <div class="card"><h3>🏡 Grow Area</h3><div class="hlversus">
+ <div class="hlver"><span class="tag">Current</span><img src="assets/stage-08.jpg" alt="Current grow area"><b>${cur.name}</b><span class="muted">${cur.beds} bed(s)</span></div>
+ <div class="hlarrow">➜</div>
+ ${next?`<div class="hlver"><span class="tag gold">Next</span><img src="assets/stage-11.jpg" alt="Next grow area"><b>${next.name}</b>
+ <span class="muted">${next.beds} beds — ${next.beds-cur.beds} more bed(s) to grow in</span>
+ <button class="btn gold" onclick="upgradeTier()">Upgrade · ${next.cost} Bayou Bucks</button></div>`
+ :`<div class="hlver"><span class="tag gold">Top tier</span><b>Estate living. 🐊👑</b><span class="muted">No bigger grow plot — you own the swamp.</span></div>`}
+ </div>
+ ${TIERS.map((t,i)=>`<div class="kv"><span>${i<S.tier?"✓":i===S.tier?"⭐":"🔒"} ${t.name} <span class="muted">(${t.beds} beds)</span></span><b>${i<=S.tier?"Owned":t.cost+" Bucks"}</b></div>`).join("")}</div>
+ <div class="grid g2" style="margin-top:14px">
+ <div class="card"><h3>🎨 Decor</h3>${DECOR.map(d=>`<div class="kv"><span>${d[0]} ${d[1]}</span>${S.decor[d[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyDecor('${d[1]}',${d[2]})">${d[2]} Bucks</button>`}</div>`).join("")}</div>
+ <div class="card"><h3>🫧 Glass &amp; Trays</h3>${GLASS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.glass[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('glass','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ ${TRAYS.map(g=>`<div class="kv"><span>${g[0]} ${g[1]}</span>${S.trays[g[1]]?`<span class="tag">Owned ✓</span>`:`<button class="btn ghost sm" onclick="buyCollect('trays','${g[1]}',${g[2]})">${g[2]} Bucks</button>`}</div>`).join("")}
+ <button class="btn gold" style="margin-top:10px" onclick="go('bongs')">🫙 Display Cases — Bong Collection</button>
+ <button class="btn ghost" style="margin-top:10px" onclick="go('stash')">🎒 Storage — Stash</button></div></div>
+ <div class="card" id="hl-up-owned" style="margin-top:14px"><h3>✅ Owned Upgrades</h3>
+ <div class="row">${owned.map(o=>`<span class="tag">${o}</span>`).join("")}</div></div>`;
+}
+/* Perks page */
+const PERKS=[
+{id:"doubletips",name:"Double Tips",img:"assets/addition/perk-doubletips.jpg",price:2500,
+ desc:"Earn 2× the tips from all customer sales.",
+ when:"Activates every time you serve a customer in Midnight Munchies — the craving-match tip part of your pay is doubled."},
+{id:"collector",name:"Collector Bonus",img:"assets/addition/perk-collector.jpg",price:7500,
+ desc:"Get +50% value from rare strains, vintage packs, and collectibles.",
+ when:"Activates when you sell packaged Rare, Epic, Exotic or Legendary strain flower in the Dispensary or Stash — sale value is raised by 50%."}];
+window.setPerkFilter=function(f){perkFilter=f;render();scrollToId("hl-perk-main")};
+window.buyPerk=function(id){const p=PERKS.find(x=>x.id===id);if(S.perks[id])return toast(p.name+" already owned ✓");
+ if(S.bucks<p.price)return toast("Need "+p.price+" Bayou Bucks for "+p.name+".");
+ S.bucks-=p.price;S.perks[id]=true;addXP(50);save();toast("🐍 Perk unlocked: "+p.name+"!");render()};
+function renderPerks(){
+ const shown=PERKS.filter(p=>perkFilter==="details"||(perkFilter==="owned"?S.perks[p.id]:!S.perks[p.id]));
+ $("#app").innerHTML=backBar()+ `<div class="hlpagehead"><img src="assets/addition/icon-serpent.jpg" alt="Purple serpent" style="border-radius:18px"><div>
+ <h2 class="sec" style="margin:0">🐍 Perks</h2><p class="sub">Permanent abilities that boost your Highlife hustle. Balance: <b class="price">${S.bucks} Bayou Bucks</b></p></div></div>
+ <div class="row" style="margin-bottom:12px" id="hl-perk-main">${[["available","Available"],["owned","Owned"],["details","Perk Details"]].map(f=>`<button class="btn ${perkFilter===f[0]?"gold":"ghost"} sm" onclick="setPerkFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
+ ${shown.length?shown.map(p=>`<div class="hlwide"><img class="hljar" src="${p.img}" alt="${p.name}">
+ <div class="hlwidebd"><h3>${p.name}</h3><p class="muted">${p.desc}</p>
+ <p class="muted"><b>When it activates:</b> ${p.when}</p></div>
+ <div class="hlwidesell">${S.perks[p.id]?`<span class="tag" style="font-size:15px;padding:8px 14px">✓ Owned</span>`
+ :`<button class="btn gold" onclick="buyPerk('${p.id}')">🔓 Unlock · 🌿 ${p.price.toLocaleString()}</button>`}</div></div>`).join("")
+ :`<div class="card"><p class="muted">${perkFilter==="owned"?"No perks owned yet — unlock one under Available.":"Every perk is owned. Swamp royalty. 👑"}</p></div>`}`;
+}
+
+/* ===== Prestige / Legacy: HIGHER THAN HELL PRESTIGE MODE ===== */
+const ROMAN=["","I","II","III","IV","V","VI","VII","VIII","IX","X"];
+const PRESTIGE_RANKS=[
+{name:"Bayou Beginner",level:10},{name:"Marsh Stoner",level:20},{name:"Cypress Chronic",level:30},
+{name:"Higher Society",level:40},{name:"Beyond Baked",level:50},{name:"The Voodoo Syndicate",level:60},
+{name:"Blazed & Untouchable",level:70},{name:"The 420 Underground",level:80},{name:"Built Different",level:90},
+{name:"HIGHER THAN HELL",level:100}];
+function prestigePct(){return (S.prestige||0)*5}
+function prestigeBtnHTML(onclick){
+ const p=S.prestige||0;
+ const ev=p>=10?"ev4":p>=7?"ev3":p>=4?"ev2":p>=1?"ev1":"";
+ return `<button class="hlprestigebtn ${ev}" onclick="${onclick||"closeModal();go('prestige')"}">
+ ${p?`<span class="pbadge">👑 Prestige ${ROMAN[p]}</span>`:""}
+ <img src="assets/addition/prestige-leaf.webp" alt="Black outlined cannabis leaf">
+ <span class="hth">HIGHER THAN HELL</span>
+ <span class="pm">PRESTIGE MODE</span>
+ <span class="tagline">New rank. New privileges. Zero resets.</span>
+ <span class="pips">${p?"👑".repeat(p):"🌿 Claim Prestige I at Level 10"}</span>
+ </button>`;
+}
+window.claimPrestige=function(){
+ const p=S.prestige||0;
+ if(p>=10)return toast("👑 Prestige X reached — Legacy Challenges are unlocked below!");
+ const next=PRESTIGE_RANKS[p];
+ if(lvl()<next.level)return toast("🔒 Claim Prestige "+ROMAN[p+1]+" at Level "+next.level+" — you're Level "+lvl()+".");
+ S.prestige=p+1;S.legacyTokens=(S.legacyTokens||0)+100;addXP(100);save();
+ toast("👑 Prestige "+ROMAN[S.prestige]+" — "+next.name+"! +100 Legacy Tokens. Zero resets: level, money, plants and stash all kept.");
+ render();scrollToId("hl-legacy-top");
+};
+const VAULT=[
+{id:"royalframe",icon:"👑",name:"Royal profile frame",price:50,img:"assets/addition/lounge-friends-art.jpg",
+ effect:"Shows as a gold royal frame around your Lounge profile, with a Royal profile frame badge."},
+{id:"bongskin",icon:"🌈",name:"Psychedelic bong skin",price:75,img:"assets/addition/bong-venom.webp",
+ effect:"Psychedelic purple frame on every Bong Collection tile, the full-size bong view, and your Featured Glass in the Lounge."},
+{id:"trophy",icon:"🏆",name:"Golden Gator trophy",price:100,img:"assets/addition/menu-arcade-highscores.jpg",
+ effect:"Displayed in your Legacy Hall of Fame and in Stash Collectibles."},
+{id:"serpentcoll",icon:"🐍",name:"Voodoo Serpent collection",price:150,img:"assets/addition/icon-serpent.jpg",
+ effect:"Displayed in your Legacy Hall of Fame and in Stash Collectibles."},
+{id:"inventory",icon:"🎒",name:"Permanent extra inventory space",price:200,img:"assets/addition/menu-upgrades-storage.jpg",
+ effect:"+20 permanent extra inventory slots, shown in your Stash. Your stash was never capped, so nothing you own is ever blocked or removed."},
+{id:"autocollect",icon:"🤖",name:"Automatic in-game collection perk",price:250,img:"assets/addition/menu-arcade-rewards.jpg",
+ effect:"Automatically claims your Daily Swamp Drop (75 Bayou Bucks + a seed + 20 XP) once per day on load — no Grow changes, nothing to tap."},
+{id:"queenart",icon:"👸",name:"Exclusive Swamp Queen profile artwork",price:300,img:"assets/addition/bong-raven.webp",
+ effect:"Shows as your Lounge profile artwork, with an Exclusive Swamp Queen badge, and in your Legacy Hall of Fame."},
+{id:"diamond",icon:"💎",name:"Diamond HighLife collection",price:500,img:"assets/addition/bong-croc.webp",
+ effect:"Displayed in your Legacy Hall of Fame and in Stash Collectibles."}];
+window.buyVault=function(id){
+ const v=VAULT.find(x=>x.id===id);if(!v)return;
+ if(S.vault&&S.vault[id])return toast(v.icon+" "+v.name+" already owned ✓");
+ if((S.legacyTokens||0)<v.price)return toast("🔒 Need "+v.price+" Legacy Tokens for "+v.name+" — you have "+(S.legacyTokens||0)+". Claim Prestige ranks to earn more.");
+ S.legacyTokens-=v.price;if(!S.vault)S.vault={};S.vault[id]=true;save();
+ toast("🔐 Legacy Vault: "+v.name+" unlocked!");render();
+};
+function autoCollect(announce){
+ if(!S||!S.vault||!S.vault.autocollect)return 0;
+ const today=new Date().toDateString();
+ if(S.lastClaim===today)return 0;
+ S.lastClaim=today;S.bucks+=75;S.lifetimeEarned=(S.lifetimeEarned||0)+75;
+ const pool=STRAINS.filter(s=>!s.unlock||lvl()>=s.unlock);
+ const s=pool[Math.floor(Math.random()*pool.length)];
+ S.seeds[s.id]=(S.seeds[s.id]||0)+1;addXP(20);save();
+ const msg="🤖 Automatic collection: Daily Swamp Drop claimed — +75 Bayou Bucks and a "+s.name+" seed!";
+ if(announce)setTimeout(()=>toast(msg),300);else toast(msg);
+ return 1;
+}
+const CHALLENGES=[
+{id:"harvests",icon:"🌾",name:"Harvest Legend",desc:"Complete 100 harvests",target:100,stars:3,get:()=>S.harvests||0},
+{id:"served",icon:"🍔",name:"Munchie Master",desc:"Serve 200 Midnight Munchies customers",target:200,stars:3,get:()=>S.served||0},
+{id:"sales",icon:"💵",name:"Dispensary Royalty",desc:"Sell 100 packaged items",target:100,stars:3,get:()=>S.sales||0},
+{id:"crittercare",icon:"🐸",name:"Critter Keeper",desc:"Feed critters 100 snacks",target:100,stars:2,get:()=>S.critterCare||0},
+{id:"critterbond",icon:"💚",name:"Bonded in the Bayou",desc:"Reach 20 total critter bond levels",target:20,stars:2,get:()=>Object.values(S.critters||{}).reduce((a,c)=>a+(c.bond||0),0)},
+{id:"arcade",icon:"🕹️",name:"Blazed Arcade Sweep",desc:"Set a best score in all 6 arcade games",target:6,stars:2,get:()=>Object.keys(S.arcade||{}).length},
+{id:"hunts",icon:"🗺️",name:"Treasure Hunter",desc:"Complete 25 critter treasure hunts",target:25,stars:2,get:()=>S.hunts||0},
+{id:"earnings",icon:"👑",name:"Swamp Fortune",desc:"Earn 50,000 Bayou Bucks lifetime (tracked)",target:50000,stars:5,get:()=>S.lifetimeEarned||0}];
+window.claimChallenge=function(id){
+ const c=CHALLENGES.find(x=>x.id===id);if(!c)return;
+ if((S.prestige||0)<10)return toast("🔒 Legacy Challenges unlock after Prestige X.");
+ if(S.challengesClaimed&&S.challengesClaimed[id])return toast("⭐ "+c.name+" already claimed ✓");
+ if(c.get()<c.target)return toast("⭐ "+c.name+": "+c.get()+" / "+c.target+" — keep going, no restarting.");
+ if(!S.challengesClaimed)S.challengesClaimed={};
+ S.challengesClaimed[id]=true;S.legacyStars=(S.legacyStars||0)+c.stars;save();
+ toast("⭐ Legacy Challenge complete: "+c.name+"! +"+c.stars+" Legacy Stars.");render();scrollToId("hl-legacy-challenges");
+};
+function legacyRanksHTML(){
+ const p=S.prestige||0;
+ return `<div class="card" id="hl-legacy-ranks" style="margin-top:14px"><h3>👑 Prestige Ranks</h3>
+ <p class="muted">Claim in order at each level. Every rank: <b>+100 Legacy Tokens</b> and a permanent <b>+5% earnings bonus</b>. Zero resets — ever.</p>
+ ${PRESTIGE_RANKS.map((r,i)=>{const state=i<p?"✓ Unlocked":i===p?(lvl()>=r.level?"⭐ Ready to claim":"🔒 Next"):"🔒 Locked";
+  return `<div class="kv"><span>${i<p?"👑":"🔒"} <b>Prestige ${ROMAN[i+1]} — ${r.name}</b><br><span class="muted">Level ${r.level} · +100 Legacy Tokens · +${(i+1)*5}% total earnings bonus</span></span><span class="tag ${i<p?"gold":i===p?"":"purp"}">${state}</span></div>`}).join("")}</div>`;
+}
+function legacyBonusesHTML(){
+ const p=S.prestige||0;
+ return `<div class="card" id="hl-legacy-bonuses" style="margin-top:14px"><h3>✨ Active Bonuses</h3>
+ ${p?`<div class="kv"><span>👑 <b>Prestige earnings bonus +${prestigePct()}%</b><br><span class="muted"><b>When it activates:</b> on every Dispensary/Stash flower sale (full sale value, stacks with Collector Bonus) and on the craving-match tip in Midnight Munchies (stacks with Double Tips). Permanent, +5% per prestige rank, zero resets.</span></span><span class="tag gold">Active</span></div>`
+ :`<p class="muted">No prestige bonus yet. Claim Prestige I at Level 10 for a permanent +5% earnings bonus.</p>`}
+ ${S.vault&&S.vault.autocollect?`<div class="kv"><span>🤖 <b>Automatic collection</b><br><span class="muted"><b>When it activates:</b> on load, once per day — your Daily Swamp Drop (75 Bayou Bucks + a seed + 20 XP) is claimed automatically. It does not touch Grow.</span></span><span class="tag gold">Active</span></div>`:""}
+ ${S.vault&&S.vault.inventory?`<div class="kv"><span>🎒 <b>Permanent extra inventory space +20 slots</b><br><span class="muted">Always active in your Stash.</span></span><span class="tag gold">Active</span></div>`:""}
+ </div>`;
+}
+function legacyChallengesHTML(){
+ const p=S.prestige||0;
+ if(p<10)return `<div class="card" id="hl-legacy-challenges" style="margin-top:14px"><h3>⭐ Legacy Challenges</h3>
+ <p class="muted">🔒 After reaching <b>Prestige X</b>, additional challenges unlock and earn <b>Legacy Stars</b> — something for longtime players to work toward, without ever restarting. You're at Prestige ${p?ROMAN[p]:"—"} of X.</p></div>`;
+ const done=CHALLENGES.filter(c=>S.challengesClaimed&&S.challengesClaimed[c.id]).length;
+ return `<div class="card" id="hl-legacy-challenges" style="margin-top:14px"><h3>⭐ Legacy Challenges</h3>
+ <p class="muted">Prestige X unlocked these. Earn <b>Legacy Stars</b> — no restarting, ever. Stars: <b>⭐ ${S.legacyStars||0}</b> · Completed ${done}/${CHALLENGES.length}</p>
+ ${CHALLENGES.map(c=>{const v=Math.min(c.get(),c.target),claimed=S.challengesClaimed&&S.challengesClaimed[c.id];
+  return `<div style="margin-bottom:12px"><div class="kv" style="border:0"><span>${c.icon} <b>${c.name}</b><br><span class="muted">${c.desc} · ${c.get().toLocaleString()} / ${c.target.toLocaleString()}</span></span>
+  ${claimed?`<span class="tag gold">⭐ Claimed +${c.stars}</span>`:`<button class="btn gold sm" ${c.get()>=c.target?"":"disabled"} onclick="claimChallenge('${c.id}')">Claim ⭐ ${c.stars}</button>`}</div>
+  <div class="hlprog"><i style="width:${Math.round(v/c.target*100)}%"></i></div></div>`}).join("")}</div>`;
+}
+function legacyHallHTML(){
+ const p=S.prestige||0,feat=bongById(S.featuredBong);
+ const owned=VAULT.filter(v=>S.vault&&S.vault[v.id]);
+ const done=CHALLENGES.filter(c=>S.challengesClaimed&&S.challengesClaimed[c.id]);
+ return `<div class="card" id="hl-legacy-hall" style="margin-top:14px;text-align:center"><h3>🏆 Legacy Hall of Fame</h3>
+ <div class="hlcrowns">${p?"👑".repeat(p):"—"}</div>
+ <p class="muted">${p?"Prestige "+ROMAN[p]+" · "+PRESTIGE_RANKS[p-1].name:"No prestige crowns yet — claim Prestige I at Level 10."}</p>
+ <div class="grid g2" style="text-align:left">
+ <div>
+ <div class="kv"><span>⭐ Level</span><b>${lvl()}</b></div>
+ <div class="kv"><span>🪙 Legacy Tokens</span><b>${S.legacyTokens||0}</b></div>
+ <div class="kv"><span>⭐ Legacy Stars</span><b>${S.legacyStars||0}</b></div>
+ <div class="kv"><span>💵 Lifetime earnings (tracked)</span><b>${(S.lifetimeEarned||0).toLocaleString()} Bayou Bucks</b></div>
+ <p class="muted">Tracked from sales, munchies and arcade since the Legacy update; older saves were seeded from balance above the 500 starter.</p>
+ <div class="kv"><span>🌾 Harvests</span><b>${S.harvests||0} · Best ${S.best||0}g</b></div>
+ <div class="kv"><span>⭐ Challenges completed</span><b>${done.length}/${CHALLENGES.length}${done.length?" — "+done.map(c=>c.name).join(", "):""}</b></div>
+ </div>
+ <div>
+ <h3>✨ Rare collectibles</h3>
+ ${owned.length?owned.map(v=>`<div class="kv"><span>${v.icon} ${v.name}</span><span class="tag gold">Owned ✓</span></div>`).join(""):`<p class="muted">No Legacy Vault collectibles yet.</p>`}
+ <button class="hlbongtile on ${S.vault&&S.vault.bongskin?"hlskin":""}" style="width:min(240px,100%);margin:10px auto" onclick="bongBig('${feat[0]}')">
+ <img src="${feat[2]}" alt="${feat[1]}" style="height:190px"><span class="hlnameplate">⭐ Featured Glass: ${feat[1]}</span></button>
+ </div></div></div>`;
+}
+function renderPrestige(){
+ const p=S.prestige||0,next=p<10?PRESTIGE_RANKS[p]:null;
+ const curName=p?PRESTIGE_RANKS[p-1].name:"Unranked";
+ const pct=next?Math.min(100,Math.round(lvl()/next.level*100)):100;
+ const ready=next&&lvl()>=next.level;
+ $("#app").innerHTML=backBar()+`
+ <div id="hl-legacy-top">${prestigeBtnHTML("scrollToId('hl-legacy-claim')")}</div>
+ <div class="hllegacy" style="margin-top:14px">
+ <div class="crown">👑</div>
+ <h2>THE HIGHLIFE LEGACY</h2>
+ <p class="rise">Rise through the ranks of the swamp</p>
+ <img src="assets/addition/icon-serpent.jpg" alt="Voodoo serpent" style="width:110px;height:86px;object-fit:cover;border-radius:14px;margin:0 auto 12px;border:2px solid #8a6d2f">
+ <div class="cur">YOUR CURRENT PRESTIGE</div>
+ <div class="roman">${p?ROMAN[p]:"—"}</div>
+ <div class="rankname">${curName}</div>
+ <p class="nextrank">${next?"Next rank: "+next.name:"Top rank reached — HIGHER THAN HELL 👑"}</p>
+ <div class="mlab"><span>Level ${lvl()}</span><span>${next?"Level "+next.level:"Level 100 ✓"}</span></div>
+ <div class="hlprog"><i style="width:${pct}%"></i></div>
+ <div class="hlstatgrid">
+ <div class="hlstat"><div class="ic">🪙</div><div class="num">${S.legacyTokens||0}</div><div class="lab">Legacy Tokens</div></div>
+ <div class="hlstat"><div class="ic">🛡️</div><div class="num green">${p} / 10</div><div class="lab">Ranks unlocked</div></div>
+ </div>
+ <div class="hlstatgrid">
+ <div class="hlstat"><div class="ic">⭐</div><div class="num">${S.legacyStars||0}</div><div class="lab">Legacy Stars</div></div>
+ <div class="hlstat"><div class="ic">✨</div><div class="num green">+${prestigePct()}%</div><div class="lab">Earnings bonus</div></div>
+ </div>
+ <button class="hlclaim ${ready?"ready":""}" id="hl-legacy-claim" ${next&&!ready?"disabled":""} onclick="${next?"claimPrestige()":"scrollToId('hl-legacy-challenges')"}">
+ ${next?"Claim Prestige "+ROMAN[p+1]+" at Level "+next.level+(ready?" 👑":" — you're Level "+lvl()):"⭐ Prestige X reached — Legacy Challenges unlocked"}</button>
+ <p class="muted" style="margin-top:10px">New rank. New privileges. <b>Zero resets</b> — claiming prestige never resets your level, money, plants, stash or anything you own.</p>
+ <div class="hlleggrid">
+ <button class="hllegcard" onclick="go('vault')"><span class="ic">🔐</span>Legacy Vault</button>
+ <button class="hllegcard" onclick="scrollToId('hl-legacy-ranks')"><span class="ic">👑</span>Prestige Ranks</button>
+ <button class="hllegcard" onclick="scrollToId('hl-legacy-bonuses')"><span class="ic">✨</span>Active Bonuses</button>
+ <button class="hllegcard" onclick="scrollToId('hl-legacy-hall')"><span class="ic">🏆</span>Legacy Hall</button>
+ </div></div>
+ ${legacyRanksHTML()}${legacyBonusesHTML()}${legacyChallengesHTML()}${legacyHallHTML()}
+ <img src="assets/addition/bongs-footer.jpg" alt="" style="width:100%;border-radius:14px;margin-top:14px">`;
+}
+function renderVault(){
+ $("#app").innerHTML=`
+ <div class="hllegacy">
+ <div class="crown">🔐</div>
+ <h2>LEGACY VAULT</h2>
+ <p class="rise">Spend Legacy Tokens on exclusive rewards. Owned stays owned — zero resets.</p>
+ <div class="hlstatgrid">
+ <div class="hlstat"><div class="ic">🪙</div><div class="num">${S.legacyTokens||0}</div><div class="lab">Legacy Tokens</div></div>
+ <div class="hlstat"><div class="ic">👑</div><div class="num green">${S.prestige||0} / 10</div><div class="lab">Ranks unlocked</div></div>
+ </div>
+ <div class="row" style="justify-content:center"><button class="btn gold" onclick="go('prestige')">👑 Back to Prestige</button>
+ <button class="hlmenu" onclick="openHlMenu()">☰ Menu</button></div>
+ </div>
+ <div class="hlvaultgrid" style="margin-top:14px">
+ ${VAULT.map(v=>{const owned=S.vault&&S.vault[v.id];
+  return `<div class="hlvaultitem ${owned?"owned":""}">
+  ${v.img?`<img src="${v.img}" alt="${v.name}">`:`<div class="ic">${v.icon}</div>`}
+  <h3>${v.icon} ${v.name}</h3>
+  <p class="muted">${v.effect}</p>
+  ${owned?`<span class="tag gold" style="font-size:15px;padding:8px 14px">✓ Owned</span>`
+   :`<button class="btn gold" onclick="buyVault('${v.id}')">🔐 Unlock · 🪙 ${v.price} Legacy Tokens</button>`}
+  </div>`}).join("")}
+ </div>
+ <p class="muted" style="margin-top:12px">Earn Legacy Tokens by claiming Prestige ranks (+100 per rank, Prestige I at Level 10 up to Prestige X at Level 100).</p>`;
+}
+
+
 load();render();
 </script>
 
@@ -641,7 +1269,7 @@ load();render();
       .then(function(r){return r.json()})
       .then(function(out){
         if(out && out.ok && typeof out.balance === "number"){
-          function(b){ if(typeof S!=="undefined" && S && S.bucks !== b){ S.bucks = b; if(typeof hud==="function") hud(); } }(out.balance);
+          (function(b){ if(typeof S!=="undefined" && S && S.bucks !== b){ S.bucks = b; if(typeof hud==="function") hud(); } })(out.balance);
           if(out.capped) banner("Daily game winnings cap reached - balance synced: "+out.balance+" Swamp Bucks");
         }
       }).catch(function(){});
@@ -654,7 +1282,7 @@ load();render();
     .then(function(r){return r.json()})
     .then(function(out){
       if(!out || !out.ok){ banner("Play link expired - run the command again in Discord"); return; }
-      function(out){
+      (function(out){
         if(out.state && typeof out.state === "object"){
           try{ localStorage.setItem("swamp-high-life", JSON.stringify(out.state)); }catch(e){}
           if(!sessionStorage.getItem("hl-synced")){ sessionStorage.setItem("hl-synced","1"); location.reload(); return; }
@@ -663,7 +1291,7 @@ load();render();
         var origSave = (typeof save==="function") ? save : null;
         window.save = function(){ if(origSave) origSave(); if(typeof S!=="undefined" && S) window.__swampSync(S); };
         if(typeof S!=="undefined" && S) window.__swampSync(S);
-      }(out);
+      })(out);
       banner("🐊 Swamp Bucks synced: "+out.balance+(out.starter?" (+"+out.starter+" starter)":""));
     }).catch(function(){});
 })();
