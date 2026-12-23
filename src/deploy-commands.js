@@ -209,7 +209,7 @@ function buildCommands() {
   new SlashCommandBuilder().setName('highlifeplay').setDescription('Play THE SWAMP: HIGH LIFE - your Bayou Bucks are your Swamp Bucks'),
   new SlashCommandBuilder().setName('tastelink').setDescription('Get a one-time code to link your Discord to The Bayou Aftertaste'),
   new SlashCommandBuilder().setName('playbayouaftertaste').setDescription('Play The Bayou Aftertaste mushroom shop - your Bayou Bucks are your Swamp Bucks'),
-  new SlashCommandBuilder().setName('pubgameplay').setDescription('Play The Drowned Gator swamp pub game (18+) - your pub Bucks are your Swamp Bucks'),
+  new SlashCommandBuilder().setName('pubgameplay').setDescription('Play Bayou Booze Cruze (18+) - your Swamp Bucks are your server Swamp Bucks, no caps'),
   new SlashCommandBuilder().setName('boosterwall').setDescription('Royalty Wall: every active booster earns a plaque')
     .addSubcommand(s => s.setName('setup').setDescription('Admin: set the booster-wall channel and build the wall')
       .addChannelOption(o => o.setName('channel').setDescription('The booster-wall channel (default: this channel)')))

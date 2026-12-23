@@ -3,7 +3,7 @@
  * THE SWAMP games inside the Crocodile King.
  *
  * /highlifeplay  -> THE SWAMP: HIGH LIFE (grow game)
- * /pubgameplay      -> The Drowned Gator swamp pub game (18+)
+ * /pubgameplay      -> Bayou Booze Cruze swamp pub game (18+)
  * /playbayouaftertaste -> The Bayou Aftertaste mushroom shop
  *
  * Discord cannot run a full HTML game inside a slash command, so the
@@ -16,9 +16,13 @@
  * Spend in the server, the game sees it on next load.
  *
  * The server is the bookkeeper: a game save posts its balance, the
- * bot applies only the delta. HIGH LIFE and the pub game keep their
- * per-Halifax-day gain cap; The Bayou Aftertaste has NO gain cap, so
- * Bucks earned there settle in full and never disappear on save.
+ * bot applies only the delta. HIGH LIFE keeps its per-Halifax-day
+ * gain cap; The Bayou Aftertaste and Bayou Booze Cruze have NO gain
+ * cap (owner order: no caps in the pub game at all), so Bucks earned
+ * there settle in full and never disappear on save. Bayou Booze
+ * Cruze Daily Login Ticket pays exactly 5,000 once per Halifax day,
+ * marker on the member's existing pubgame slot; game XP settles to
+ * bot XP silently (no post, nothing outside the game touched).
  * Losses/spends apply in full, never below zero.
  * First link to each game grants its 500 Bucks starter once
  * (owner order: 500 a game, both games), into the same server balance.
@@ -56,10 +60,10 @@ const GAMES = {
   },
   pubgame: {
     id: 'pubgame', command: 'pubgameplay', dir: 'pubgame',
-    name: 'The Drowned Gator - Swamp Pub Game', emoji: '🍻', color: 0xef6c00,
-    starter: 500, dailyGainCap: 500,
-    blurb: '18+ virtual swamp pub: order from Vera, dirty joke punchlines, Swamp Chug, ' +
-      'Truth or Dare: Bog Edition, Gator Darts. Your pub Bucks ARE your Swamp Bucks.',
+    name: 'Bayou Booze Cruze', emoji: '🍻', color: 0xef6c00,
+    starter: 500, dailyGainCap: null, // owner order: NO CAPS in this game at all
+    blurb: '18+ swamp pub shift game: machine and hand pours, 40 pictured drinks, bar snacks, ' +
+      'staff, tables, SwampGram phone, events and challenges. Your Swamp Bucks ARE your server Swamp Bucks - one balance, no caps.',
   },
 };
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
@@ -112,6 +116,56 @@ function ensureBayouAftertasteExtracted() {
   }
 }
 ensureBayouAftertasteExtracted();
+
+/* Bayou Booze Cruze ships as games/pubgame.tar.gz (pubgame/...) like
+ * Bayou. Extract when the version marker is missing/stale so the new
+ * game replaces the old pub copy in place; saves live in the books,
+ * never in these files, so nothing earned is touched. */
+const PUB_ARCHIVE = path.join(GAMES_DIR, 'pubgame.tar.gz');
+const PUB_DIR = path.join(GAMES_DIR, 'pubgame');
+const PUB_VERSION = 'bayou-booze-cruze-2026-12-23';
+function ensurePubGameExtracted() {
+  try {
+    const marker = path.join(PUB_DIR, '.bayou-booze-cruze-version');
+    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === PUB_VERSION) {
+      return { extracted: false, reason: 'current' };
+    }
+    if (!fs.existsSync(PUB_ARCHIVE)) {
+      console.error('[games] pubgame.tar.gz missing - /pubgameplay serves the old copy');
+      return { extracted: false, reason: 'archive missing' };
+    }
+    const listing = execFileSync('tar', ['-tzf', PUB_ARCHIVE], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const entries = listing.split('\n').filter(Boolean);
+    for (const entry of entries) {
+      const norm = entry.replace(/\/+$/, '');
+      if (path.isAbsolute(entry) || norm.split('/').includes('..') ||
+          (norm !== 'pubgame' && !norm.startsWith('pubgame/'))) {
+        throw new Error(`unsafe archive entry: ${entry}`);
+      }
+    }
+    if (!entries.some(e => e.replace(/\/+$/, '') === 'pubgame/index.html')) {
+      throw new Error('archive has no pubgame/index.html');
+    }
+    const tmpDir = path.join(GAMES_DIR, `.pubgame-extract-${process.pid}`);
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.mkdirSync(tmpDir, { recursive: true });
+      execFileSync('tar', ['-xzf', PUB_ARCHIVE, '-C', tmpDir, '--no-same-owner', '--no-same-permissions'],
+        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      const staged = path.join(tmpDir, 'pubgame');
+      if (!fs.existsSync(path.join(staged, 'index.html'))) throw new Error('extracted game has no index.html');
+      fs.cpSync(staged, PUB_DIR, { recursive: true, force: true });
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best effort */ }
+    }
+    console.log(`[games] pubgame (Bayou Booze Cruze) extracted from tar.gz (${entries.length} entries)`);
+    return { extracted: true, entries: entries.length };
+  } catch (e) {
+    console.error(`[games] pubgame extract failed: ${e.message}`);
+    return { extracted: false, reason: e.message };
+  }
+}
+ensurePubGameExtracted();
 
 function ensureGamesState(storeData) {
   if (!storeData.gameTokens || typeof storeData.gameTokens !== 'object') storeData.gameTokens = {};
@@ -209,7 +263,24 @@ async function loadGame(ctx, userId, gameId) {
   const bayouDailyGrant = gameId === 'bayouaftertaste'
     ? await grantBayouDailyGrant(ctx, userId) : 0;
   ctx.store.save();
-  return { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus, bayouDailyGrant };
+  const out = { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus, bayouDailyGrant };
+  if (gameId === 'pubgame') {
+    // Profile picture IS the Discord profile picture in Bayou Booze Cruze.
+    out.username = rec.username || '';
+    out.avatar = '';
+    out.dailyTicketDay = slot.dailyTicketDay || null;
+    try {
+      const guildId = ctx.config && ctx.config.guildId;
+      const guild = guildId && ctx.client ? await ctx.client.guilds.fetch(guildId).catch(() => null) : null;
+      const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
+      const user = member ? member.user : (ctx.client ? await ctx.client.users.fetch(userId).catch(() => null) : null);
+      if (user) {
+        out.username = user.username || out.username;
+        out.avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 256 }) : '';
+      }
+    } catch { /* avatar is best-effort; game keeps its placeholder */ }
+  }
+  return out;
 }
 
 /** Save a game state + settle the money delta against the server book.
@@ -227,6 +298,24 @@ async function saveGame(ctx, userId, gameId, postedState) {
   const posted = postedState && typeof postedState === 'object' ? postedState : {};
   const postedBalance = Number.isFinite(posted.bucks) ? Math.floor(posted.bucks) : rec.swampBucks;
   let delta = postedBalance - rec.swampBucks;
+  let dailyTicket = 0;
+  if (gameId === 'pubgame') {
+    // Daily Login Ticket: exactly 5,000 once per Halifax day. The game
+    // adds it to its balance; the slot marker is the server truth, so a
+    // refresh/re-claim the same day has the extra 5,000 denied here.
+    const claimDay = typeof posted.dailyClaimDate === 'string'
+      ? posted.dailyClaimDate.split('-').map((n, i) => i === 0 ? n : String(n).padStart(2, '0')).join('-') : '';
+    const claimsTotal = Number.isFinite(posted.dailyClaimsTotal) ? Math.max(0, Math.floor(posted.dailyClaimsTotal)) : (slot.dailyClaimsSettled || 0);
+    if (claimDay === today && claimsTotal > (slot.dailyClaimsSettled || 0)) {
+      if (slot.dailyTicketDay !== today) {
+        slot.dailyTicketDay = today;
+        dailyTicket = 5000;
+      } else {
+        delta -= 5000; // same-day re-claim after a local reset: deny the second ticket
+      }
+      slot.dailyClaimsSettled = claimsTotal;
+    }
+  }
   let capped = false;
   if (delta > 0) {
     if (Number.isFinite(game.dailyGainCap)) {
@@ -238,11 +327,23 @@ async function saveGame(ctx, userId, gameId, postedState) {
     delta = -rec.swampBucks;
   }
   if (delta !== 0) await ctx.bucksBridge.adjust(rec, delta, `${game.name} sync`);
+  let xpSettled = 0;
+  if (gameId === 'pubgame') {
+    // Game XP settles to bot XP, silently: no level-up post, no roles,
+    // nothing outside the pub game touched. Marker prevents re-settling.
+    const postedXp = Number.isFinite(posted.xp) ? Math.max(0, Math.floor(posted.xp)) : (slot.xpSettled || 0);
+    xpSettled = Math.max(0, postedXp - (slot.xpSettled || 0));
+    if (xpSettled > 0) {
+      rec.xp = (rec.xp || 0) + xpSettled;
+      rec.level = xpLib.levelFromXp(rec.xp).level;
+    }
+    slot.xpSettled = Math.max(slot.xpSettled || 0, postedXp);
+  }
   const cleanState = { ...posted, bucks: rec.swampBucks };
   slot.state = cleanState;
   slot.savedAt = Date.now();
   ctx.store.save();
-  return { balance: rec.swampBucks, delta, capped };
+  return { balance: rec.swampBucks, delta, capped, dailyTicket, xpSettled };
 }
 
 /* ---------------- HTTP: static games + wallet API ---------------- */
@@ -396,6 +497,7 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
   const m = pathname.match(/^\/games\/(highlife|pubgame|bayouaftertaste)(\/.*)?$/);
   if (m && req.method === 'GET') {
     if (m[1] === 'bayouaftertaste') ensureBayouAftertasteExtracted();
+    if (m[1] === 'pubgame') ensurePubGameExtracted();
     const game = GAMES[m[1]];
     let rel = decodeURIComponent(m[2] || '/');
     if (rel === '/' || rel === '') rel = '/index.html';
@@ -459,7 +561,7 @@ async function handleGameCommand(ctx, interaction) {
 module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
-  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
+  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, ensurePubGameExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
   DISCORD_LINK_BONUS, grantDiscordLinkBonus,
   BAYOU_DAILY_GRANT, grantBayouDailyGrant,
 };
