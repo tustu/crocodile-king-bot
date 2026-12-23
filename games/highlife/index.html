@@ -239,7 +239,7 @@ const EVENTS=[["🌧️ Heavy Rain","Rain soaks the beds — water topped up for
 ["🌫️ Foggy Night","Thick swamp fog. Everything feels extra chill. +25 XP.",p=>addXP(25)],
 ["🧙 Rare Seed Vendor","A cloaked vendor left you a mystery seed!",p=>{const s=STRAINS[Math.floor(Math.random()*STRAINS.length)];p.seeds[s.id]=(p.seeds[s.id]||0)+1;p._evNote="Got a "+s.name+" seed!"}],
 ["🍄 Fungus Outbreak","Watch for mold — inspect your plants today.",p=>p.beds.forEach(b=>{if(b&&b.stage>=7&&b.stage<12&&Math.random()<.5)b.issue="Mold"})],
-["🦝 Critter Raid","A raccoon stole some supplies. −15 Bayou Bucks.",p=>p.bucks=Math.max(0,p.bucks-15)],
+["🦝 Critter Raid","A raccoon stole some supplies. −15 Bayou Bucks.",p=>{if(!(p.perks&&p.perks.odorcontrol))p.bucks=Math.max(0,p.bucks-15)}],
 ["🌕 Full Moon","Mutation boost! Critters gain bonus happiness.",p=>Object.values(p.critters).forEach(c=>c.happy=Math.min(100,c.happy+25))],
 ["🎉 Community Trim Party","The whole swamp trims together. +40 Bayou Bucks.",p=>p.bucks+=40],
 ["🌙 Nightly Market","Night market pop-up: seed prices 25% off today.",null],
@@ -255,20 +255,20 @@ function load(){try{S=JSON.parse(localStorage.getItem("swamp-high-life"))||fresh
    if(S.eventDay!==today){S.eventDay=today;S.eventIdx=Math.floor(Math.random()*EVENTS.length);const ev=EVENTS[S.eventIdx];if(ev[2])setTimeout(()=>{ev[2](S);save();render()},50)}}
  offline();if(typeof autoCollect==="function")autoCollect(true);save();}
 function lvl(){return Math.floor(Math.sqrt(S.xp/100))+1}
-function addXP(n){S.xp+=n}
+function addXP(n){S.xp+=Math.round(n*((typeof S!=="undefined"&&S&&S.perks&&S.perks.hypebeast)?1.25:1))}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400)}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function grade(score){return score>=92?"Legendary":score>=82?"Exotic":score>=70?"Fire":score>=55?"Good":score>=40?"Decent":"Poor"}
 function stageOf(p){return Math.min(11,Math.floor(p.growth)+1)}
 function growTick(dtH){S.beds.forEach(p=>{if(!p||p.stage===12)return;const st=strain(p.strain);
- p.water=Math.max(0,p.water-dtH*7);p.nutrients=Math.max(0,p.nutrients-dtH*5);
+ p.water=Math.max(0,p.water-dtH*7);if(S.perks&&S.perks.autowater)p.water=Math.min(90,p.water+dtH*12+2);p.nutrients=Math.max(0,p.nutrients-dtH*5);
  const comfort=(p.water>25&&p.water<95?1:.45)*(p.nutrients>20?1:.6)*(p.issue?.55:1);
  p.health=Math.max(5,Math.min(100,p.health+dtH*(comfort>.8?2.2:-3.5)));
  const before=stageOf(p);
- p.growth=Math.min(10.99,p.growth+dtH*(11/0.85)*st.speed*comfort*(0.7+p.health/200));
+ p.growth=Math.min(10.99,p.growth+dtH*(11/0.85)*st.speed*comfort*(0.7+p.health/200)*((S.perks&&S.perks.fastflowering)?1.2:1));
  p.stage=stageOf(p);
  if(p.stage>before){p.log.push("🌱 Reached Stage "+p.stage+": "+STAGES[p.stage-1]);if(p.stage===11)p.log.push("✂️ Harvest ready! Trichomes are milky and frosty.")}
- if(!p.issue&&p.stage>=4&&Math.random()<dtH*0.06){p.issue=Math.random()<.5?"Pests":"Mold";p.log.push("⚠️ Something looks off — inspect the plant.")}
+ if(!p.issue&&p.stage>=4&&Math.random()<dtH*0.06*((S.perks&&S.perks.pestresistant)?0.5:1)){p.issue=Math.random()<.5?"Pests":"Mold";p.log.push("⚠️ Something looks off — inspect the plant.")}
  });}
 function offline(){const dtH=Math.min(72,(Date.now()-(S.lastTick||Date.now()))/36e5);if(dtH>0.01)growTick(dtH);
  const now=Date.now();S.drying.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});S.curing.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});}
@@ -283,7 +283,7 @@ function meter(label,val,color){return `<div class="mlab"><span>${label}</span><
 function dailyCard(){const today=new Date().toDateString(),can=S.lastClaim!==today;
  return `<div class="event"><div style="font-size:34px">🎁</div><div style="flex:1;min-width:200px"><b>Daily Swamp Drop</b><div class="muted">Come back every day — no competition, just chill rewards. Streak: ${S.streak} day(s).</div></div>
  <button class="btn gold" ${can?"":"disabled"} onclick="claimDaily()">${can?"Claim 75 Bucks + seed":"Claimed today ✓"}</button></div>`}
-window.claimDaily=function(){S.lastClaim=new Date().toDateString();S.bucks+=75;const pool=STRAINS.filter(s=>!s.unlock||lvl()>=s.unlock);const s=pool[Math.floor(Math.random()*pool.length)];S.seeds[s.id]=(S.seeds[s.id]||0)+1;addXP(20);save();toast("🎁 +75 Bayou Bucks and a "+s.name+" seed!");render()};
+window.claimDaily=function(){S.lastClaim=new Date().toDateString();S.bucks+=75+((S.perks&&S.perks.taxwriteoff)?50:0);const pool=STRAINS.filter(s=>(!s.unlock||lvl()>=s.unlock)&&(!(S.perks&&S.perks.masterbreeder)||["Rare","Epic","Exotic","Legendary"].includes(s.rarity)));const s=pool[Math.floor(Math.random()*pool.length)];S.seeds[s.id]=(S.seeds[s.id]||0)+1;addXP(20);save();toast("🎁 +75 Bayou Bucks and a "+s.name+" seed!");render()};
 function renderGrow(scroll=true){const ev=EVENTS[S.eventIdx];const ownedDecor=DECOR.filter(d=>S.decor[d[1]]);
  $("#app").innerHTML=`
  <div class="hero"><img src="assets/dispensary.jpg" alt="THE SWAMP dispensary — strain jars, 3.5g baggies, joints and blunts for 5 Bayou Bucks, and Bayou Bucks bills">
@@ -374,9 +374,9 @@ window.renamePlant=function(i){const p=S.beds[i];openModal(`<button class="x" on
 window.doRename=function(i){const v=$("#newname").value.trim();if(v){S.beds[i].name=v;S.beds[i].log.push("🏷️ Renamed to "+v+".");save();toast("🏷️ Marker tag updated: "+v)}openBed(i)};
 window.harvest=function(i){const p=S.beds[i],st=strain(p.strain);
  let grams=Math.round(28*st.yield*p.traits.yieldQ*(0.6+p.health/130)*(p.trained?1.15:1)*(p.stage>=11?1:0.72));
- if(EVENTS[S.eventIdx][0].includes("Double Harvest"))grams*=2;
+ if(EVENTS[S.eventIdx][0].includes("Double Harvest"))grams*=2;if(S.perks&&S.perks.greenthumb)grams=Math.round(grams*1.15);
  const score=Math.round(p.care*0.65+p.health*0.35+(p.stage>=11?6:-8));const g=grade(score);
- S.drying.push({strain:p.strain,name:p.name,grams,grade:g,score,until:Date.now()+90000,ready:false});
+ S.drying.push({strain:p.strain,name:p.name,grams,grade:g,score,until:Date.now()+((S.perks&&S.perks.speedtrimmer)?45000:90000),ready:false});if(S.perks&&S.perks.stickyfingers)S.stash.push({kind:"Kief",strain:p.strain,name:st.name+" Kief",grams:Math.max(1,Math.round(grams*0.1)),grade:g,score});
  S.harvests++;S.best=Math.max(S.best,grams);addXP(50);
  p.stage=12;p.growth=11;p.log.push("🌾 Harvested "+grams+"g ("+g+") — branches hung on the drying rack.");
  save();openModal(`<button class="x" onclick="closeModal()">✕</button><h2 class="sec" style="margin-top:0">🌾 Harvest!</h2>
@@ -387,7 +387,7 @@ window.harvest=function(i){const p=S.beds[i],st=strain(p.strain);
 window.cleanup=function(i){S.beds[i]=null;addXP(8);save();toast("🧹 Bed "+(i+1)+" cleaned and ready.");openBed(i)};
 </script>
 <script>
-function seedPrice(s){return EVENTS[S.eventIdx][0].includes("Nightly Market")?Math.round(s.seed*.75):s.seed}
+function seedPrice(s){let p=EVENTS[S.eventIdx][0].includes("Nightly Market")?Math.round(s.seed*.75):s.seed;if(S.perks&&S.perks.bulkbuyer)p=Math.round(p*.8);return p}
 function renderShop(){$("#app").innerHTML=`
  <img class="banner" src="assets/dispensary.jpg" alt="THE SWAMP DISPENSARY — all 8 strain jars and 3.5g baggies, Bayou Bucks bills, joint or blunt 5 Bayou Bucks">
  <h2 class="sec">🏪 The Swamp Dispensary</h2>
@@ -448,7 +448,7 @@ function renderStash(){offline();
  <img src="assets/bud-purple.jpg" alt="Purple frosty bud close-up with orange hairs and trichomes" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%">
  <img src="assets/bud-green.jpg" alt="Green frosty bud close-up covered in trichomes" style="border-radius:12px;aspect-ratio:16/10;object-fit:cover;width:100%"></div>
  <p class="muted">Milky trichomes with a few amber heads = peak harvest. Clear = wait. All amber = sleepy-time bud.</p></div>`}
-window.toCure=function(i){const d=S.drying.splice(i,1)[0];d.until=Date.now()+120000;d.ready=false;d.grams=Math.max(2,Math.round(d.grams*.78));S.curing.push(d);save();toast("🫙 Into the curing jar — about 2 minutes.");render()};
+window.toCure=function(i){const d=S.drying.splice(i,1)[0];d.until=Date.now()+((S.perks&&S.perks.speedtrimmer)?60000:120000);d.ready=false;d.grams=Math.max(2,Math.round(d.grams*.78));S.curing.push(d);save();toast("🫙 Into the curing jar — about 2 minutes.");render()};
 window.packageJar=function(i){const d=S.curing.splice(i,1)[0];S.stash.push({kind:"Cured Jar",strain:d.strain,name:d.name,grams:d.grams,grade:d.grade,score:d.score});addXP(35);save();toast("🏷️ Labeled & packaged: "+d.name+" ("+d.grade+")");render()};
 window.sellStash=function(i){const d=S.stash.splice(i,1)[0];const val=stashValue(d);S.bucks+=val;S.lifetimeEarned=(S.lifetimeEarned||0)+val;S.sales=(S.sales||0)+1;addXP(20);save();toast("💵 Sold "+d.name+" for "+val+" Bayou Bucks!"+(collectorApplies(d)?" Collector Bonus +50% applied.":"")+(prestigePct()?" Prestige bonus +"+prestigePct()+"% applied.":""));render()};
 window.tradeStash=function(i){const d=S.stash[i];const friend=["Merf","Lucky","Tab","Old Man Cypress"][Math.floor(Math.random()*4)];
@@ -472,7 +472,7 @@ function renderMunchies(){if(!customer)newCustomer();
  <p class="sub">Create ridiculous food combinations and serve hungry swamp creatures at your virtual snack shop. Match their craving for the biggest tips. Served so far: <b>${S.served}</b></p>
  <div class="grid g2">
  <div class="card" style="text-align:center"><div style="font-size:84px">${customer[0]}</div><h3>${customer[1]}</h3>
- <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>
+ <p class="muted">“I'm craving something <b style="color:#ffd98a">${customer[2]}</b>… surprise me!”</p>${S.perks&&S.perks.budtender?`<p><span class="tag gold">🧠 Prefers: ${{salty:"Indica",sweet:"Hybrid",spicy:"Sativa",fresh:"Sativa",tangy:"Hybrid"}[customer[2]]}</span></p>`:""}
  <div class="log" style="text-align:left">🧾 <b>Your creation:</b> ${munchSel.length?munchSel.map(i=>ING[i][0]+" "+ING[i][1]).join(" + "):"pick 3 ingredients →"}</div>
  <div class="row" style="justify-content:center;margin-top:12px">
  <button class="btn gold" ${munchSel.length===3?"":"disabled"} onclick="serveMunch()">🍽️ Serve it!</button>
@@ -487,7 +487,7 @@ window.pickIng=function(i){if(munchSel.includes(i))munchSel=munchSel.filter(x=>x
 window.serveMunch=function(){const tags=munchSel.map(i=>ING[i][2]);const match=tags.filter(t=>t===customer[2]).length;
  const weird=new Set(tags).size;const name=["Swamp","Midnight","Bayou","Moonlit","Gator","Voodoo"][Math.floor(Math.random()*6)]+" "+["Tower","Meltdown","Surprise","Stack","Dream","Avalanche"][Math.floor(Math.random()*6)];
  const combo=munchSel.map(i=>ING[i][1]).join(" + ");
- const tip=Math.round(match*14*(S.perks&&S.perks.doubletips?2:1)*(1+prestigePct()/100));const pay=12+tip+weird*5+Math.floor(Math.random()*8);
+ const tip=Math.round(match*14*(S.perks&&S.perks.doubletips?2:1)*((S.perks&&S.perks.nightowl)?1.25:1)*(1+prestigePct()/100));const pay=Math.round((12+tip+weird*5+Math.floor(Math.random()*8))*((S.perks&&S.perks.chillvibes)?1.1:1)*((S.perks&&S.perks.viployalty)?1.25:1));
  S.bucks+=pay;S.lifetimeEarned=(S.lifetimeEarned||0)+pay;S.served++;addXP(12+match*6);
  const ex=S.menu.find(m=>m.combo===combo);if(ex)ex.sold++;else{S.menu.unshift({name,combo,sold:1});S.menu=S.menu.slice(0,8)}
  const who=customer;munchSel=[];newCustomer();save();render();
@@ -843,7 +843,7 @@ renderShop=function(){
 };
 function collectorApplies(d){if(!S.perks||!S.perks.collector)return false;const s=d.strain?strain(d.strain):null;
  return !!(s&&["Rare","Epic","Exotic","Legendary"].includes(s.rarity))}
-function stashValue(d){let v=Math.round(d.grams*(2+d.score/14));if(collectorApplies(d))v=Math.round(v*1.5);return Math.round(v*(1+prestigePct()/100))}
+function stashValue(d){let v=Math.round(d.grams*(2+d.score/14));if(collectorApplies(d))v=Math.round(v*1.5);if(S.perks&&S.perks.potencyboost)v=Math.round(v*1.1);if(S.perks&&S.perks.smoothtalker)v=Math.round(v*1.1);if(S.perks&&S.perks.terpene&&collectorApplies(d))v=Math.round(v*1.15);return Math.round(v*(1+prestigePct()/100))}
 /* Munchies: Today's Special + Food/Desserts/Drinks filters */
 const MUNCH_CAT=["snacks","snacks","snacks","snacks","desserts","desserts","desserts","desserts","snacks","snacks","snacks","drinks","snacks","snacks","desserts","snacks","snacks","drinks","drinks"];
 window.setMunchFilter=function(f){munchFilter=f;render();scrollToId("hl-munch-main")};
@@ -1042,12 +1042,30 @@ function renderUpgrades(){const cur=TIERS[S.tier],next=TIERS[S.tier+1];
 }
 /* Perks page */
 const PERKS=[
-{id:"doubletips",name:"Double Tips",img:"assets/addition/perk-doubletips.jpg",price:2500,
+{id:"doubletips",cat:"🏪 Dispensary & Sales",name:"Double Tips",img:"assets/addition/perk-doubletips.jpg",price:2500,
  desc:"Earn 2× the tips from all customer sales.",
  when:"Activates every time you serve a customer in Midnight Munchies — the craving-match tip part of your pay is doubled."},
-{id:"collector",name:"Collector Bonus",img:"assets/addition/perk-collector.jpg",price:7500,
+{id:"collector",cat:"🏪 Dispensary & Sales",name:"Collector Bonus",img:"assets/addition/perk-collector.jpg",price:7500,
  desc:"Get +50% value from rare strains, vintage packs, and collectibles.",
- when:"Activates when you sell packaged Rare, Epic, Exotic or Legendary strain flower in the Dispensary or Stash — sale value is raised by 50%."}];
+ when:"Activates when you sell packaged Rare, Epic, Exotic or Legendary strain flower in the Dispensary or Stash — sale value is raised by 50%."},
+{id:"greenthumb",cat:"🌿 Cultivation & Harvesting",name:"Green Thumb",img:"assets/stage-10.jpg",price:3000,desc:"Increases overall crop yield by 15% per harvest.",when:"Activates on every harvest — wet weight is raised by 15%."},
+{id:"stickyfingers",cat:"🌿 Cultivation & Harvesting",name:"Sticky Fingers",img:"assets/bud-green.jpg",price:2500,desc:"Trimming buds yields bonus kief or shake, which can be sold separately or used for crafting edibles and concentrates.",when:"Activates on every harvest — bonus kief lands in your Stash, ready to sell."},
+{id:"speedtrimmer",cat:"🌿 Cultivation & Harvesting",name:"Speed Trimmer",img:"assets/stage-11.jpg",price:2000,desc:"Cuts manual harvesting and trimming time in half.",when:"Drying and curing timers run at half time."},
+{id:"autowater",cat:"🌿 Cultivation & Harvesting",name:"Auto-Watering Rig",img:"assets/stage-05.jpg",price:4000,desc:"Unlocks passive hydration for pots, freeing up the player to focus on customers.",when:"Always on — beds passively rehydrate and never dry out."},
+{id:"pestresistant",cat:"🌿 Cultivation & Harvesting",name:"Pest Resistant",img:"assets/stage-07.jpg",price:2500,desc:"Reduces the chance of spider mites or mold ruining a batch.",when:"Always on — pest and mold outbreak chance is cut in half."},
+{id:"masterbreeder",cat:"🧬 Genetics & Breeding",name:"Master Breeder",img:"assets/addition/menu-grow-seeds.jpg",price:6000,desc:"Increases the odds of discovering rare hybrid traits when cross-pollinating two strains.",when:"Daily Swamp Drop seeds are always Rare or better strains."},
+{id:"potencyboost",cat:"🧬 Genetics & Breeding",name:"Potency Boost",img:"assets/bud-purple.jpg",price:5000,desc:"Raises the THC/CBD percentage of harvested crops, allowing them to be sold at a higher price tier.",when:"Activates on every flower sale — value raised by 10%."},
+{id:"fastflowering",cat:"🧬 Genetics & Breeding",name:"Fast Flowering",img:"assets/stage-08.jpg",price:4500,desc:"Shortens the grow cycle of all plants by 20%.",when:"Always on — every plant grows 20% faster."},
+{id:"terpene",cat:"🧬 Genetics & Breeding",name:"Terpene Specialist",img:"assets/addition/menu-dispensary-flower.jpg",price:4000,desc:"Unlocks distinct flavor profiles (e.g., citrus, pine, diesel) that satisfy picky VIP customers.",when:"Activates when you sell Rare or better flower — extra 15% value."},
+{id:"smoothtalker",cat:"🏪 Dispensary & Sales",name:"Smooth Talker",img:"assets/dispensary.jpg",price:3500,desc:"Increases the success rate of upselling customers to larger quantities or pre-rolls.",when:"Activates on every flower sale — upsell adds 10% value."},
+{id:"budtender",cat:"🏪 Dispensary & Sales",name:"Budtender Intuition",img:"assets/addition/extras-perks.jpg",price:1500,desc:"Highlights a customer's preferred strain type (Indica, Sativa, Hybrid) above their head as soon as they walk in.",when:"Always on — Munchies customers show their preferred strain type."},
+{id:"hypebeast",cat:"🏪 Dispensary & Sales",name:"Hype Beast",img:"assets/addition/arcade-reaction.jpg",price:3000,desc:"Boosts store reputation faster when releasing a newly bred custom strain.",when:"Always on — all XP gains raised by 25%."},
+{id:"bulkbuyer",cat:"🏪 Dispensary & Sales",name:"Bulk Buyer",img:"assets/baggies.jpg",price:3000,desc:"Lowers the wholesale cost of seeds, soil, and packaging supplies.",when:"Always on — seed prices cut by 20%."},
+{id:"chillvibes",cat:"🏪 Dispensary & Sales",name:"Chill Vibes",img:"assets/addition/lounge-friends-art.jpg",price:2500,desc:"Upgrading store music and decor keeps waiting customers patient for longer, preventing walk-outs during rush hour.",when:"Activates on every Munchies serve — pay raised by 10%."},
+{id:"odorcontrol",cat:"⚙️ Operations & Risk Management",name:"Odor Control",img:"assets/addition/menu-upgrades-storage.jpg",price:3000,desc:"Upgrades carbon filters to reduce suspicion or complaints from neighbors/inspectors.",when:"Always on — critter raids and complaints cost you nothing."},
+{id:"nightowl",cat:"⚙️ Operations & Risk Management",name:"Night Owl",img:"assets/addition/menu-arcade-games.jpg",price:3500,desc:"Unlocks late-night business hours with higher customer traffic and bigger tips.",when:"Activates on every Munchies serve — craving-match tips raised by 25%."},
+{id:"taxwriteoff",cat:"⚙️ Operations & Risk Management",name:"Tax Write-Off",img:"assets/bayou-bucks.jpg",price:2500,desc:"Reduces daily overhead costs like electricity and water bills from grow lights.",when:"Activates on the Daily Swamp Drop — extra 50 Bayou Bucks saved."},
+{id:"viployalty",cat:"⚙️ Operations & Risk Management",name:"VIP Loyalty",img:"assets/addition/perk-collector.jpg",price:5000,desc:"Regular customers spend 25% more and leave better reviews.",when:"Activates on every Munchies serve — regulars pay 25% more."}];
 window.setPerkFilter=function(f){perkFilter=f;render();scrollToId("hl-perk-main")};
 window.buyPerk=function(id){const p=PERKS.find(x=>x.id===id);if(S.perks[id])return toast(p.name+" already owned ✓");
  if(S.bucks<p.price)return toast("Need "+p.price+" Bayou Bucks for "+p.name+".");
@@ -1057,11 +1075,11 @@ function renderPerks(){
  $("#app").innerHTML=backBar()+ `<div class="hlpagehead"><img src="assets/addition/icon-serpent.jpg" alt="Purple serpent" style="border-radius:18px"><div>
  <h2 class="sec" style="margin:0">🐍 Perks</h2><p class="sub">Permanent abilities that boost your Highlife hustle. Balance: <b class="price">${S.bucks} Bayou Bucks</b></p></div></div>
  <div class="row" style="margin-bottom:12px" id="hl-perk-main">${[["available","Available"],["owned","Owned"],["details","Perk Details"]].map(f=>`<button class="btn ${perkFilter===f[0]?"gold":"ghost"} sm" onclick="setPerkFilter('${f[0]}')">${f[1]}</button>`).join("")}</div>
- ${shown.length?shown.map(p=>`<div class="hlwide"><img class="hljar" src="${p.img}" alt="${p.name}">
+ ${shown.length?[...new Set(shown.map(p=>p.cat))].map(cat=>`<h3 class="sec" style="font-size:22px;margin:18px 0 10px">${cat}</h3>`+shown.filter(p=>p.cat===cat).map(p=>`<div class="hlwide"><img class="hljar" src="${p.img}" alt="${p.name}">
  <div class="hlwidebd"><h3>${p.name}</h3><p class="muted">${p.desc}</p>
  <p class="muted"><b>When it activates:</b> ${p.when}</p></div>
  <div class="hlwidesell">${S.perks[p.id]?`<span class="tag" style="font-size:15px;padding:8px 14px">✓ Owned</span>`
- :`<button class="btn gold" onclick="buyPerk('${p.id}')">🔓 Unlock · 🌿 ${p.price.toLocaleString()}</button>`}</div></div>`).join("")
+ :`<button class="btn gold" onclick="buyPerk('${p.id}')">🔓 Unlock · 🌿 ${p.price.toLocaleString()}</button>`}</div></div>`).join("")).join("")
  :`<div class="card"><p class="muted">${perkFilter==="owned"?"No perks owned yet — unlock one under Available.":"Every perk is owned. Swamp royalty. 👑"}</p></div>`}`;
 }
 
