@@ -272,7 +272,7 @@ function growTick(dtH){S.beds.forEach(p=>{if(!p||p.stage===12)return;const st=st
  });}
 function offline(){const dtH=Math.min(72,(Date.now()-(S.lastTick||Date.now()))/36e5);if(dtH>0.01)growTick(dtH);
  const now=Date.now();S.drying.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});S.curing.forEach(d=>{if(!d.ready&&now>d.until)d.ready=true});}
-setInterval(()=>{growTick(5/3600);offline();if(typeof autoCollect==="function")autoCollect(false);save();hud();if(tab==="grow"&&!$("#modal").classList.contains("open"))renderGrow(false)},5000);
+setInterval(()=>{growTick(5/3600);offline();if(typeof autoCollect==="function")autoCollect(false);save();hud();if(tab==="grow"&&!(typeof hlPage!=="undefined"&&hlPage)&&!$("#modal").classList.contains("open"))renderGrow(false)},5000);
 function hud(){$("#bucks").textContent=S.bucks;$("#lvl").textContent=lvl();$("#xp").textContent=S.xp;$("#streak").textContent=S.streak}
 let tab="grow";
 const TABS=[["grow","🌱","Grow"],["shop","🏪","Dispensary"],["munchies","🍔","Munchies"],["critters","🐸","Critters"],["arcade","🕹️","Arcade"],["stash","🫙","Stash"],["lounge","🛋️","Lounge"]];
