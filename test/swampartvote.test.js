@@ -67,16 +67,43 @@ test('entries: only member image posts in swamp-art after challenge post', () =>
     { author: { id: 'BOT', username: 'bot', bot: true } })), false);
   assert.deepEqual(sa.entryList(ctx).map(e => e.id), ['101']);
 });
-test('panel payload valid: challenge + 9 prizes grouped, vote button, countdown', () => {
+test('panel payload: ballot box + MEN/WOMEN art, prize sets, plaques, group buttons', () => {
   const { ctx } = fakeCtx();
   sa.state(ctx).panel = { channelId: 'art1', messageId: 'p1', openedAt: 0, closeAt: Date.now() + sa.WEEK_MS };
   const p = sa.panelPayload(ctx);
   assert.deepEqual(panelpost.validatePayload(p), []);
-  assert.equal(p.embeds.length, 10); assert.equal(p.files.length, 10);
-  assert.deepEqual(panelpost.collectCustomIds(p), ['sa:vote']);
+  assert.equal(p.embeds.length, 7); assert.equal(p.files.length, 7);
+  assert.deepEqual(panelpost.collectCustomIds(p), ['sa:group:men', 'sa:group:women']);
+  assert.equal(p.files[0].name, 'vote-panel.jpg'); // ballot box top, MEN/WOMEN side by side
   assert.match(p.embeds[0].data.description, /Votes close <t:\d+:F>/);
-  assert.match(p.embeds[1].data.title, /1st place prize 1 of 3/);
-  assert.match(p.embeds[9].data.title, /3rd place prize 3 of 3/);
+  assert.match(p.embeds[1].data.title, /1st place prizes/);
+  assert.match(p.embeds[2].data.title, /1st place winner plaque/);
+  assert.match(p.embeds[6].data.title, /3rd place winner plaque/);
+  for (const f of ['ballot.jpg','men.jpg','women.jpg','vote-panel.jpg','plaque-1.jpg','plaque-2.jpg','plaque-3.jpg'])
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'swampart', f)), f);
+});
+test('auto-post panel once, dedupe, opens 1-week window', async () => {
+  const { ctx, sent } = fakeCtx();
+  const now = 2000000;
+  const r1 = await sa.autoPost(ctx, now);
+  assert.equal(r1.complete, true); assert.equal(r1.posted, true); assert.equal(sent.length, 1);
+  assert.equal(sa.state(ctx).panel.closeAt, now + sa.WEEK_MS);
+  const r2 = await sa.autoPost(ctx, now + 60000);
+  assert.equal(r2.complete, true); assert.equal(r2.posted, false); assert.equal(sent.length, 1);
+});
+test('MEN/WOMEN buttons filter entries by author role group', async () => {
+  const { ctx, guild } = fakeCtx();
+  sa.state(ctx).panel = { channelId: 'art1', messageId: 'p1', openedAt: 0, closeAt: Date.now() + sa.WEEK_MS };
+  const roles = (name) => ({ roles: { cache: new Map([['r', { name }]]) } });
+  sa.trackMessage(ctx, entryMsg('101', 'u1', 'aria', 1000, { member: { displayName: 'ARIA', ...roles('👸 Queen') } }));
+  sa.trackMessage(ctx, entryMsg('102', 'u2', 'lucky', 2000, { member: { displayName: 'LUCKY', ...roles('👑 King') } }));
+  guild.members = { fetch: async () => new Map() };
+  await sa.handleComponent(ctx, ix(guild, { customId: 'sa:group:women' }));
+  assert.match(ix.last.embeds[0].data.description, /@aria/);
+  assert.doesNotMatch(ix.last.embeds[0].data.description, /@lucky/);
+  await sa.handleComponent(ctx, ix(guild, { customId: 'sa:group:men' }));
+  assert.match(ix.last.embeds[0].data.description, /@lucky/);
+  assert.doesNotMatch(ix.last.embeds[0].data.description, /@aria/);
 });
 test('panel first post persists 1-week closeAt before send, pinned, rerun edits no dupes', async () => {
   const { ctx, sent, guild } = fakeCtx([entryMsg('101', 'u1', 'aria', 1000)]);
@@ -120,7 +147,12 @@ test('tally: top3 distinct members, ties by earliest entry', () => {
 });
 test('close sweep announces once, pings only winners, attaches 9 prizes, stamps before send', async () => {
   const msgs = [entryMsg('101', 'u1', 'aria', 1000), entryMsg('102', 'u2', 'kb', 2000), entryMsg('103', 'u3', 'merf', 3000)];
-  const { ctx, sent, channel } = fakeCtx(msgs);
+  const { ctx, sent, channel, guild } = fakeCtx(msgs);
+  const rewardSent = [];
+  const rewardsChannel = { id: 'rew1', messages: { fetchPinned: async () => new Map(), fetch: async () => new Map() },
+    async send(p) { rewardSent.push(p); return { id: 'plaques1' }; } };
+  ctx.config.rewardsChannelId = 'rew1';
+  guild.channels.fetch = async (id) => id === 'rew1' ? rewardsChannel : channel;
   const closeAt = 5000000;
   sa.state(ctx).panel = { channelId: 'art1', messageId: 'p1', openedAt: closeAt - sa.WEEK_MS, closeAt };
   sa.state(ctx).votes = { a: '101', b: '101', c: '102', d: '103' };
@@ -135,9 +167,18 @@ test('close sweep announces once, pings only winners, attaches 9 prizes, stamps 
   assert.equal(sent[0].files.length, 9);
   assert.match(sent[0].content, /1st place: <@u1>/);
   assert.deepEqual(sa.state(ctx).winners.map(w => w.authorId), ['u1', 'u2', 'u3']);
+  // plaques into rewards channel once, @handle rendered, ping only winners
+  assert.equal(rewardSent.length, 1);
+  assert.deepEqual(rewardSent[0].allowedMentions.users, ['u1', 'u2', 'u3']);
+  assert.equal(rewardSent[0].files.length, 3);
+  assert.deepEqual(rewardSent[0].files.map(f => f.name),
+    ['plaque-1-aria.png', 'plaque-2-kb.png', 'plaque-3-merf.png']);
+  assert.ok(rewardSent[0].files[0].attachment.length > 100000); // rendered PNG
+  assert.ok(sa.state(ctx).plaquesAnnouncedAt);
   const r2 = await sa.closeSweep(ctx, closeAt + 2000);
   assert.equal(r2.closed, false);
   assert.equal(sent.length, 1); // never re-announces
+  assert.equal(rewardSent.length, 1); // plaques never re-post
 });
 test('close sweep before closeAt does nothing; results text', async () => {
   const { ctx, sent } = fakeCtx();

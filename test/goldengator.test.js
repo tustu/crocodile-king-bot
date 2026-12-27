@@ -77,3 +77,31 @@ test('panel posts front, flyer, panel once; rerun edits, no dupes', async () => 
   await gg.handleCommand(c, ix);
   assert.equal(sent.length, 3);
 });
+test('auto-post croc-throne set once, scan-dedupe, no edits on rerun', async () => {
+  const msgs = []; const sent = [];
+  const channel = { id: 'T', messages: {
+      fetchPinned: async () => new Map(msgs.filter(m => m.pinned).map(m => [m.id, m])),
+      fetch: async () => new Map(msgs.map(m => [m.id, m])) },
+    async send(p) { sent.push(p);
+      const msg = { id: `m${sent.length}`, author: { id: 'BOT' }, pinned: false,
+        embeds: p.embeds.map(e => ({ title: e.data.title })),
+        async pin() { this.pinned = true; }, async edit() { this.edited = true; },
+        async delete() { this.deleted = true; } };
+      msgs.push(msg); return msg; } };
+  const g = { channels: { fetch: async () => channel, cache: new Map([['T', channel]]) } };
+  const c = ctx();
+  c.config.guildId = 'g1';
+  c.client.guilds = { cache: Object.assign(new Map([['g1', g]]), { first: () => g }), fetch: async () => g };
+  const r1 = await gg.autoPost(c);
+  assert.equal(r1.complete, true);
+  assert.deepEqual(r1.posted, ['front', 'flyer', 'panel']);
+  assert.equal(sent.length, 3);
+  assert.match(sent[0].embeds[0].data.title, /Swamp Chronicle/);
+  assert.match(sent[1].embeds[0].data.title, /Golden Gator Awards/);
+  assert.match(sent[2].embeds[0].data.title, /Ballot Box/);
+  assert.equal(msgs[2].pinned, true);
+  const r2 = await gg.autoPost(c);
+  assert.equal(r2.complete, true); assert.deepEqual(r2.posted, []);
+  assert.equal(sent.length, 3); // no duplicates, no spam
+  assert.ok(msgs.every(m => !m.edited && !m.deleted));
+});
