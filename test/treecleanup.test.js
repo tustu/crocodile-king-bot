@@ -26,9 +26,9 @@ function fakeCtx(msgs, pinned) {
   } };
 }
 
-test('/start command gone, 82 commands total', () => {
+test('/start command gone, 83 commands total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 82);
+  assert.equal(cmds.length, 83);
   assert.ok(!cmds.some(c => c.name === 'start'));
 });
 
@@ -69,4 +69,32 @@ test('cleanup with no art channel posts/deletes nowhere, still clears state', as
   const r = await cleanupChristmasTree(ctx);
   assert.equal(r.deleted, 0);
   assert.ok(!('christmasTree' in ctx.store.data));
+});
+
+test('boot on wiped instance (sync, no channel) does not poison guard: post-import run clears tree', async () => {
+  // Boot: empty books, art channel not wired yet -> IIFE completes
+  // synchronously. This used to poison inFlight forever.
+  const boot = fakeCtx([], []);
+  boot.ctx.store.data = {};
+  boot.ctx.config.artChannelId = null;
+  const r0 = await cleanupChristmasTree(boot.ctx);
+  assert.equal(r0.complete, false);
+  // Books import brings tree state + wired channel: must run again.
+  const deleted = [];
+  const treePin = fakeMsg('m9', 'bot1', '🎄 THE SWAMP Christmas Tree', deleted);
+  const { ctx } = fakeCtx([treePin], [treePin]);
+  const r1 = await cleanupChristmasTree(ctx);
+  assert.equal(r1.deleted, 1);
+  assert.deepEqual(deleted, ['m9']);
+  assert.ok(!('christmasTree' in ctx.store.data));
+  assert.ok(!('christmasTrees' in ctx.store.data));
+  assert.equal(r1.complete, true);
+});
+
+test('incomplete scan reports complete:false so the 60s retry keeps going', async () => {
+  const { ctx } = fakeCtx([], []);
+  ctx.config.artChannelId = null; // state clears, post scan cannot run
+  const r = await cleanupChristmasTree(ctx);
+  assert.equal(r.cleared, true);
+  assert.equal(r.complete, false);
 });
