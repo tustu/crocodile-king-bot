@@ -28,9 +28,10 @@ function isTreePost(msg, botId) {
 
 async function cleanupChristmasTree(ctx) {
   if (inFlight) return inFlight;
-  inFlight = (async () => {
+  const run = (async () => {
     let deleted = 0;
     let cleared = false;
+    let scanComplete = false;
     try {
       // State first: saved tree data is gone even if Discord hangs.
       if (ctx.store && ctx.store.data) {
@@ -63,24 +64,43 @@ async function cleanupChristmasTree(ctx) {
             const vals = typeof coll.values === 'function' ? coll.values() : coll;
             for (const m of vals) if (m && m.id) seen.set(m.id, m);
           };
-          if (channel.messages.fetchPinned)
-            collect(await withTimeout(channel.messages.fetchPinned(), 'fetchPinned').catch(() => null));
-          collect(await withTimeout(channel.messages.fetch({ limit: 100 }), 'messages fetch').catch(() => null));
+          let pinnedOk = true;
+          if (channel.messages.fetchPinned) {
+            const pinned = await withTimeout(channel.messages.fetchPinned(), 'fetchPinned').catch(() => null);
+            pinnedOk = pinned != null;
+            collect(pinned);
+          }
+          const recent = await withTimeout(channel.messages.fetch({ limit: 100 }), 'messages fetch').catch(() => null);
+          collect(recent);
+          let deleteFailed = false;
           for (const msg of seen.values()) {
             if (!isTreePost(msg, botId)) continue;
             try { await withTimeout(msg.delete(), 'delete'); deleted++; }
-            catch (e) { console.warn('[tree-cleanup] delete failed:', e.message); }
+            catch (e) { deleteFailed = true; console.warn('[tree-cleanup] delete failed:', e.message); }
           }
+          // Complete only when the whole scan landed and every tree
+          // post found was deleted; anything less retries in 60s.
+          scanComplete = pinnedOk && recent != null && !deleteFailed;
         }
       }
-      console.log(`[tree-cleanup] removed ${deleted} Christmas Tree post(s) from Swamp Art, state ${cleared ? 'cleared' : 'already clear'}`);
-      return { deleted, cleared };
+      const stateClear = !!(ctx.store && ctx.store.data
+        && !('christmasTree' in ctx.store.data) && !('christmasTrees' in ctx.store.data));
+      const complete = scanComplete && stateClear;
+      console.log(`[tree-cleanup] removed ${deleted} Christmas Tree post(s) from Swamp Art, state ${cleared ? 'cleared' : 'already clear'}${complete ? '' : ', will retry'}`);
+      return { deleted, cleared, complete };
     } catch (e) {
       console.warn('[tree-cleanup] failed:', e.message);
-      return { deleted, cleared };
-    } finally { inFlight = null; }
+      return { deleted, cleared, complete: false };
+    }
   })();
-  return inFlight;
+  // Assign before awaiting, clear after: on a wiped boot (no art
+  // channel wired yet) the IIFE above completes SYNCHRONOUSLY, so a
+  // finally inside it would clear inFlight before the assignment
+  // lands, poisoning the guard with a stale resolved promise and
+  // blocking the post-import run that actually has the tree state.
+  inFlight = run;
+  try { return await run; }
+  finally { if (inFlight === run) inFlight = null; }
 }
 
 module.exports = { cleanupChristmasTree, isTreePost, withTimeout, TIMEOUT_MS };

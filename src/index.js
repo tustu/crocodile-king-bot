@@ -58,6 +58,7 @@ const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree remo
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
 const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, croc-throne only
 const swampArtChallengeLib = require('./swampartchallenge'); // one-time First Light of 2027 post, Swamp Art only
+const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes, Swamp Art only
 
 const store = new Store();
 const tz = config.timezone;
@@ -83,6 +84,17 @@ if (kingGiftLib.ensureSeeded(store)) store.save();
 
 /* Rewards & Drops context: everything src/rewards.js may touch, and
  * nothing else. No DMs, posts only in set channels (enforced there). */
+/* Christmas Tree cleanup retry: boot on a wiped instance has no art
+ * channel yet, so keep retrying every 60s until the state is cleared
+ * AND the tree post is deleted (complete). A books import can bring
+ * the tree state back, so import resets the flag and runs at once. */
+let treeCleanupComplete = false;
+function runTreeCleanup() {
+  return treeCleanupLib.cleanupChristmasTree(rewardsCtx())
+    .then(r => { if (r && r.complete) treeCleanupComplete = true; return r; })
+    .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+}
+
 function rewardsCtx(extra = {}) {
   return {
     store, config, client, bucksBridge, tz,
@@ -128,13 +140,15 @@ const health = http.createServer((req, res) => {
       // refresh that existing pin in place (never a new post).
       rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
         .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
-      treeCleanupLib.cleanupChristmasTree(rewardsCtx())
-        .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+      treeCleanupComplete = false; // imported books may carry tree state
+      runTreeCleanup();
       // Books import wires the Swamp Art channel: the one-time
       // First Light of 2027 challenge post lands here if the boot
       // run had no channel yet (stamped in books, never reposts).
       swampArtChallengeLib.postSwampArtChallenge(rewardsCtx())
         .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
+      swampArtVoteLib.closeSweep(rewardsCtx())
+        .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -642,13 +656,18 @@ client.once(Events.ClientReady, async (c) => {
   // the post-import refresh above covers the wiped-instance boot).
   rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
     .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
-  treeCleanupLib.cleanupChristmasTree(rewardsCtx())
-    .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+  runTreeCleanup();
+  setInterval(() => { if (!treeCleanupComplete) runTreeCleanup(); }, 60 * 1000);
   // One-time Swamp Art Challenge post (First Light of 2027): pinned
   // in the set Swamp Art channel only, stamped before send, never
   // reposts; post-import run above covers the wiped-instance boot.
   swampArtChallengeLib.postSwampArtChallenge(rewardsCtx())
     .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
+  // Swamp Art votes close 1 week after the panel post: 60s sweep
+  // tallies + announces winners once in Swamp Art (stamped in books).
+  swampArtVoteLib.closeSweep(rewardsCtx())
+    .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
+  setInterval(() => { swampArtVoteLib.closeSweep(rewardsCtx()).catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -778,6 +797,7 @@ client.on(Events.MessageCreate, async (message) => {
   if (!message.guild) return;
   if (message.author.bot) { await bumpLib.handleBumpMessage({ config, fetchChannel }, message).catch(() => {}); return; }
   await maybeClaimKingGift(message.author, message.guild);
+  swampArtVoteLib.trackMessage(rewardsCtx(), message); // Swamp Art entry tracking, never replies
   const rec = store.user(message.author.id);
   if (!rec.joinedAt) rec.joinedAt = message.member && message.member.joinedAt ? message.member.joinedAt.getTime() : Date.now();
   if (!rec.verified && isVerifiedMember(message.member)) { rec.verified = true; }
@@ -1649,6 +1669,12 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu())
+      && (interaction.customId || '').startsWith('sa:')) {
+    try { await swampArtVoteLib.handleComponent(rewardsCtx(), interaction); }
+    catch (e) { console.error('[swamp-art-vote] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The voting hiccuped. Your saved vote is safe - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('gg:')) {
     try { await goldenGatorLib.handleComponent(rewardsCtx(), interaction); }
@@ -1759,6 +1785,9 @@ async function handleInteraction(interaction) {
     }
     else if (cmd === 'goldengator') {
       await goldenGatorLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'swampart') {
+      await swampArtVoteLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'kinggift') {
       await kingGiftLib.handleKingGiftCommand(rewardsCtx({ isMod, isAdmin }), interaction);
