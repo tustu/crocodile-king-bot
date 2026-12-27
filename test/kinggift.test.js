@@ -31,9 +31,9 @@ function fakeGuild(sent) {
   return { channels: { fetch: async () => channel, cache: new Map() } };
 }
 
-test('/kinggift registered admin-only with add/list, 81 commands', () => {
+test('/kinggift registered admin-only with add/list, 82 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 81);
+  assert.equal(cmds.length, 82);
   const k = cmds.find(c => c.name === 'kinggift');
   assert.ok(k);
   assert.deepEqual(k.options.map(o => o.name), ['add', 'list']);
