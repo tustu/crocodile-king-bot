@@ -54,7 +54,7 @@ const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
 const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + Dillon only (owner 2026-12-17)
 const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
-const christmasTreeLib = require('./christmastree'); // THE SWAMP Christmas Tree, Swamp Art channel only
+const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree removal cleanup, Swamp Art only
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
 
 const store = new Store();
@@ -126,6 +126,8 @@ const health = http.createServer((req, res) => {
       // refresh that existing pin in place (never a new post).
       rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
         .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
+      treeCleanupLib.cleanupChristmasTree(rewardsCtx())
+        .catch(e => console.warn('[tree-cleanup] failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -633,6 +635,8 @@ client.once(Events.ClientReady, async (c) => {
   // the post-import refresh above covers the wiped-instance boot).
   rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
     .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
+  treeCleanupLib.cleanupChristmasTree(rewardsCtx())
+    .catch(e => console.warn('[tree-cleanup] failed:', e.message));
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -1633,11 +1637,6 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
-  if (interaction.isButton() && (interaction.customId || '').startsWith('ctree:')) {
-    try { await christmasTreeLib.handleTreeComponent(rewardsCtx(), interaction); }
-    catch (e) { console.error('[crocodile-king] christmas tree error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The tree hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
-    return;
-  }
   if (interaction.isButton() && (interaction.customId || '').startsWith('swamproles:')) {
     try { await swampRolesLib.handleSwampRolesComponent(rewardsCtx(), interaction); }
     catch (e) { console.error('[crocodile-king] swamp roles error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The Swamp Roles hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
@@ -1737,9 +1736,6 @@ async function handleInteraction(interaction) {
     if (cmd === 'pet') {
       await petCommandsLib.handlePetCommand(rewardsCtx({ isMod, isAdmin, ensureProfile: profileLib.ensureProfile }), interaction);
     }
-    else if (cmd === 'start') {
-      await christmasTreeLib.handleStartCommand(rewardsCtx({ isMod, isAdmin }), interaction);
-    }
     else if (cmd === 'setswamproles') {
       await swampRolesLib.handleSetSwampRolesCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
@@ -1763,7 +1759,7 @@ async function handleInteraction(interaction) {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 
-    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay' || cmd === 'playbayouaftertaste' || cmd === 'tastelink') {
+    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay' || cmd === 'playbayouaftertaste') {
       await gamesLib.handleGameCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 

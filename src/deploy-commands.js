@@ -207,9 +207,8 @@ function buildCommands() {
     .addStringOption(o => o.setName('message').setDescription('What he says').setRequired(true))),
   admin(new SlashCommandBuilder().setName('welcomepost').setDescription('Admin: Crocodile King posts the big welcome message in the welcome channel and pins it')),
   new SlashCommandBuilder().setName('highlifeplay').setDescription('Play THE SWAMP: HIGH LIFE - your Bayou Bucks are your Swamp Bucks'),
-  new SlashCommandBuilder().setName('tastelink').setDescription('Get a one-time code to link your Discord to The Bayou Aftertaste'),
   new SlashCommandBuilder().setName('playbayouaftertaste').setDescription('Play The Bayou Aftertaste mushroom shop - your Bayou Bucks are your Swamp Bucks'),
-  new SlashCommandBuilder().setName('pubgameplay').setDescription('Play Bayou Booze Cruze (18+) - your Swamp Bucks are your server Swamp Bucks, no caps'),
+  new SlashCommandBuilder().setName('pubgameplay').setDescription('Play The Drowned Gator swamp pub game (18+) - your pub Bucks are your Swamp Bucks'),
   new SlashCommandBuilder().setName('boosterwall').setDescription('Royalty Wall: every active booster earns a plaque')
     .addSubcommand(s => s.setName('setup').setDescription('Admin: set the booster-wall channel and build the wall')
       .addChannelOption(o => o.setName('channel').setDescription('The booster-wall channel (default: this channel)')))
@@ -290,9 +289,6 @@ function buildCommands() {
     .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the pets panel in the set Pets channel'))
     .addSubcommand(s => s.setName('visit').setDescription('Visit a member\'s pet gallery and watch their pet')
       .addUserOption(o => o.setName('member').setDescription('Whose pets to visit').setRequired(true))),
-  setupPerms(new SlashCommandBuilder().setName('start').setDescription('Admin: THE SWAMP Christmas Tree in Swamp Art')
-    .addSubcommand(s => s.setName('tree').setDescription('Post + pin the Swamp Christmas Tree in the set Swamp Art channel'))
-    .addSubcommand(s => s.setName('newtree').setDescription('After the tree fills (12/12): archive it and pin the next tree'))),
   setupPerms(new SlashCommandBuilder().setName('setswamproles').setDescription("Admin: post + pin the Swamp Roles panels in the king's commands channel")),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());
