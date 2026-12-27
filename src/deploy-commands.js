@@ -289,6 +289,9 @@ function buildCommands() {
     .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the pets panel in the set Pets channel'))
     .addSubcommand(s => s.setName('visit').setDescription('Visit a member\'s pet gallery and watch their pet')
       .addUserOption(o => o.setName('member').setDescription('Whose pets to visit').setRequired(true))),
+  setupPerms(new SlashCommandBuilder().setName('goldengator').setDescription('Admin: Golden Gator Awards ballot + results')
+    .addSubcommand(s => s.setName('panel').setDescription('Post front page, flyer + ballot panel in croc-throne'))
+    .addSubcommand(s => s.setName('results').setDescription('Private vote tally'))),
   setupPerms(new SlashCommandBuilder().setName('setswamproles').setDescription("Admin: post + pin the Swamp Roles panels in the king's commands channel")),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());

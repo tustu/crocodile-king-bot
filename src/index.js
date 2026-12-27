@@ -56,6 +56,7 @@ const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + 
 const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
 const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree removal cleanup, Swamp Art only
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
+const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, croc-throne only
 
 const store = new Store();
 const tz = config.timezone;
@@ -1637,6 +1638,12 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[crocodile-king] quilt error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The quilt hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())
+      && (interaction.customId || '').startsWith('gg:')) {
+    try { await goldenGatorLib.handleComponent(rewardsCtx(), interaction); }
+    catch (e) { console.error('[golden-gator] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The ballot box hiccuped. Your saved votes are safe - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if (interaction.isButton() && (interaction.customId || '').startsWith('swamproles:')) {
     try { await swampRolesLib.handleSwampRolesComponent(rewardsCtx(), interaction); }
     catch (e) { console.error('[crocodile-king] swamp roles error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The Swamp Roles hiccuped. Nothing was lost - try again.', ephemeral: true }).catch(() => {}); }
@@ -1738,6 +1745,9 @@ async function handleInteraction(interaction) {
     }
     else if (cmd === 'setswamproles') {
       await swampRolesLib.handleSetSwampRolesCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'goldengator') {
+      await goldenGatorLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'kinggift') {
       await kingGiftLib.handleKingGiftCommand(rewardsCtx({ isMod, isAdmin }), interaction);
