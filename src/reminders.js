@@ -1,9 +1,7 @@
 'use strict';
-/** Daily SWAMP REMINDER DM - narrow owner-ordered exception (2026-12-17).
- * ONLY Lucky + Dillon, ONLY this reminder, 7:30 AM America/New_York.
- * No channel posts, no other DMs. Per-date per-recipient stamp is saved
- * in the books BEFORE sending, so deploy/import/restart never repeats.
- * If the bot was down at 7:30, it sends once later the same Eastern day. */
+/** SWAMP REMINDER DMs STOPPED (owner order 2026-12-27: stop spamming
+ * Lucky and Dillon). reminderSweep never sends anything, ever. The
+ * ✅ Done claim handler stays so already-sent DMs still pay once. */
 const path = require('path');
 const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
@@ -132,40 +130,9 @@ function reminderPayload(name, date = easternParts().date) {
     .setStyle(ButtonStyle.Success));
   return { embeds: [embed], files: [new AttachmentBuilder(IMAGE, { name: 'swamp-reminder.png' })], components: [row] };
 }
-/** deps: { store, guild, now?, fetchUser?, log? } fetchUser(id)->{send} */
-async function reminderSweep({ store, guild, now = new Date(), fetchUser, log = console }) {
-  if (!isDue(now)) return [];
-  const { date } = easternParts(now);
-  const r = ensure(store);
-  const pending = RECIPIENTS.filter(name => !r.sent[`${date}:${name}`]);
-  if (!pending.length) return [];
-  const recipients = await resolveRecipients(store, guild);
-  const done = [];
-  for (const name of pending) {
-    const rec = recipients[name];
-    if (!rec || !rec.userId) continue; // unresolved: no stamp, try again later today
-    const key = `${date}:${name}`;
-    r.sent[key] = { at: Date.now(), userId: rec.userId, status: 'claimed' };
-    store.save(); // stamp BEFORE send - never repeats
-    try {
-      let target = null;
-      const member = guild && guild.members && guild.members.cache && guild.members.cache.get(rec.userId);
-      if (member) target = member;
-      else if (fetchUser) target = await fetchUser(rec.userId);
-      else if (guild && guild.members && guild.members.fetch) target = await guild.members.fetch(rec.userId);
-      if (!target || !target.send) throw new Error('recipient not reachable');
-      await target.send(reminderPayload(name, date));
-      r.sent[key].status = 'sent';
-    } catch (e) {
-      r.sent[key].status = 'failed';
-      r.sent[key].error = String(e && e.message || e).slice(0, 200);
-      if (log && log.warn) log.warn(`[reminder] DM to ${name} failed (no retry, no channel fallback):`, r.sent[key].error);
-    }
-    store.save();
-    done.push(name);
-  }
-  return done;
-}
+/** STOPPED: no reminder DMs are ever sent again. Kept as a no-op so
+ * any old caller stays harmless. */
+async function reminderSweep() { return []; }
 
 /** ✅ Done claim from the reminder DM. Only that recipient, once per
  * Eastern date: stamp saved BEFORE granting, so no double-pay ever.

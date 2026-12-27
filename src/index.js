@@ -52,7 +52,7 @@ const kingGiftLib = require('./kinggift'); // pending Swamp Bucks gifts by usern
 const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by username, auto-claimed
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
-const remindersLib = require('./reminders'); // daily 7:30 AM EST DM to Lucky + Dillon only (owner 2026-12-17)
+const remindersLib = require('./reminders'); // reminder DMs STOPPED 2026-12-27; only ✅ Done claim on old DMs
 const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
 const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree removal cleanup, Swamp Art only
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
@@ -93,6 +93,25 @@ function runTreeCleanup() {
   return treeCleanupLib.cleanupChristmasTree(rewardsCtx())
     .then(r => { if (r && r.complete) treeCleanupComplete = true; return r; })
     .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+}
+
+/* Golden Gator + Swamp Art vote panels auto-post once (owner
+ * 2026-12-27): boot + post-import, scan-deduped in their set
+ * channels, 60s retry until landed (wiped boot has no wiring yet).
+ * Once complete they never post/edit again from here. */
+let goldenGatorAutoDone = false;
+function runGoldenGatorAuto() {
+  if (goldenGatorAutoDone) return Promise.resolve();
+  return goldenGatorLib.autoPost(rewardsCtx())
+    .then(r => { if (r && r.complete) goldenGatorAutoDone = true; return r; })
+    .catch(e => console.warn('[golden-gator] auto-post failed:', e.message));
+}
+let swampArtAutoDone = false;
+function runSwampArtAuto() {
+  if (swampArtAutoDone) return Promise.resolve();
+  return swampArtVoteLib.autoPost(rewardsCtx())
+    .then(r => { if (r && r.complete) swampArtAutoDone = true; return r; })
+    .catch(e => console.warn('[swamp-art-vote] auto-post failed:', e.message));
 }
 
 function rewardsCtx(extra = {}) {
@@ -149,6 +168,8 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
       swampArtVoteLib.closeSweep(rewardsCtx())
         .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
+      runGoldenGatorAuto();
+      runSwampArtAuto();
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -646,8 +667,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(boosterSweep, 60 * 1000);
   setInterval(voiceTick, 60 * 1000);
   setInterval(questAnnouncementSweep, 60 * 1000);
-  setInterval(() => { swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message)); }, 60 * 1000);
-  swampReminderSweep().catch(e => console.warn('[reminder] sweep failed:', e.message));
+  // Reminder DMs to Lucky/Dillon STOPPED (owner 2026-12-27): no sweep.
   // Counting X sweep: now, then every 60s until it succeeds (boot may
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
@@ -668,6 +688,9 @@ client.once(Events.ClientReady, async (c) => {
   swampArtVoteLib.closeSweep(rewardsCtx())
     .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
   setInterval(() => { swampArtVoteLib.closeSweep(rewardsCtx()).catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message)); }, 60 * 1000);
+  runGoldenGatorAuto();
+  runSwampArtAuto();
+  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -921,12 +944,6 @@ async function questAnnouncementSweep() {
     store, config, fetchChannel, today,
     questLabel: q.label, text: line('dailyQuest', { quest: q.label }, today.length),
   });
-}
-/* Daily SWAMP REMINDER: private DM to Lucky + Dillon only, 7:30 AM EST. */
-async function swampReminderSweep() {
-  const guild = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first();
-  if (!guild) return;
-  await remindersLib.reminderSweep({ store, guild, fetchUser: (id) => client.users.fetch(id) });
 }
 /* No auto-events (owner 2026-12-17: 'We will do clans when we want not
  * be forced to by u' - same for events/daily pushes). Events spawn

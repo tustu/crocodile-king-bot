@@ -109,30 +109,66 @@ const MARKERS = [
   ['flyer', 'The Golden Gator Awards — New Year', flyerPayload],
   ['panel', 'Golden Gator Ballot Box', panelPayload],
 ];
-async function postPanel(ctx, interaction) {
-  const guild = interaction.guild;
+async function resolveGuild(ctx) {
+  if (!ctx.client || !ctx.client.guilds) return null;
+  let guild = null;
+  if (ctx.config && ctx.config.guildId) {
+    guild = ctx.client.guilds.cache.get(ctx.config.guildId) || null;
+    if (!guild && ctx.client.guilds.fetch)
+      guild = await guildFetch(ctx).catch(() => null);
+  }
+  if (!guild && ctx.client.guilds.cache && ctx.client.guilds.cache.first)
+    guild = ctx.client.guilds.cache.first() || null;
+  return guild;
+}
+function guildFetch(ctx) { return ctx.client.guilds.fetch(ctx.config.guildId); }
+/** Scan croc-throne for the bot's own front/flyer/panel posts.
+ * mode 'refresh' (command): edit keepers, delete dupes, post missing.
+ * mode 'auto': post ONLY missing pieces, never edit/delete existing
+ * (no spam); complete=true once all three exist. */
+async function ensurePosts(ctx, guild, mode) {
   const channel = await resolveChannel(ctx, guild);
-  if (!channel) return interaction.reply({ content: 'No croc-throne channel is set, so nothing was posted.', ephemeral: true });
+  if (!channel) return { complete: false, channel: null, posted: [] };
   const botId = ctx.client && ctx.client.user && ctx.client.user.id;
   const seen = new Map();
   const collect = (coll) => { if (coll) for (const m of (typeof coll.values === 'function' ? coll.values() : coll)) if (m && m.id) seen.set(m.id, m); };
   if (channel.messages && channel.messages.fetchPinned) collect(await channel.messages.fetchPinned().catch(() => null));
   if (channel.messages && channel.messages.fetch) collect(await channel.messages.fetch({ limit: 100 }).catch(() => null));
   const s = state(ctx);
+  const posted = [];
   for (const [key, marker, make] of MARKERS) {
     const mine = [...seen.values()].filter(m => m.author && m.author.id === botId
       && (m.embeds || []).some(e => e && typeof e.title === 'string' && e.title.includes(marker)));
-    const payload = make();
     let keeper = mine.find(m => m.id === s.posts[key]) || mine[0] || null;
-    if (keeper) await keeper.edit(payload);
-    else keeper = await channel.send(payload);
-    for (const dup of mine) if (dup.id !== keeper.id) await dup.delete().catch(() => {});
+    if (keeper && mode === 'refresh') await keeper.edit(make());
+    if (!keeper) { keeper = await channel.send(make()); posted.push(key); }
+    if (mode === 'refresh')
+      for (const dup of mine) if (dup.id !== keeper.id) await dup.delete().catch(() => {});
     s.posts[key] = keeper.id;
-    if (key === 'panel' && keeper.pin) await keeper.pin().catch(() => {});
+    if (key === 'panel' && keeper.pin && !keeper.pinned) await keeper.pin().catch(() => {});
   }
   s.posts.channelId = channel.id;
   ctx.store.save();
-  return interaction.reply({ content: `🏆 Golden Gator Awards posted in <#${channel.id}> — front page, flyer, then the ballot panel.`, ephemeral: true });
+  return { complete: true, channel, posted };
+}
+let autoInFlight = null;
+async function autoPost(ctx) {
+  if (autoInFlight) return autoInFlight;
+  const run = (async () => {
+    const guild = await resolveGuild(ctx);
+    if (!guild) return { complete: false, posted: [] };
+    const r = await ensurePosts(ctx, guild, 'auto');
+    if (r.posted && r.posted.length)
+      console.log(`[golden-gator] auto-posted ${r.posted.join(', ')} in croc-throne`);
+    return r;
+  })();
+  autoInFlight = run;
+  try { return await run; } finally { if (autoInFlight === run) autoInFlight = null; }
+}
+async function postPanel(ctx, interaction) {
+  const r = await ensurePosts(ctx, interaction.guild, 'refresh');
+  if (!r.channel) return interaction.reply({ content: 'No croc-throne channel is set, so nothing was posted.', ephemeral: true });
+  return interaction.reply({ content: `🏆 Golden Gator Awards posted in <#${r.channel.id}> — front page, flyer, then the ballot panel.`, ephemeral: true });
 }
 
 function votePayload(draft, members, note) {
@@ -252,4 +288,4 @@ async function handleCommand(ctx, interaction) {
 }
 module.exports = { CATEGORIES, GROUPS, inGroup, filterMembers, groupMembers,
   frontPayload, flyerPayload, panelPayload, votePayload, resultsText,
-  handleCommand, handleComponent, postPanel };
+  handleCommand, handleComponent, postPanel, ensurePosts, autoPost };
