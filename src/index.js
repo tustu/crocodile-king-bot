@@ -57,6 +57,7 @@ const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/
 const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree removal cleanup, Swamp Art only
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
 const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, croc-throne only
+const swampArtChallengeLib = require('./swampartchallenge'); // one-time First Light of 2027 post, Swamp Art only
 
 const store = new Store();
 const tz = config.timezone;
@@ -129,6 +130,11 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
       treeCleanupLib.cleanupChristmasTree(rewardsCtx())
         .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+      // Books import wires the Swamp Art channel: the one-time
+      // First Light of 2027 challenge post lands here if the boot
+      // run had no channel yet (stamped in books, never reposts).
+      swampArtChallengeLib.postSwampArtChallenge(rewardsCtx())
+        .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -638,6 +644,11 @@ client.once(Events.ClientReady, async (c) => {
     .catch(e => console.warn('[mini-games] pin refresh failed:', e.message));
   treeCleanupLib.cleanupChristmasTree(rewardsCtx())
     .catch(e => console.warn('[tree-cleanup] failed:', e.message));
+  // One-time Swamp Art Challenge post (First Light of 2027): pinned
+  // in the set Swamp Art channel only, stamped before send, never
+  // reposts; post-import run above covers the wiped-instance boot.
+  swampArtChallengeLib.postSwampArtChallenge(rewardsCtx())
+    .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
