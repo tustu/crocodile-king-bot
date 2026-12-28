@@ -8,7 +8,7 @@ const { buildCommands, commands } = require('../src/deploy-commands');
 
 test('buildCommands returns 85 valid command JSONs', () => {
   const body = buildCommands();
-  // 85
+  // 90
   for (const c of body) {
     assert.equal(typeof c.name, 'string');
     assert.match(c.name, /^[a-z0-9_-]{1,32}$/);

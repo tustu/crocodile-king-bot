@@ -76,9 +76,9 @@ function fakeInteraction(guild, extra = {}) {
     reply: async (p) => { replies.push(p); return p; }, ...extra };
 }
 
-test('/setswamproles registered admin/mod, 85 commands total', () => {
+test('/setswamproles registered admin/mod, 90 commands total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 85);
+  assert.equal(cmds.length, 90);
   const c = cmds.find(x => x.name === 'setswamproles');
   assert.ok(c);
   assert.ok(c.default_member_permissions, 'gated by default member permissions');

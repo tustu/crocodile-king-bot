@@ -94,8 +94,8 @@ test('xp scratch boost + shop Royal Vault discount', () => {
   const out = shop.buy(rec, 'raid-pass', {});
   assert.equal(out.ok, true); assert.equal(out.price, 113); // ceil(150*.75)
 });
-test('/scratch registered, 85 commands', () => {
+test('/scratch registered, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 85);
+  assert.equal(cmds.length, 90);
   assert.ok(cmds.some(c => c.name === 'scratch'));
 });
