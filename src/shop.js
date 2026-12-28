@@ -122,13 +122,16 @@ function buy(rec, itemId, ctx = {}) {
   if (item.kind === 'title' && level < 5) {
     return fail(`Generated titles mint at Level 5 - you are Level ${level}. Nothing to shuffle yet. Keep sloshin'.`);
   }
-  if (balanceOf(rec) < item.price) {
-    return fail(`**${item.name}** costs **${item.price} Swamp Bucks** and you hold **${balanceOf(rec)}**. Short is short - the King takes no IOUs. Earn more: /daily, quests, events, or sell loot back with /store sell.`);
+  // Royal Vault scratch perk: 25% store discount while active.
+  const discount = rec.scratchDiscount && rec.scratchDiscount.until > now ? rec.scratchDiscount.pct : 0;
+  const price = discount ? Math.ceil(item.price * (100 - discount) / 100) : item.price;
+  if (balanceOf(rec) < price) {
+    return fail(`**${item.name}** costs **${price} Swamp Bucks** and you hold **${balanceOf(rec)}**. Short is short - the King takes no IOUs. Earn more: /daily, quests, events, or sell loot back with /store sell.`);
   }
 
   /* ---- the one atomic step: deduct, then apply ---- */
-  rec.swampBucks = balanceOf(rec) - item.price;
-  const out = { ok: true, item, price: item.price, balance: rec.swampBucks };
+  rec.swampBucks = balanceOf(rec) - price;
+  const out = { ok: true, item, price, balance: rec.swampBucks, discount };
   switch (item.kind) {
     case 'loot':
       lootLib.addItem(rec, item.lootName, 1);

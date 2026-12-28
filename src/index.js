@@ -60,6 +60,7 @@ const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, 
 const swampArtChallengeLib = require('./swampartchallenge'); // one-time First Light of 2027 post, Swamp Art only
 const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes, Swamp Art only
 const bumpMilestonesLib = require('./bumpmilestones'); // Bump Milestones 10/25/50/100, rewards channel claims
+const scratchLib = require('./scratch'); // Voodoo Scratch Tickets, Black Market store channel only
 
 const store = new Store();
 const tz = config.timezone;
@@ -113,6 +114,13 @@ function runBumpAuto() {
   return bumpMilestonesLib.autoPost(rewardsCtx())
     .then(r => { if (r && r.complete) bumpAutoDone = true; return r; })
     .catch(e => console.warn('[bump-milestones] flyer failed:', e.message));
+}
+let scratchAutoDone = false;
+function runScratchAuto() {
+  if (scratchAutoDone) return Promise.resolve();
+  return scratchLib.autoPost(rewardsCtx())
+    .then(r => { if (r && r.complete) scratchAutoDone = true; return r; })
+    .catch(e => console.warn('[scratch] auto-post failed:', e.message));
 }
 let swampArtAutoDone = false;
 function runSwampArtAuto() {
@@ -178,7 +186,7 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
       runGoldenGatorAuto();
       runSwampArtAuto();
-      runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {});
+      runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {});
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -400,6 +408,7 @@ function memberContext(member, userRec, channelId) {
     joinedAt: member && member.joinedAt ? member.joinedAt : (userRec.joinedAt || undefined),
     streak: userRec.streak || 0,
     eventActive: isChannelBonusActive(channelId),
+    scratchBoost: userRec.scratchXpBoost && userRec.scratchXpBoost.until > Date.now() ? userRec.scratchXpBoost.factor : 0,
   };
 }
 
@@ -700,7 +709,8 @@ client.once(Events.ClientReady, async (c) => {
   runGoldenGatorAuto();
   runSwampArtAuto();
   runBumpAuto();
-  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
+  runScratchAuto();
+  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -1702,6 +1712,11 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[swamp-art-vote] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The voting hiccuped. Your saved vote is safe - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && (interaction.customId || '').startsWith('scratch:')) {
+    try { await scratchLib.handleComponent(rewardsCtx(), interaction); }
+    catch (e) { console.error('[scratch] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The scratch ticket hiccuped. Your ticket is saved - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if (interaction.isButton() && (interaction.customId || '').startsWith('bump:')) {
     try { await bumpMilestonesLib.handleComponent(rewardsCtx(), interaction); }
     catch (e) { console.error('[bump-milestones] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The bump claim hiccuped. Your reward is saved - try again.', ephemeral: true }).catch(() => {}); }
@@ -1817,6 +1832,9 @@ async function handleInteraction(interaction) {
     }
     else if (cmd === 'goldengator') {
       await goldenGatorLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'scratch') {
+      await scratchLib.handleCommand(rewardsCtx(), interaction);
     }
     else if (cmd === 'bumps') {
       await bumpMilestonesLib.handleCommand(rewardsCtx(), interaction);

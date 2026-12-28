@@ -93,6 +93,7 @@ function computeMultiplier(opts = {}) {
   if (nightOwl) add('nightOwl', 'Night Owl (12am-4am)', 1.25);
 
   if (opts.eventActive) add('event', 'Event / sponsor bonus in this channel', 2);
+  if (opts.scratchBoost && opts.scratchBoost > 1) add('scratch', 'Voodoo Scratch boost', opts.scratchBoost);
 
   const rawMultiplier = breakdown.reduce((acc, b) => acc * b.factor, 1);
   const multiplier = Math.min(rawMultiplier, MULTIPLIER_CAP);
