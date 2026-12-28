@@ -297,6 +297,13 @@ function buildCommands() {
     .addSubcommand(s => s.setName('results').setDescription('Private vote tally'))),
   new SlashCommandBuilder().setName('scratch').setDescription('Your Voodoo Scratch Tickets inventory'),
   new SlashCommandBuilder().setName('bumps').setDescription('Your bump count and next Bump Milestone'),
+  new SlashCommandBuilder().setName('sports').setDescription('Bayou Sports: NHL + NFL live scoreboards'),
+  new SlashCommandBuilder().setName('nhl').setDescription('Bayou Sports: NHL scores today'),
+  new SlashCommandBuilder().setName('nfl').setDescription('Bayou Sports: NFL scores today'),
+  new SlashCommandBuilder().setName('games').setDescription("Bayou Sports: today's NHL + NFL schedule"),
+  new SlashCommandBuilder().setName('standings').setDescription('Bayou Sports: NHL + NFL standings')
+    .addStringOption(o => o.setName('league').setDescription('League (default both)')
+      .addChoices({ name: 'NHL', value: 'nhl' }, { name: 'NFL', value: 'nfl' })),
   setupPerms(new SlashCommandBuilder().setName('setswamproles').setDescription("Admin: post + pin the Swamp Roles panels in the king's commands channel")),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());

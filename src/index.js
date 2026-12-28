@@ -61,6 +61,7 @@ const swampArtChallengeLib = require('./swampartchallenge'); // one-time First L
 const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes, Swamp Art only
 const bumpMilestonesLib = require('./bumpmilestones'); // Bump Milestones 10/25/50/100, rewards channel claims
 const scratchLib = require('./scratch'); // Voodoo Scratch Tickets, Black Market store channel only
+const bayouSportsLib = require('./bayousports'); // Bayou Sports NHL/NFL live board, #bayou-sports only
 
 const store = new Store();
 const tz = config.timezone;
@@ -187,6 +188,7 @@ const health = http.createServer((req, res) => {
       runGoldenGatorAuto();
       runSwampArtAuto();
       runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {});
+      bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message));
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -710,6 +712,8 @@ client.once(Events.ClientReady, async (c) => {
   runSwampArtAuto();
   runBumpAuto();
   runScratchAuto();
+  bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message));
+  setInterval(() => { bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
@@ -1838,6 +1842,9 @@ async function handleInteraction(interaction) {
     }
     else if (cmd === 'bumps') {
       await bumpMilestonesLib.handleCommand(rewardsCtx(), interaction);
+    }
+    else if (['sports', 'nhl', 'nfl', 'games', 'standings'].includes(cmd)) {
+      await bayouSportsLib.handleCommand(rewardsCtx(), interaction);
     }
     else if (cmd === 'swampart') {
       await swampArtVoteLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
