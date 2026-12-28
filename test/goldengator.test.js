@@ -19,9 +19,9 @@ const guild = () => { const ms = [
 const ctx = () => ({ store: { data: {}, save() {} }, config: { throneChannelId: 'T' },
   client: { user: { id: 'BOT' } }, isAdmin: true });
 
-test('/goldengator registered admin, 83 commands', () => {
+test('/goldengator registered admin, 84 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 83);
+  assert.equal(cmds.length, 84);
   const c = cmds.find(x => x.name === 'goldengator');
   assert.ok(c); assert.deepEqual(c.options.map(o => o.name), ['panel', 'results']);
 });

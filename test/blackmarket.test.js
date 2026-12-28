@@ -124,9 +124,9 @@ test('redeem code: staff creates, member redeems once', async () => {
   const again = await bm.handleMarketComponent(ctx, modalIx);
   assert.match(again.content, /already redeemed/);
 });
-test('/store keeps old subs + panel/code subs, 83 commands total', () => {
+test('/store keeps old subs + panel/code subs, 84 commands total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 83);
+  assert.equal(cmds.length, 84);
   const store = cmds.find(c => c.name === 'store');
   const subs = store.options.map(o => o.name);
   for (const s of ['panel', 'open', 'post', 'show', 'buy', 'sell', 'code-create', 'code-list'])
