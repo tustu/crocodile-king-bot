@@ -47,9 +47,9 @@ function fakeCtx(msgs = []) {
 const ix = (guild, extra = {}) => ({ guild, user: { id: 'V1' },
   reply: async (p) => { ix.last = p; }, update: async (p) => { ix.last = p; }, ...extra });
 
-test('/swampart registered admin, 84 commands', () => {
+test('/swampart registered admin, 85 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 84);
+  assert.equal(cmds.length, 85);
   const c = cmds.find(x => x.name === 'swampart');
   assert.ok(c); assert.deepEqual(c.options.map(o => o.name), ['panel', 'results']);
 });
