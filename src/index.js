@@ -59,6 +59,7 @@ const swampRolesLib = require('./swamproles'); // /setswamproles panels, king ch
 const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, croc-throne only
 const swampArtChallengeLib = require('./swampartchallenge'); // one-time First Light of 2027 post, Swamp Art only
 const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes, Swamp Art only
+const bumpMilestonesLib = require('./bumpmilestones'); // Bump Milestones 10/25/50/100, rewards channel claims
 
 const store = new Store();
 const tz = config.timezone;
@@ -105,6 +106,13 @@ function runGoldenGatorAuto() {
   return goldenGatorLib.autoPost(rewardsCtx())
     .then(r => { if (r && r.complete) goldenGatorAutoDone = true; return r; })
     .catch(e => console.warn('[golden-gator] auto-post failed:', e.message));
+}
+let bumpAutoDone = false;
+function runBumpAuto() {
+  if (bumpAutoDone) return Promise.resolve();
+  return bumpMilestonesLib.autoPost(rewardsCtx())
+    .then(r => { if (r && r.complete) bumpAutoDone = true; return r; })
+    .catch(e => console.warn('[bump-milestones] flyer failed:', e.message));
 }
 let swampArtAutoDone = false;
 function runSwampArtAuto() {
@@ -170,6 +178,7 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
       runGoldenGatorAuto();
       runSwampArtAuto();
+      runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {});
     })
       .catch(e => { console.error('[backup] http error:', e); if (!res.headersSent) { res.writeHead(500); res.end('backup hiccup'); } });
     return;
@@ -690,7 +699,8 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(() => { swampArtVoteLib.closeSweep(rewardsCtx()).catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message)); }, 60 * 1000);
   runGoldenGatorAuto();
   runSwampArtAuto();
-  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); }, 60 * 1000);
+  runBumpAuto();
+  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -818,7 +828,7 @@ async function modNudge(stage, rec, guild) {
 /* ---------------- messages: XP, quests, mini-game answers ---------------- */
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild) return;
-  if (message.author.bot) { await bumpLib.handleBumpMessage({ config, fetchChannel }, message).catch(() => {}); return; }
+  if (message.author.bot) { await bumpLib.handleBumpMessage({ config, fetchChannel }, message).catch(() => {}); await bumpMilestonesLib.recordBump(rewardsCtx(), message).catch(() => {}); return; }
   await maybeClaimKingGift(message.author, message.guild);
   swampArtVoteLib.trackMessage(rewardsCtx(), message); // Swamp Art entry tracking, never replies
   const rec = store.user(message.author.id);
@@ -1692,6 +1702,11 @@ async function handleInteraction(interaction) {
     catch (e) { console.error('[swamp-art-vote] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The voting hiccuped. Your saved vote is safe - try again.', ephemeral: true }).catch(() => {}); }
     return;
   }
+  if (interaction.isButton() && (interaction.customId || '').startsWith('bump:')) {
+    try { await bumpMilestonesLib.handleComponent(rewardsCtx(), interaction); }
+    catch (e) { console.error('[bump-milestones] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'The bump claim hiccuped. Your reward is saved - try again.', ephemeral: true }).catch(() => {}); }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit())
       && (interaction.customId || '').startsWith('gg:')) {
     try { await goldenGatorLib.handleComponent(rewardsCtx(), interaction); }
@@ -1802,6 +1817,9 @@ async function handleInteraction(interaction) {
     }
     else if (cmd === 'goldengator') {
       await goldenGatorLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
+    else if (cmd === 'bumps') {
+      await bumpMilestonesLib.handleCommand(rewardsCtx(), interaction);
     }
     else if (cmd === 'swampart') {
       await swampArtVoteLib.handleCommand(rewardsCtx({ isMod, isAdmin }), interaction);

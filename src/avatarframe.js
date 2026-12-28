@@ -27,6 +27,7 @@ const FRAMES = [
   { id: 'glowshroom-ring', name: 'Glowshroom Ring', file: 'glowshroom-ring.png', price: 250, hole: 0.55, blurb: 'A ring of glowing glowshrooms and fireflies.' },
   { id: 'gator-tooth-ring', name: 'Gator Tooth Ring', file: 'gator-tooth-ring.png', price: 300, hole: 0.60, blurb: 'The King\'s own teeth, in a circle. He has spares.' },
   { id: 'crown-frame', name: 'Crocodile King Crown Frame', file: 'crown-frame.png', price: 750, hole: 0.62, blurb: 'A golden crown over gator scales. Royal by association.' },
+  { id: 'bump-frame', name: 'Bump Milestones Profile Frame', file: 'bump-frame.png', price: 0, hole: 0.62, exclusive: true, blurb: 'Exclusive 25-bump reward frame. Earned, never sold.' },
   { id: 'murk-royalty', name: 'Murk Royalty Frame', file: 'murk-royalty.png', price: 1500, hole: 0.56, blurb: 'Gold, emeralds and swamp pearls. The most ornate ring in the murk.' },
 ];
 

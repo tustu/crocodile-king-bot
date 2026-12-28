@@ -61,7 +61,7 @@ const PAGES = [
   {
     id: 'decor', title: 'Avatar Decorations', icon: '🎨',
     intro: 'Frames for your picture and backgrounds for your /profile card. Buy once, yours forever - decorations are never used up.',
-    itemIds: [...avatarLib.FRAMES.map(f => f.id), ...backgroundsLib.BACKGROUNDS.map(b => b.id)],
+    itemIds: [...avatarLib.FRAMES.filter(f => !f.exclusive).map(f => f.id), ...backgroundsLib.BACKGROUNDS.map(b => b.id)],
     sell: false,
   },
   {

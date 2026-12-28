@@ -72,7 +72,7 @@ function buildCatalog() {
     add(dept, `item:${it.id}`, it.name, ITEM_PRICE[it.id] || 500, 'Delivered to your inventory - redeem any time', 'rewardItem', it.id);
   }
   // Profile Studio: shop frames/backgrounds + royal card backgrounds
-  for (const f of avatarLib.FRAMES)
+  for (const f of avatarLib.FRAMES.filter(f => !f.exclusive))
     add('profile', `shop:${f.id}`, `🖼️ ${f.name}`, f.price, f.blurb, 'shop', f.id, { art: avatarLib.framePath(f.id) });
   for (const b of backgroundsLib.BACKGROUNDS)
     add('profile', `shop:${b.id}`, `🌌 ${b.name} Background`, b.price, b.blurb, 'shop', b.id, { art: backgroundsLib.backgroundPath(b.id) });

@@ -32,7 +32,7 @@ const SHOP_ITEMS = [
   { id: 'day-pass', name: '1-Day Swamp Pass', price: 500, kind: 'pass', days: 1, blurb: '24 hours of pass perks: the x1.5 XP line, +1 loot roll, 8 action points a day.' },
   { id: 'golden-glowshroom', name: 'Golden Glowshroom', price: 1000, kind: 'loot', lootName: 'Golden Glowshroom', blurb: 'The rarest fungus in the murk, no dice required. Pure flex, sits in your bag.' },
   // Avatar decorations: buy once, owned forever, never consumable, never sellable.
-  ...avatarLib.FRAMES.map(f => ({
+  ...avatarLib.FRAMES.filter(f => !f.exclusive).map(f => ({
     id: f.id, name: f.name, price: f.price, kind: 'frame', frameId: f.id,
     blurb: `${f.blurb} Avatar decoration - /avatarframe apply wears it.`,
   })),

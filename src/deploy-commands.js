@@ -295,6 +295,7 @@ function buildCommands() {
   setupPerms(new SlashCommandBuilder().setName('swampart').setDescription('Admin: Swamp Art Challenge voting panel + results')
     .addSubcommand(s => s.setName('panel').setDescription('Post + pin the voting panel in swamp-art (votes open 1 week)'))
     .addSubcommand(s => s.setName('results').setDescription('Private vote tally'))),
+  new SlashCommandBuilder().setName('bumps').setDescription('Your bump count and next Bump Milestone'),
   setupPerms(new SlashCommandBuilder().setName('setswamproles').setDescription("Admin: post + pin the Swamp Roles panels in the king's commands channel")),
   ...buildRewardsCommands(),
   ].map(c => c.toJSON());

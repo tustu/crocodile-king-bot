@@ -1,0 +1,173 @@
+'use strict';
+/** Bump Milestones (owner 2026-12-28): count successful DISBOARD
+ *  bumps per member; at 10/25/50/100 post a claim card in the set
+ *  rewards channel pinging only that member. Only they can claim,
+ *  once per milestone. Flyer once in croc-throne, pinned. */
+const path = require('path');
+const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const bumpLib = require('./bump');
+const avatarLib = require('./avatarframe');
+const DIR = path.join(__dirname, '..', 'assets', 'bump');
+const MILESTONES = [
+  { at: 10, title: 'Bayou Rookie', bucks: 5000, badge: 'badge-10.jpg', bucksArt: 'bucks-5000.jpg', extras: ['Bumper Role', 'Mystery Stash'], owed: [] },
+  { at: 25, title: 'Voodoo Vanguard', bucks: 15000, badge: 'badge-25.jpg', bucksArt: 'bucks-15000.jpg', extras: ['Exclusive Profile Frame', 'Bump Crate'], owed: ['Bump Crate (art not sent yet)'] },
+  { at: 50, title: 'Royal Bumper', bucks: 25000, badge: 'badge-50.jpg', bucksArt: 'bucks-25000.jpg', extras: ['VIP Swamp Access (24 Hours)', 'Exclusive Bumper Collectible'], owed: ['Exclusive Bumper Collectible (art not sent yet)'] },
+  { at: 100, title: 'Legend of the Swamp', bucks: 50000, badge: 'badge-100.jpg', bucksArt: 'bucks-50000.jpg', extras: ['Royal Bumper Role', 'Exclusive Throne Profile Banner', 'Legendary Mystery Crate'], owed: ['Exclusive Throne Profile Banner (art not sent yet)', 'Legendary Mystery Crate (art not sent yet)'] },
+];
+function state(ctx) {
+  const d = ctx.store.data;
+  if (!d.bumpMilestones) d.bumpMilestones = { counts: {}, milestones: {}, flyer: null, vipGrants: {}, owed: {}, items: {}, seen: [] };
+  const s = d.bumpMilestones;
+  s.counts ||= {}; s.milestones ||= {}; s.vipGrants ||= {}; s.owed ||= {}; s.items ||= {}; s.seen ||= [];
+  return s;
+}
+const milestoneAt = n => MILESTONES.find(m => m.at === n) || null;
+function nextMilestone(count) { return MILESTONES.find(m => count < m.at) || null; }
+function attach(file, name) { return new AttachmentBuilder(path.join(DIR, file), { name: name || file }); }
+function claimPayload(userId, m) {
+  const files = [attach(m.badge), attach(m.bucksArt)];
+  const embeds = [
+    new EmbedBuilder().setColor(0x7b1fa2).setTitle(`💨 ${m.at} BUMPS — ${m.title}!`)
+      .setDescription(`<@${userId}> hit **${m.at} bumps** keeping THE SWAMP growing!\n\n**Rewards:**\n• ${m.bucks.toLocaleString()} Swamp Bucks\n${m.extras.map(e => `• ${e}`).join('\n')}\n\nOnly <@${userId}> can claim this.`)
+      .setImage(`attachment://${m.badge}`),
+    new EmbedBuilder().setColor(0xffd54f).setImage(`attachment://${m.bucksArt}`),
+  ];
+  if (m.at === 10) { files.push(attach('stash.jpg')); embeds.push(new EmbedBuilder().setColor(0x2e7d32).setTitle('🎁 Mystery Stash').setImage('attachment://stash.jpg')); }
+  if (m.at === 25) { const f = avatarLib.framePath('bump-frame'); files.push(new AttachmentBuilder(f, { name: 'bump-frame.png' })); embeds.push(new EmbedBuilder().setColor(0x2e7d32).setTitle('🖼️ Exclusive Profile Frame').setImage('attachment://bump-frame.png')); }
+  return { content: `<@${userId}>`, embeds, files, allowedMentions: { users: [userId] },
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bump:claim:${userId}:${m.at}`).setLabel(`🎁 Claim ${m.at}-Bump Rewards`).setStyle(ButtonStyle.Success))] };
+}
+/** Count a DISBOARD bump; post claim card if a milestone is hit. */
+async function recordBump(ctx, message) {
+  const userId = bumpLib.bumperFromMessage(message);
+  if (!userId) return false;
+  const s = state(ctx);
+  if (message.id && s.seen.includes(message.id)) return true;
+  if (message.id) { s.seen.push(message.id); if (s.seen.length > 200) s.seen.splice(0, s.seen.length - 200); }
+  s.counts[userId] = (s.counts[userId] || 0) + 1;
+  const m = milestoneAt(s.counts[userId]);
+  ctx.store.save();
+  if (m) await postClaim(ctx, userId, m);
+  return true;
+}
+async function postClaim(ctx, userId, m) {
+  const s = state(ctx);
+  s.milestones[userId] ||= {};
+  if (s.milestones[userId][m.at]) return false; // already posted/claimed
+  const channelId = ctx.config && ctx.config.rewardsChannelId;
+  if (!channelId) return false; // unset: nowhere, unstamped, retry on next bump/sweep
+  s.milestones[userId][m.at] = { postedAt: Date.now(), messageId: null, claimedAt: null };
+  ctx.store.save(); // stamp before send: never duplicates
+  try {
+    const ch = await ctx.client.channels.fetch(channelId);
+    const msg = await ch.send(claimPayload(userId, m));
+    s.milestones[userId][m.at].messageId = msg.id; ctx.store.save();
+    return true;
+  } catch (e) { console.warn('[bump-milestones] claim post failed:', e.message); return false; }
+}
+/** Retry unposted milestones (channel was unset at hit time). */
+async function sweep(ctx) {
+  const s = state(ctx);
+  for (const [userId, count] of Object.entries(s.counts))
+    for (const m of MILESTONES) if (count >= m.at && !(s.milestones[userId] || {})[m.at]) await postClaim(ctx, userId, m);
+  await vipSweep(ctx);
+}
+async function findOrCreateRole(guild, name, color) {
+  if (!guild || !guild.roles) return null;
+  let role = guild.roles.cache && guild.roles.cache.find(r => r.name === name);
+  if (!role && guild.roles.create) { try { role = await guild.roles.create({ name, color, reason: 'THE SWAMP Bump Milestones' }); } catch { role = null; } }
+  return role;
+}
+async function grantRole(member, guild, name, color) {
+  const role = await findOrCreateRole(guild, name, color);
+  if (!role || !member) return false;
+  try { if (!member.roles.cache.has(role.id)) await member.roles.add(role.id, 'THE SWAMP Bump Milestones'); return true; } catch { return false; }
+}
+async function handleComponent(ctx, interaction) {
+  const parts = (interaction.customId || '').split(':');
+  if (parts[0] !== 'bump' || parts[1] !== 'claim') return false;
+  const [, , userId, atStr] = parts; const m = milestoneAt(Number(atStr));
+  if (!m) return true;
+  if (interaction.user.id !== userId) {
+    await interaction.reply({ content: '🚫 This bump reward belongs to the member who earned it — only they can claim it.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  const s = state(ctx);
+  const rec = (s.milestones[userId] || {})[m.at];
+  if (!rec || rec.claimedAt) {
+    await interaction.reply({ content: '✅ Already claimed — these rewards are yours and saved.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  rec.claimedAt = Date.now(); // stamp before paying: never double-claims
+  if (m.owed.length) { s.owed[userId] = [...(s.owed[userId] || []), ...m.owed]; }
+  s.items[userId] = [...(s.items[userId] || []), `${m.at}-Bump ${m.title} Badge`, ...m.extras];
+  ctx.store.save();
+  const userRec = ctx.store.user(userId);
+  if (ctx.bucksBridge) await ctx.bucksBridge.adjust(userRec, m.bucks, `bump milestone ${m.at}`).catch(() => {});
+  const guild = interaction.guild, member = interaction.member;
+  const notes = [`💰 **${m.bucks.toLocaleString()} Swamp Bucks** added.`];
+  if (m.at === 10) notes.push(await grantRole(member, guild, 'Bumper', 0x2e7d32) ? '🏷️ **Bumper Role** on you.' : '🏷️ Bumper Role recorded (role grant hiccuped).', '🎁 **Mystery Stash** recorded in your items.');
+  if (m.at === 25) { avatarLib.grantFrame(userRec, 'bump-frame'); avatarLib.equipFrame(userRec, 'bump-frame'); notes.push('🖼️ **Exclusive Profile Frame** in your wardrobe and equipped — /avatarframe apply wears it.'); }
+  if (m.at === 50) {
+    const vipId = ctx.config && ctx.config.rewardRoleIds && ctx.config.rewardRoleIds['vip-access'];
+    let granted = false;
+    if (vipId && member) { try { if (!member.roles.cache.has(vipId)) await member.roles.add(vipId, 'Bump Milestones VIP 24h'); granted = true; } catch {} }
+    if (granted) s.vipGrants[userId] = { until: Date.now() + 24 * 3600000, grantedByBump: true };
+    notes.push(granted ? '👑 **VIP Swamp Access** for 24 hours.' : '👑 VIP Swamp Access recorded (VIP role not wired yet).');
+  }
+  if (m.at === 100) notes.push(await grantRole(member, guild, 'Royal Bumper', 0xffd54f) ? '👑 **Royal Bumper Role** on you.' : '👑 Royal Bumper Role recorded (role grant hiccuped).');
+  if (m.owed.length) notes.push(`📦 Still owed to you (art coming): ${m.owed.join(', ')}. Recorded in the books.`);
+  ctx.store.save();
+  await interaction.reply({ content: `🎉 **${m.at} Bumps — ${m.title} claimed!**\n${notes.join('\n')}`, ephemeral: true }).catch(() => {});
+  try { await interaction.message.edit({ components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bump:claim:${userId}:${m.at}`).setLabel('✅ Claimed').setStyle(ButtonStyle.Secondary).setDisabled(true))] }); } catch {}
+  return true;
+}
+/** Remove bump-granted VIP after 24h (only if this system granted it). */
+async function vipSweep(ctx) {
+  const s = state(ctx); const now = Date.now();
+  const vipId = ctx.config && ctx.config.rewardRoleIds && ctx.config.rewardRoleIds['vip-access'];
+  for (const [userId, g] of Object.entries(s.vipGrants)) {
+    if (!g.grantedByBump || g.until > now) continue;
+    delete s.vipGrants[userId]; ctx.store.save();
+    if (!vipId || !ctx.client) continue;
+    try {
+      const guild = ctx.config.guildId ? await ctx.client.guilds.fetch(ctx.config.guildId) : ctx.client.guilds.cache.first();
+      const member = guild && await guild.members.fetch(userId);
+      if (member) await member.roles.remove(vipId, 'Bump Milestones VIP 24h expired').catch(() => {});
+    } catch {}
+  }
+}
+async function handleCommand(ctx, interaction) {
+  const s = state(ctx); const count = s.counts[interaction.user.id] || 0;
+  const next = nextMilestone(count);
+  const owed = s.owed[interaction.user.id] || [];
+  await interaction.reply({ ephemeral: true, content:
+    `💨 **Your bumps: ${count}**\n` + (next
+      ? `Next milestone: **${next.at} bumps — ${next.title}** (${next.at - count} to go): ${next.bucks.toLocaleString()} Swamp Bucks + ${next.extras.join(', ')}.`
+      : '👑 Every milestone earned — Legend of the Swamp!')
+    + (owed.length ? `\n📦 Owed to you: ${owed.join(', ')}.` : '') }).catch(() => {});
+  return true;
+}
+/** Flyer once in croc-throne, pinned, scan-deduped. */
+async function autoPost(ctx) {
+  const s = state(ctx);
+  if (s.flyer && s.flyer.messageId) return { complete: true };
+  const channelId = ctx.config && (ctx.config.kingChannelId || ctx.config.throneChannelId);
+  if (!channelId || !ctx.client) return { complete: false };
+  try {
+    const ch = await ctx.client.channels.fetch(channelId);
+    const pins = ch.messages && ch.messages.fetchPinned ? await ch.messages.fetchPinned().catch(() => null) : null;
+    const recent = ch.messages && ch.messages.fetch ? await ch.messages.fetch({ limit: 100 }).catch(() => null) : null;
+    const isFlyer = msg => msg.author && ctx.client.user && msg.author.id === ctx.client.user.id
+      && [...(msg.attachments || new Map()).values()].some(a => /bump-milestones-flyer/.test(a.name || ''));
+    const found = [...(pins ? pins.values() : []), ...(recent ? recent.values() : [])].find(isFlyer);
+    if (found) { s.flyer = { messageId: found.id, channelId }; ctx.store.save(); return { complete: true }; }
+    s.flyer = { messageId: null, channelId, postedAt: Date.now() }; ctx.store.save(); // stamp before send
+    const msg = await ch.send({ content: '💨 **BUMP MILESTONES** — bump THE SWAMP, earn exclusive rewards at 10, 25, 50 and 100 bumps. Claim cards land in the rewards channel, only the bumper can claim. BUMP • EARN • UNLOCK 🐊',
+      files: [attach('flyer.jpg', 'bump-milestones-flyer.jpg')], allowedMentions: { parse: [] } });
+    s.flyer.messageId = msg.id; ctx.store.save();
+    await msg.pin().catch(() => {});
+    return { complete: true };
+  } catch (e) { console.warn('[bump-milestones] flyer failed:', e.message); return { complete: false }; }
+}
+module.exports = { MILESTONES, state, milestoneAt, nextMilestone, claimPayload, recordBump, postClaim, sweep, handleComponent, handleCommand, autoPost, vipSweep };
