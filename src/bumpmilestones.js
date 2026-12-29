@@ -87,6 +87,7 @@ async function sweep(ctx) {
   const s = state(ctx);
   for (const [userId, count] of Object.entries(s.counts))
     for (const m of MILESTONES) if (count >= m.at && !(s.milestones[userId] || {})[m.at]) await postClaim(ctx, userId, m);
+  await refreshShowcase(ctx).catch(() => {}); // self-heal: move/repost showcase into the panel-picked channel
   await vipSweep(ctx);
 }
 async function findOrCreateRole(guild, name, color) {
@@ -309,7 +310,11 @@ async function ensureShowcase(ctx, guild, create) {
     if (s.showcase && s.showcase.messageId && s.showcase.channelId === ch.id && ch.messages && ch.messages.fetch)
       msg = await ch.messages.fetch(s.showcase.messageId).catch(() => null);
     if (!msg) msg = await findShowcasePost(ctx, ch, s.showcase && s.showcase.messageId); // adopt existing pin, never duplicate
-    if (!msg && !create) return { ok: false, reason: 'not created yet' }; // auto-refresh never creates the post
+    // Auto-refresh never creates the FIRST post, but once the owner has
+    // created it (record exists) it reposts itself in the correct
+    // channel after a misplaced-post cleanup — no rerun needed.
+    const mayCreate = create || !!(s.showcase && s.showcase.messageId);
+    if (!msg && !mayCreate) return { ok: false, reason: 'not created yet' };
     if (msg) {
       await msg.edit(payload);
     } else {
