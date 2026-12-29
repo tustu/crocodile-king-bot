@@ -1,5 +1,5 @@
 'use strict';
-/** In-server setup - HOME EDITION (v2.2).
+/** In-server setup - HOME EDITION (v2.3: 🏅 bump rewards channel pick, panel page 7).
  *  The King is wired up from INSIDE Discord after he joins:
  *    /setup panel  - dropdowns: pick the server's EXISTING roles/channels
  *                    (whatever their names - "Server ✦ Mod" and friends
