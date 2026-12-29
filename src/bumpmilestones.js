@@ -71,8 +71,8 @@ async function postClaim(ctx, userId, m) {
   const s = state(ctx);
   s.milestones[userId] ||= {};
   if (s.milestones[userId][m.at]) return false; // already posted/claimed
-  const ch = await resolveBumpChannel(ctx, null);
-  if (!ch) return false; // no bump channel: nowhere, unstamped, retry on next bump/sweep
+  const { ch, diag } = await resolveBumpChannelDiag(ctx, null);
+  if (!ch) { recordBumpError(ctx, 'claim-resolve', diag); return false; } // nowhere, unstamped, retry on next bump/sweep
   s.milestones[userId][m.at] = { postedAt: Date.now(), messageId: null, claimedAt: null };
   ctx.store.save(); // stamp before send: never duplicates
   try {
@@ -80,7 +80,15 @@ async function postClaim(ctx, userId, m) {
     s.milestones[userId][m.at].messageId = msg.id; ctx.store.save();
     await refreshShowcase(ctx).catch(() => {}); // pinned showcase shows them awaiting claim
     return true;
-  } catch (e) { console.warn('[bump-milestones] claim post failed:', e.message); return false; }
+  } catch (e) {
+    console.warn('[bump-milestones] claim post failed:', e.message);
+    // Unstamp a card that never landed so the sweep retries it (a
+    // stamped-but-unsent card would otherwise wait forever).
+    if (s.milestones[userId][m.at] && !s.milestones[userId][m.at].messageId && !s.milestones[userId][m.at].claimedAt)
+      delete s.milestones[userId][m.at];
+    recordBumpError(ctx, 'claim-send', { ...diag, error: errInfo(e) });
+    return false;
+  }
 }
 /** Retry unposted milestones (channel was unset at hit time). */
 async function sweep(ctx) {
@@ -204,38 +212,87 @@ async function resolveGuild(ctx, guild) {
   if (gid && ctx.client.guilds.fetch) { const g = await ctx.client.guilds.fetch(gid).catch(() => null); if (g) return g; }
   return (ctx.client.guilds.cache && ctx.client.guilds.cache.first()) || null;
 }
+/* ---- Diagnostics (owner 2026-12-29): every showcase/claim attempt
+ * records its outcome in the books (bumpMilestones.showcaseError /
+ * showcaseDiag) so a silent failure is readable via /backup/export
+ * instead of guessed at. Stages: resolve / send / edit / pin. ---- */
+function errInfo(e) {
+  if (!e) return null;
+  return { code: e.code ?? e.status ?? null, message: String(e.message || e).slice(0, 200) };
+}
+function recordBumpError(ctx, stage, diag) {
+  try {
+    const s = state(ctx);
+    s.showcaseError = { at: Date.now(), stage, ...(diag || {}) };
+    ctx.store.save();
+  } catch { /* diagnostics never break the feature */ }
+  console.warn('[bump-milestones]', stage, JSON.stringify(diag || {}));
+}
+function channelPerms(ch, guild) {
+  try {
+    const me = (guild && guild.members && guild.members.me)
+      || (ch && ch.guild && ch.guild.members && ch.guild.members.me) || null;
+    if (!me || !ch || typeof ch.permissionsFor !== 'function') return null;
+    const p = ch.permissionsFor(me);
+    if (!p || typeof p.has !== 'function') return null;
+    return { view: p.has('ViewChannel'), send: p.has('SendMessages'),
+      pin: p.has('PinMessages') || p.has('ManageMessages'), manageMessages: p.has('ManageMessages') };
+  } catch { return null; }
+}
 /** THE bump channel: panel 🏅 Bump rewards pick if set, else the
  * channel named 🏅rewards. NEVER the general rewards channel.
- * Never creates one. Claim cards and showcase both resolve here. */
-async function resolveBumpChannel(ctx, guild) {
+ * Never creates one. Claim cards and showcase both resolve here.
+ * Returns { ch, diag } — diag names the route taken and every
+ * route error, so "unreachable" is never a silent guess. */
+async function resolveBumpChannelDiag(ctx, guild) {
   const setId = bumpChannelId(ctx);
   const g = await resolveGuild(ctx, guild);
+  const diag = { pick: setId || null, guildId: (g && g.id) || null, route: null, errors: [] };
   if (setId) {
     // Cache first (private channel: a REST fetch can 403 even when the
     // bot can post via its roles), then guild fetch, then client fetch.
-    const cached = (g && g.channels && g.channels.cache && g.channels.cache.get(setId))
-      || (ctx.client && ctx.client.channels && ctx.client.channels.cache && ctx.client.channels.cache.get(setId))
-      || (ctx._interactionChannel && ctx._interactionChannel.id === setId ? ctx._interactionChannel : null);
-    if (cached && cached.send) return cached;
-    if (g && g.channels && g.channels.fetch) {
-      const ch = await g.channels.fetch(setId).catch(() => null);
-      if (ch && ch.send) return ch;
+    const routes = [
+      ['guild-cache', () => g && g.channels && g.channels.cache && g.channels.cache.get(setId)],
+      ['client-cache', () => ctx.client && ctx.client.channels && ctx.client.channels.cache && ctx.client.channels.cache.get(setId)],
+      ['interaction', () => (ctx._interactionChannel && ctx._interactionChannel.id === setId ? ctx._interactionChannel : null)],
+    ];
+    for (const [route, get] of routes) {
+      let ch = null;
+      try { ch = get(); } catch (e) { diag.errors.push({ route, ...errInfo(e) }); }
+      if (ch && ch.send) { diag.route = route; diag.perms = channelPerms(ch, g); return { ch, diag }; }
+      if (ch) diag.errors.push({ route, code: null, message: 'channel found but no send()' });
     }
-    if (ctx.client && ctx.client.channels && ctx.client.channels.fetch) {
-      const ch = await ctx.client.channels.fetch(setId).catch(() => null);
-      if (ch && ch.send) return ch;
+    const fetches = [
+      ['guild-fetch', () => g && g.channels && g.channels.fetch && g.channels.fetch(setId)],
+      ['client-fetch', () => ctx.client && ctx.client.channels && ctx.client.channels.fetch && ctx.client.channels.fetch(setId)],
+    ];
+    for (const [route, run] of fetches) {
+      try {
+        const ch = await run();
+        if (ch && ch.send) { diag.route = route; diag.perms = channelPerms(ch, g); return { ch, diag }; }
+        diag.errors.push({ route, code: null, message: ch ? 'channel found but no send()' : 'fetch returned nothing' });
+      } catch (e) { diag.errors.push({ route, ...errInfo(e) }); }
     }
-    console.warn('[bump-milestones] bump rewards pick set but channel unreachable:', setId);
-    return null; // pick set: NEVER fall through to another channel
+    diag.reason = 'pick-set-channel-unreachable';
+    return { ch: null, diag }; // pick set: NEVER fall through to another channel
   }
-  if (!g || !g.channels) return null;
+  diag.reason = 'pick-unset';
+  if (!g || !g.channels) { diag.errors.push({ route: 'guild', code: null, message: 'no guild/channels' }); return { ch: null, diag }; }
   let all = g.channels.cache ? [...g.channels.cache.values()] : [];
+  diag.cacheSize = all.length;
   if (!all.length && g.channels.fetch) {
-    const fetched = await g.channels.fetch().catch(() => null);
-    if (fetched) all = [...fetched.values()];
+    try {
+      const fetched = await g.channels.fetch();
+      if (fetched) all = [...fetched.values()];
+    } catch (e) { diag.errors.push({ route: 'guild-fetch-all', ...errInfo(e) }); }
   }
   const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  return all.filter(c => c && c.send && c.messages).find(c => norm(c.name) === 'rewards') || null;
+  const ch = all.filter(c => c && c.send && c.messages).find(c => norm(c.name) === 'rewards') || null;
+  if (ch) { diag.route = 'by-name'; diag.perms = channelPerms(ch, g); }
+  return { ch, diag };
+}
+async function resolveBumpChannel(ctx, guild) {
+  return (await resolveBumpChannelDiag(ctx, guild)).ch;
 }
 const resolveShowcaseChannel = resolveBumpChannel;
 function isShowcasePost(msg, botId) {
@@ -266,33 +323,17 @@ async function findShowcasePost(ctx, ch, savedId) {
   const posts = [...found.values()];
   return posts.find(m => m.id === savedId) || posts.find(m => m.pinned) || posts[0] || null;
 }
-/** Owner 2026-12-29: a showcase recorded in the WRONG channel (it
- * landed in womens-collection via the old rewards fallback) gets
- * deleted — ONLY that one bot-owned showcase message, verified by
- * author + embed title, nothing else ever. Retried until gone. */
-async function cleanupMisplacedShowcase(ctx, s, resolvedCh) {
-  const targets = [];
-  if (s.showcase && s.showcase.channelId && s.showcase.channelId !== resolvedCh.id) targets.push(s.showcase);
-  if (s.showcaseCleanup && s.showcaseCleanup.channelId !== resolvedCh.id) targets.push(s.showcaseCleanup);
-  for (const t of targets) {
-    let gone = false;
-    try {
-      const oldCh = ctx.client && ctx.client.channels
-        ? await ctx.client.channels.fetch(t.channelId).catch(() => null) : null;
-      const oldMsg = oldCh && oldCh.messages && t.messageId
-        ? await oldCh.messages.fetch(t.messageId).catch(() => null) : null;
-      if (!oldMsg) gone = true; // already gone
-      else if (isShowcasePost(oldMsg, ctx.client && ctx.client.user && ctx.client.user.id)) {
-        await oldMsg.delete(); gone = true;
-      } else gone = true; // not the King's showcase: never touch it
-    } catch (e) { console.warn('[bump-milestones] misplaced showcase cleanup failed:', e.message); }
-    if (gone) {
-      if (s.showcaseCleanup && s.showcaseCleanup.messageId === t.messageId) s.showcaseCleanup = null;
-    } else {
-      s.showcaseCleanup = { channelId: t.channelId, messageId: t.messageId }; // retry next run
-    }
+/** Owner 2026-12-29 (absolute): "Don't touch my woman collection at
+ * all." A showcase recorded in a DIFFERENT channel than the panel
+ * pick is simply abandoned in the books — the old channel is never
+ * fetched, read, or deleted from. The showcase reposts in the
+ * picked 🏅rewards channel and the record moves. Nothing deleted. */
+function abandonMisplacedRecord(ctx, s, resolvedCh) {
+  if (s.showcaseCleanup) s.showcaseCleanup = null; // bookkeeping only, old channel untouched
+  if (s.showcase && s.showcase.channelId && s.showcase.channelId !== resolvedCh.id) {
+    s.showcase = { channelId: resolvedCh.id, messageId: null, movedFrom: s.showcase.channelId };
+    ctx.store.save();
   }
-  if (targets.length) ctx.store.save();
 }
 let showcaseInFlight = null;
 /** Post+pin the showcase, or edit the pinned one in place. With
@@ -302,33 +343,57 @@ async function ensureShowcase(ctx, guild, create) {
   if (showcaseInFlight) return showcaseInFlight;
   showcaseInFlight = (async () => {
     const s = state(ctx);
-    const ch = await resolveBumpChannel(ctx, guild);
-    if (!ch) return { ok: false, reason: 'no bump rewards channel set' };
-    await cleanupMisplacedShowcase(ctx, s, ch); // delete ONLY the bot's misplaced showcase post, nothing else
+    const hadRecord = !!(s.showcase && (s.showcase.messageId || s.showcase.movedFrom));
+    const { ch, diag } = await resolveBumpChannelDiag(ctx, guild);
+    if (!ch) {
+      recordBumpError(ctx, 'resolve', diag);
+      return { ok: false, stage: 'resolve', reason: diag.reason || 'no bump rewards channel set', diag };
+    }
+    abandonMisplacedRecord(ctx, s, ch); // old channel never touched; record moves to the pick
     const payload = showcasePayload(ctx);
     let msg = null;
     if (s.showcase && s.showcase.messageId && s.showcase.channelId === ch.id && ch.messages && ch.messages.fetch)
       msg = await ch.messages.fetch(s.showcase.messageId).catch(() => null);
     if (!msg) msg = await findShowcasePost(ctx, ch, s.showcase && s.showcase.messageId); // adopt existing pin, never duplicate
     // Auto-refresh never creates the FIRST post, but once the owner has
-    // created it (record exists) it reposts itself in the correct
-    // channel after a misplaced-post cleanup — no rerun needed.
-    const mayCreate = create || !!(s.showcase && s.showcase.messageId);
-    if (!msg && !mayCreate) return { ok: false, reason: 'not created yet' };
+    // created it (record exists) it reposts itself in the picked
+    // channel — no rerun needed.
+    const mayCreate = create || hadRecord;
+    if (!msg && !mayCreate) return { ok: false, stage: 'resolve', reason: 'not created yet', diag };
     if (msg) {
-      await msg.edit(payload);
+      try { await msg.edit(payload); }
+      catch (e) {
+        recordBumpError(ctx, 'edit', { ...diag, resolvedChannelId: ch.id, error: errInfo(e) });
+        return { ok: false, stage: 'edit', reason: e.message, diag };
+      }
     } else {
-      msg = await ch.send(payload);
+      try { msg = await ch.send(payload); }
+      catch (e) {
+        recordBumpError(ctx, 'send', { ...diag, resolvedChannelId: ch.id, error: errInfo(e) });
+        return { ok: false, stage: 'send', reason: e.message, diag };
+      }
       s.showcase = { channelId: ch.id, messageId: msg.id };
       ctx.store.save();
     }
-    if (!msg.pinned && msg.pin) await msg.pin().catch(() => {});
+    let pinError = null;
+    if (!msg.pinned && msg.pin) {
+      try { await msg.pin(); msg.pinned = true; }
+      catch (e) { pinError = errInfo(e); }
+    }
     if (!s.showcase || s.showcase.messageId !== msg.id || s.showcase.channelId !== ch.id) {
       s.showcase = { channelId: ch.id, messageId: msg.id }; ctx.store.save();
     }
-    return { ok: true, channelId: ch.id, messageId: msg.id };
-  })().catch(e => { console.warn('[bump-milestones] showcase failed:', e.message); return { ok: false, reason: e.message }; })
-    .finally(() => { showcaseInFlight = null; });
+    s.showcaseDiag = { at: Date.now(), ok: !pinError, stage: pinError ? 'pin' : 'done',
+      pick: diag.pick, route: diag.route, perms: diag.perms || null,
+      channelId: ch.id, messageId: msg.id, pinned: !!msg.pinned, pinError };
+    if (pinError) s.showcaseError = { at: Date.now(), stage: 'pin', ...diag, resolvedChannelId: ch.id, error: pinError };
+    else if (s.showcaseError) s.showcaseError = null;
+    ctx.store.save();
+    return { ok: !pinError, stage: pinError ? 'pin' : 'done', channelId: ch.id, messageId: msg.id, pinned: !!msg.pinned, diag };
+  })().catch(e => {
+    recordBumpError(ctx, 'ensure', { error: errInfo(e) });
+    return { ok: false, stage: 'ensure', reason: e.message };
+  }).finally(() => { showcaseInFlight = null; });
   return showcaseInFlight;
 }
 const refreshShowcase = (ctx, guild) => ensureShowcase(ctx, guild, false);
@@ -339,9 +404,16 @@ async function handleShowcaseCommand(ctx, interaction) {
   }
   ctx._interactionChannel = interaction.channel || null;
   const res = await ensureShowcase(ctx, interaction.guild, true);
-  await interaction.reply({ ephemeral: true, content: res.ok
-    ? '📌 Bump rewards showcase posted and pinned in the 🏅 bump rewards channel — it updates itself every time someone earns or claims a bump reward.'
-    : '🏅 No bump rewards channel set yet — set the bumping rewards channel to 🏅rewards in the panel, then run /showcasebumprewards again. Nothing was posted anywhere.' }).catch(() => {});
+  const noAccess = '🏅 Your 🏅 Bump rewards pick is saved, but Crocodile King can\'t view/post in that channel yet — add Crocodile King to 🏅rewards with View Channel + Send Messages + Pin/Manage Messages. It retries itself every minute once he can get in; nothing was posted anywhere else.';
+  let content;
+  if (res.ok) content = '📌 Bump rewards showcase posted and pinned in the 🏅 bump rewards channel — it updates itself every time someone earns or claims a bump reward.';
+  else if (res.stage === 'resolve' && res.reason === 'pick-unset')
+    content = '🏅 No bump rewards channel set yet — set the bumping rewards channel to 🏅rewards in the panel, then run /showcasebumprewards again. Nothing was posted anywhere.';
+  else if (res.stage === 'pin')
+    content = '📌 Bump rewards showcase posted in 🏅rewards, but Crocodile King couldn\'t pin it — give him Pin/Manage Messages in that channel and it will pin itself on the next sweep.';
+  else if (res.stage === 'resolve' || res.stage === 'send' || res.stage === 'edit') content = noAccess;
+  else content = `🏅 Bump rewards showcase hiccuped (${res.reason || res.stage || 'unknown'}). Nothing was posted anywhere else; it retries itself every minute.`;
+  await interaction.reply({ ephemeral: true, content }).catch(() => {});
   return true;
 }
 async function handleCommand(ctx, interaction) {
@@ -378,5 +450,5 @@ async function autoPost(ctx) {
   } catch (e) { console.warn('[bump-milestones] flyer failed:', e.message); return { complete: false }; }
 }
 module.exports = { MILESTONES, state, milestoneAt, nextMilestone, claimPayload, recordBump, postClaim, sweep, handleComponent, handleCommand, autoPost, vipSweep,
-  showcaseEntries, showcasePayload, bumpChannelId, resolveBumpChannel, resolveShowcaseChannel, isShowcasePost, findShowcasePost,
+  showcaseEntries, showcasePayload, bumpChannelId, resolveBumpChannel, resolveBumpChannelDiag, resolveShowcaseChannel, isShowcasePost, findShowcasePost,
   ensureShowcase, refreshShowcase, handleShowcaseCommand };
