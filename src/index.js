@@ -1869,7 +1869,7 @@ async function handleInteraction(interaction) {
       await boosterWallLib.handleBoosterWall(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 
-    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay' || cmd === 'playbayouaftertaste') {
+    else if (cmd === 'highlifeplay' || cmd === 'pubgameplay' || cmd === 'playbayouaftertaste' || cmd === 'playtheswampmint') {
       await gamesLib.handleGameCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
 
@@ -2186,6 +2186,12 @@ async function handleInteraction(interaction) {
     }
 
     else if (cmd === 'link') {
+      /* Additive: /link game:THE SWAMP MINT issues a Mint link code.
+         Plain /link below is the Swampology flow, untouched. */
+      if (interaction.options.getString && interaction.options.getString('game') === 'theswampmint') {
+        await gamesLib.handleMintLinkCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+        return;
+      }
       if (!bucksBridge.enabled) {
         await interaction.reply({ content: '🔗 Swampology linking is not switched on yet. Your Swamp Bucks live right here in the server for now, safe in the King\'s book. The moment the bridge opens, /link will tie them to your Swampology profile.', ephemeral: true });
         return;

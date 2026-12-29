@@ -96,7 +96,9 @@ function buildCommands() {
   new SlashCommandBuilder().setName('daily').setDescription('Claim your daily XP + Swamp Bucks and build your streak')
     .addSubcommand(s => s.setName('claim').setDescription('Claim your free daily reward (resets midnight Atlantic)'))
     .addSubcommand(s => s.setName('streak').setDescription('View your consecutive daily claims')),
-  new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your Swampology profile so your Swamp Bucks match on both'),
+  new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your Swampology profile so your Swamp Bucks match on both')
+    .addStringOption(o => o.setName('game').setDescription('Or link a mini game to your Discord account')
+      .addChoices({ name: 'THE SWAMP MINT', value: 'theswampmint' })),
   // NOTE: no builder-level admin gate on /swampbingo - start/status check
   // Administrator / mod in the handler, because /swampbingo play is a
   // MEMBER action (same shape as /event).
@@ -208,6 +210,7 @@ function buildCommands() {
   admin(new SlashCommandBuilder().setName('welcomepost').setDescription('Admin: Crocodile King posts the big welcome message in the welcome channel and pins it')),
   new SlashCommandBuilder().setName('highlifeplay').setDescription('Play THE SWAMP: HIGH LIFE - your Bayou Bucks are your Swamp Bucks'),
   new SlashCommandBuilder().setName('playbayouaftertaste').setDescription('Play The Bayou Aftertaste mushroom shop - your Bayou Bucks are your Swamp Bucks'),
+  new SlashCommandBuilder().setName('playtheswampmint').setDescription('Play THE SWAMP MINT clicker + Bayou Arcade - bills exchange into server Swamp Bucks'),
   new SlashCommandBuilder().setName('pubgameplay').setDescription('Play The Drowned Gator swamp pub game (18+) - your pub Bucks are your Swamp Bucks'),
   new SlashCommandBuilder().setName('boosterwall').setDescription('Royalty Wall: every active booster earns a plaque')
     .addSubcommand(s => s.setName('setup').setDescription('Admin: set the booster-wall channel and build the wall')

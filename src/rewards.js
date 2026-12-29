@@ -2351,7 +2351,9 @@ function miniGamesEmbed() {
     '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
     '🍻 **The Drowned Gator** - the 18+ swamp pub game.\nPlay it: **/pubgameplay**\n\n' +
     '🍄 **The Bayou Aftertaste** - grow Swamp Shrooms, cook and run the mushroom shop.\nPlay it: **/playbayouaftertaste**\n\n' +
-    '💰 All three games pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.');
+    '👑 **THE SWAMP MINT** - tap the Bayou Coin, mint bills, run your mint empire and play the Bayou Arcade.\nPlay it: **/playtheswampmint**\n\n' +
+    '💰 HIGH LIFE, The Drowned Gator and The Bayou Aftertaste pay in real server **Swamp Bucks** - 500 starter Bucks each, gain up to 500 a day playing each one. One wallet: game money IS server money.\n' +
+    '👑 In THE SWAMP MINT your fortune saves to your Discord account, and bills exchange into server Swamp Bucks for the Black Market - 100 bills = 1 Buck, up to 500/day. Use **/link** and pick THE SWAMP MINT to connect your Discord in the game.');
 }
 /** Ensure THE SWAMP Mini Games post exists pinned in the set
  * miniGames channel: scan pins + recent 100 for the bot's own embed,
@@ -2472,7 +2474,7 @@ async function handleAdmin(ctx, interaction) {
       try { await msg.pin(); } catch { /* pin permission is staff's call */ }
       audit(state, 'staff', 'showcase-games-pin', targetId);
       save(ctx);
-      await reply(interaction, eph('📌 Mini games post pinned in the mini games channel - /highlifeplay, /pubgameplay and /playbayouaftertaste, always on show.'));
+      await reply(interaction, eph('📌 Mini games post pinned in the mini games channel - /highlifeplay, /pubgameplay, /playbayouaftertaste and /playtheswampmint, always on show.'));
       return true;
     }
     if (sub === 'configure') {

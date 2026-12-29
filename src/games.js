@@ -3,7 +3,7 @@
  * THE SWAMP games inside the Crocodile King.
  *
  * /highlifeplay  -> THE SWAMP: HIGH LIFE (grow game)
- * /pubgameplay      -> Bayou Booze Cruze swamp pub game (18+)
+ * /pubgameplay      -> The Drowned Gator swamp pub game (18+)
  * /playbayouaftertaste -> The Bayou Aftertaste mushroom shop
  *
  * Discord cannot run a full HTML game inside a slash command, so the
@@ -16,24 +16,10 @@
  * Spend in the server, the game sees it on next load.
  *
  * The server is the bookkeeper: a game save posts its balance, the
- * bot applies only the delta. HIGH LIFE keeps its per-Halifax-day
- * gain cap; The Bayou Aftertaste and Bayou Booze Cruze have NO gain
- * cap (owner order: no caps in the pub game at all), so Bucks earned
- * there settle in full and never disappear on save. Bayou Booze
- * Cruze Daily Login Ticket pays exactly 5,000 once per Halifax day,
- * marker on the member's existing pubgame slot; game XP settles to
- * bot XP silently (no post, nothing outside the game touched).
- * Losses/spends apply in full, never below zero.
+ * bot applies only the delta, capped per Halifax day so a tampered
+ * client cannot print money. Losses apply in full, never below zero.
  * First link to each game grants its 500 Bucks starter once
  * (owner order: 500 a game, both games), into the same server balance.
- * Connecting Discord to The Bayou Aftertaste (token launch / identity /
- * /tastelink redeem) ALSO grants a one-time 2,500 Swamp Bucks link bonus
- * into that same balance - everyone, including members who already
- * started playing. Bayou players ALSO get another 5,000 Swamp Bucks
- * once per Halifax day on those same entry paths. Both Bayou grants
- * are idempotent: markers on the member's existing bayouaftertaste
- * slot, set before the credit, so reconnecting (or hitting several
- * connect paths at once) can never pay either one twice.
  */
 const fs = require('fs');
 const path = require('path');
@@ -54,16 +40,26 @@ const GAMES = {
   bayouaftertaste: {
     id: 'bayouaftertaste', command: 'playbayouaftertaste', dir: 'bayouaftertaste',
     name: 'The Bayou Aftertaste', emoji: '🍄', color: 0x7a4a8e,
-    starter: 500, dailyGainCap: null, // Bayou only: earned Bucks never clawed back
+    starter: 500, dailyGainCap: 500,
     blurb: 'Grow Swamp Shrooms, cook, brew tonics, feed cap critters and serve travellers in your ' +
       'psychedelic mushroom shop. Your Bayou Bucks ARE your Swamp Bucks - one balance, game and server.',
   },
+  theswampmint: {
+    id: 'theswampmint', command: 'playtheswampmint', dir: 'theswampmint',
+    name: 'THE SWAMP MINT', emoji: '👑', color: 0xc9a227,
+    starter: 0, dailyGainCap: 0, standalone: true,
+    blurb: 'Dashboard idle clicker: tap the Bayou Coin, mint Swamp Bucks Bills, ' +
+      'build your mint empire and play the Bayou Arcade (Voodoo Poker + Bayou Spin). ' +
+      'Your fortune is saved to your Discord account. Bills exchange into server ' +
+      'Swamp Bucks for the Black Market (100 bills = 1 Buck, up to 500/day) - ' +
+      'use /link and pick THE SWAMP MINT to connect your Discord in the game.',
+  },
   pubgame: {
     id: 'pubgame', command: 'pubgameplay', dir: 'pubgame',
-    name: 'Bayou Booze Cruze', emoji: '🍻', color: 0xef6c00,
-    starter: 500, dailyGainCap: null, // owner order: NO CAPS in this game at all
-    blurb: '18+ swamp pub shift game: machine and hand pours, 40 pictured drinks, bar snacks, ' +
-      'staff, tables, SwampGram phone, events and challenges. Your Swamp Bucks ARE your server Swamp Bucks - one balance, no caps.',
+    name: 'The Drowned Gator - Swamp Pub Game', emoji: '🍻', color: 0xef6c00,
+    starter: 500, dailyGainCap: 500,
+    blurb: '18+ virtual swamp pub: order from Vera, dirty joke punchlines, Swamp Chug, ' +
+      'Truth or Dare: Bog Edition, Gator Darts. Your pub Bucks ARE your Swamp Bucks.',
   },
 };
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
@@ -117,55 +113,47 @@ function ensureBayouAftertasteExtracted() {
 }
 ensureBayouAftertasteExtracted();
 
-/* Bayou Booze Cruze ships as games/pubgame.tar.gz (pubgame/...) like
- * Bayou. Extract when the version marker is missing/stale so the new
- * game replaces the old pub copy in place; saves live in the books,
- * never in these files, so nothing earned is touched. */
-const PUB_ARCHIVE = path.join(GAMES_DIR, 'pubgame.tar.gz');
-const PUB_DIR = path.join(GAMES_DIR, 'pubgame');
-const PUB_VERSION = 'bayou-booze-cruze-2026-12-23';
-function ensurePubGameExtracted() {
+/* THE SWAMP MINT ships the same way: games/theswampmint.tar.gz. */
+const MINT_ARCHIVE = path.join(GAMES_DIR, 'theswampmint.tar.gz');
+const MINT_DIR = path.join(GAMES_DIR, 'theswampmint');
+function ensureSwampMintExtracted() {
+  const indexHtml = path.join(MINT_DIR, 'index.html');
+  if (fs.existsSync(indexHtml)) return { extracted: false, reason: 'already present' };
+  if (!fs.existsSync(MINT_ARCHIVE)) {
+    console.error('[games] theswampmint.tar.gz missing and no extracted game - /playtheswampmint will 404');
+    return { extracted: false, reason: 'archive missing' };
+  }
+  const tmpDir = path.join(GAMES_DIR, `.theswampmint-extract-${process.pid}`);
   try {
-    const marker = path.join(PUB_DIR, '.bayou-booze-cruze-version');
-    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === PUB_VERSION) {
-      return { extracted: false, reason: 'current' };
-    }
-    if (!fs.existsSync(PUB_ARCHIVE)) {
-      console.error('[games] pubgame.tar.gz missing - /pubgameplay serves the old copy');
-      return { extracted: false, reason: 'archive missing' };
-    }
-    const listing = execFileSync('tar', ['-tzf', PUB_ARCHIVE], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const listing = execFileSync('tar', ['-tzf', MINT_ARCHIVE], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     const entries = listing.split('\n').filter(Boolean);
     for (const entry of entries) {
       const norm = entry.replace(/\/+$/, '');
       if (path.isAbsolute(entry) || norm.split('/').includes('..') ||
-          (norm !== 'pubgame' && !norm.startsWith('pubgame/'))) {
+          (norm !== 'theswampmint' && !norm.startsWith('theswampmint/'))) {
         throw new Error(`unsafe archive entry: ${entry}`);
       }
     }
-    if (!entries.some(e => e.replace(/\/+$/, '') === 'pubgame/index.html')) {
-      throw new Error('archive has no pubgame/index.html');
+    if (!entries.some(e => e.replace(/\/+$/, '') === 'theswampmint/index.html')) {
+      throw new Error('archive has no theswampmint/index.html');
     }
-    const tmpDir = path.join(GAMES_DIR, `.pubgame-extract-${process.pid}`);
-    try {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      fs.mkdirSync(tmpDir, { recursive: true });
-      execFileSync('tar', ['-xzf', PUB_ARCHIVE, '-C', tmpDir, '--no-same-owner', '--no-same-permissions'],
-        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-      const staged = path.join(tmpDir, 'pubgame');
-      if (!fs.existsSync(path.join(staged, 'index.html'))) throw new Error('extracted game has no index.html');
-      fs.cpSync(staged, PUB_DIR, { recursive: true, force: true });
-    } finally {
-      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best effort */ }
-    }
-    console.log(`[games] pubgame (Bayou Booze Cruze) extracted from tar.gz (${entries.length} entries)`);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.mkdirSync(tmpDir, { recursive: true });
+    execFileSync('tar', ['-xzf', MINT_ARCHIVE, '-C', tmpDir, '--no-same-owner', '--no-same-permissions'],
+      { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const staged = path.join(tmpDir, 'theswampmint');
+    if (!fs.existsSync(path.join(staged, 'index.html'))) throw new Error('extracted game has no index.html');
+    fs.cpSync(staged, MINT_DIR, { recursive: true, force: true });
+    console.log(`[games] theswampmint extracted from tar.gz (${entries.length} entries)`);
     return { extracted: true, entries: entries.length };
   } catch (e) {
-    console.error(`[games] pubgame extract failed: ${e.message}`);
+    console.error(`[games] theswampmint extract failed: ${e.message}`);
     return { extracted: false, reason: e.message };
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* best effort */ }
   }
 }
-ensurePubGameExtracted();
+ensureSwampMintExtracted();
 
 function ensureGamesState(storeData) {
   if (!storeData.gameTokens || typeof storeData.gameTokens !== 'object') storeData.gameTokens = {};
@@ -174,44 +162,6 @@ function ensureGamesState(storeData) {
 function ensureUserGames(rec) {
   if (!rec.games || typeof rec.games !== 'object') rec.games = {};
   return rec.games;
-}
-const DISCORD_LINK_BONUS = 2500;
-/** One-time 2,500 Swamp Bucks for connecting Discord to The Bayou
- *  Aftertaste, into the one wallet (server Swamp Bucks = game Bayou
- *  Bucks). Additive only: one new flag on the member's existing game
- *  slot, nothing else in the books touched, existing progress kept.
- *  The flag is set synchronously BEFORE the awaited credit, so
- *  concurrent connect paths (state load + identity + tastelink) and
- *  later reconnects all see it and pay 0. Returns amount granted. */
-async function grantDiscordLinkBonus(ctx, userId) {
-  const { rec, slot } = bayouSlot(ctx, userId);
-  if (slot.discordLinkBonusGranted) return 0;
-  slot.discordLinkBonusGranted = true;
-  slot.discordLinkBonusAmount = DISCORD_LINK_BONUS;
-  slot.discordLinkBonusAt = Date.now();
-  await ctx.bucksBridge.adjust(rec, DISCORD_LINK_BONUS, 'Bayou Aftertaste Discord link bonus');
-  ctx.store.save();
-  return DISCORD_LINK_BONUS;
-}
-const BAYOU_DAILY_GRANT = 5000;
-/** Another 5,000 Swamp Bucks a day for everyone in The Bayou
- *  Aftertaste, into the one wallet. Once per Halifax day per Bayou
- *  player, on the existing Bayou entry paths only. Additive only:
- *  the day marker lives on the member's existing bayouaftertaste
- *  slot and is set synchronously BEFORE the awaited credit, so
- *  concurrent entry paths (command + state load + identity +
- *  tastelink) and same-day reconnects all see it and pay 0; the
- *  next Halifax day pays again. Returns amount granted. */
-async function grantBayouDailyGrant(ctx, userId) {
-  const { rec, slot } = bayouSlot(ctx, userId);
-  const today = xpLib.dateKeyInHalifax(new Date(), ctx.tz || 'America/Halifax');
-  if (slot.dailyBayouGrantDay === today) return 0;
-  slot.dailyBayouGrantDay = today;
-  slot.dailyBayouGrantAmount = BAYOU_DAILY_GRANT;
-  slot.dailyBayouGrantAt = Date.now();
-  await ctx.bucksBridge.adjust(rec, BAYOU_DAILY_GRANT, 'Bayou Aftertaste daily 5,000');
-  ctx.store.save();
-  return BAYOU_DAILY_GRANT;
 }
 function issueToken(ctx, userId, gameId) {
   const tokens = ensureGamesState(ctx.store.data);
@@ -248,102 +198,199 @@ async function loadGame(ctx, userId, gameId) {
   const games = ensureUserGames(rec);
   if (!games[gameId]) games[gameId] = { state: null, starterGranted: false, gainDay: '', gainedToday: 0 };
   const slot = games[gameId];
+  if (game.standalone) {
+    /* THE SWAMP MINT: fortune lives in the game save only. No starter
+       into the server balance, no one-wallet sync. Server Bucks move
+       only through the capped bills exchange below. */
+    ctx.store.save();
+    return { state: slot.state, balance: rec.swampBucks, starter: 0,
+      exchange: exchangeStatus(ctx, slot), username: slot.linkedUsername || null };
+  }
   let starter = 0;
   if (game.starter > 0 && !slot.starterGranted) {
     slot.starterGranted = true;
     starter = game.starter;
     await ctx.bucksBridge.adjust(rec, starter, `${game.name} starter`);
   }
-  // Token launch IS connecting Discord: grant the one-time 2,500 here
-  // too, before the balance is returned, so the wallet bridge sets the
-  // game's coins to a balance that already includes it (a later save
-  // can never settle it back out). Already-started members included.
-  const discordLinkBonus = gameId === 'bayouaftertaste'
-    ? await grantDiscordLinkBonus(ctx, userId) : 0;
-  const bayouDailyGrant = gameId === 'bayouaftertaste'
-    ? await grantBayouDailyGrant(ctx, userId) : 0;
   ctx.store.save();
-  const out = { state: slot.state, balance: rec.swampBucks, starter, discordLinkBonus, bayouDailyGrant };
-  if (gameId === 'pubgame') {
-    // Profile picture IS the Discord profile picture in Bayou Booze Cruze.
-    out.username = rec.username || '';
-    out.avatar = '';
-    out.dailyTicketDay = slot.dailyTicketDay || null;
-    try {
-      const guildId = ctx.config && ctx.config.guildId;
-      const guild = guildId && ctx.client ? await ctx.client.guilds.fetch(guildId).catch(() => null) : null;
-      const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
-      const user = member ? member.user : (ctx.client ? await ctx.client.users.fetch(userId).catch(() => null) : null);
-      if (user) {
-        out.username = user.username || out.username;
-        out.avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 256 }) : '';
-      }
-    } catch { /* avatar is best-effort; game keeps its placeholder */ }
-  }
-  return out;
+  return { state: slot.state, balance: rec.swampBucks, starter };
 }
 
 /** Save a game state + settle the money delta against the server book.
- *  HIGH LIFE/pub gains stay capped per Halifax day; Bayou gains
- *  (dailyGainCap: null) settle in full so earned Bucks never
- *  disappear. Losses/spends settle in full, floored at zero. */
+ *  Gains are capped per Halifax day; losses settle in full to zero. */
 async function saveGame(ctx, userId, gameId, postedState) {
   const game = GAMES[gameId];
   const rec = ctx.store.user(userId);
   const games = ensureUserGames(rec);
   if (!games[gameId]) games[gameId] = { state: null, starterGranted: false, gainDay: '', gainedToday: 0 };
   const slot = games[gameId];
+  if (game.standalone) {
+    const posted = postedState && typeof postedState === 'object' ? postedState : {};
+    const clean = { ...posted };
+    for (const k of ['coins', 'bills', 'credits']) {
+      clean[k] = Number.isFinite(clean[k]) ? Math.max(0, clean[k]) : 0;
+    }
+    slot.state = clean;
+    slot.savedAt = Date.now();
+    ctx.store.save();
+    return { balance: rec.swampBucks, delta: 0, capped: false };
+  }
   const today = xpLib.dateKeyInHalifax(new Date(), ctx.tz || 'America/Halifax');
   if (slot.gainDay !== today) { slot.gainDay = today; slot.gainedToday = 0; }
   const posted = postedState && typeof postedState === 'object' ? postedState : {};
   const postedBalance = Number.isFinite(posted.bucks) ? Math.floor(posted.bucks) : rec.swampBucks;
   let delta = postedBalance - rec.swampBucks;
-  let dailyTicket = 0;
-  if (gameId === 'pubgame') {
-    // Daily Login Ticket: exactly 5,000 once per Halifax day. The game
-    // adds it to its balance; the slot marker is the server truth, so a
-    // refresh/re-claim the same day has the extra 5,000 denied here.
-    const claimDay = typeof posted.dailyClaimDate === 'string'
-      ? posted.dailyClaimDate.split('-').map((n, i) => i === 0 ? n : String(n).padStart(2, '0')).join('-') : '';
-    const claimsTotal = Number.isFinite(posted.dailyClaimsTotal) ? Math.max(0, Math.floor(posted.dailyClaimsTotal)) : (slot.dailyClaimsSettled || 0);
-    if (claimDay === today && claimsTotal > (slot.dailyClaimsSettled || 0)) {
-      if (slot.dailyTicketDay !== today) {
-        slot.dailyTicketDay = today;
-        dailyTicket = 5000;
-      } else {
-        delta -= 5000; // same-day re-claim after a local reset: deny the second ticket
-      }
-      slot.dailyClaimsSettled = claimsTotal;
-    }
-  }
   let capped = false;
   if (delta > 0) {
-    if (Number.isFinite(game.dailyGainCap)) {
-      const room = Math.max(0, game.dailyGainCap - slot.gainedToday);
-      if (delta > room) { delta = room; capped = true; }
-    }
+    const room = Math.max(0, game.dailyGainCap - slot.gainedToday);
+    if (delta > room) { delta = room; capped = true; }
     slot.gainedToday += delta;
   } else if (delta < -rec.swampBucks) {
     delta = -rec.swampBucks;
   }
   if (delta !== 0) await ctx.bucksBridge.adjust(rec, delta, `${game.name} sync`);
-  let xpSettled = 0;
-  if (gameId === 'pubgame') {
-    // Game XP settles to bot XP, silently: no level-up post, no roles,
-    // nothing outside the pub game touched. Marker prevents re-settling.
-    const postedXp = Number.isFinite(posted.xp) ? Math.max(0, Math.floor(posted.xp)) : (slot.xpSettled || 0);
-    xpSettled = Math.max(0, postedXp - (slot.xpSettled || 0));
-    if (xpSettled > 0) {
-      rec.xp = (rec.xp || 0) + xpSettled;
-      rec.level = xpLib.levelFromXp(rec.xp).level;
-    }
-    slot.xpSettled = Math.max(slot.xpSettled || 0, postedXp);
-  }
   const cleanState = { ...posted, bucks: rec.swampBucks };
   slot.state = cleanState;
   slot.savedAt = Date.now();
   ctx.store.save();
-  return { balance: rec.swampBucks, delta, capped, dailyTicket, xpSettled };
+  return { balance: rec.swampBucks, delta, capped };
+}
+
+
+/* ---------------- THE SWAMP MINT: bills exchange + Discord link ----------------
+ * Bills are printed endlessly inside the game, so they must never sync
+ * 1:1 into server money. The ONLY bridge: 100 bills = 1 server Swamp
+ * Buck, max 500 server Bucks per member per Halifax day, settled here
+ * bot-side against the SAVED bills balance, idempotent per nonce. */
+const MINT_EXCHANGE_RATE = 100;   // bills per server Swamp Buck (placeholder, tunable)
+const MINT_EXCHANGE_DAILY_CAP = 500; // server Bucks/day (placeholder, tunable)
+function mintSlot(ctx, userId) {
+  const rec = ctx.store.user(userId);
+  const games = ensureUserGames(rec);
+  if (!games.theswampmint) games.theswampmint = { state: null, starterGranted: false, gainDay: '', gainedToday: 0 };
+  return { rec, slot: games.theswampmint };
+}
+function exchangeStatus(ctx, slot) {
+  const today = xpLib.dateKeyInHalifax(new Date(), ctx.tz || 'America/Halifax');
+  const used = slot.exchangeDay === today ? (slot.exchangedToday || 0) : 0;
+  return { rate: MINT_EXCHANGE_RATE, cap: MINT_EXCHANGE_DAILY_CAP,
+    exchangedToday: used, remaining: Math.max(0, MINT_EXCHANGE_DAILY_CAP - used) };
+}
+async function exchangeMintBills(ctx, userId, billsWanted, nonce) {
+  const { rec, slot } = mintSlot(ctx, userId);
+  const status = exchangeStatus(ctx, slot);
+  const state = slot.state && typeof slot.state === 'object' ? slot.state : null;
+  const savedBills = state && Number.isFinite(state.bills) ? Math.floor(state.bills) : 0;
+  if (!nonce || typeof nonce !== 'string') {
+    return { ok: false, reason: 'missing exchange id', bills: savedBills, balance: rec.swampBucks, remaining: status.remaining };
+  }
+  if (!Array.isArray(slot.exchangeNonces)) slot.exchangeNonces = [];
+  const prior = slot.exchangeNonces.find(n => n && n.nonce === nonce);
+  if (prior) { /* retry/double-tap: same answer, never double-credit */
+    return { ok: true, duplicate: true, credited: prior.credited, billsUsed: prior.billsUsed,
+      bills: savedBills, balance: rec.swampBucks, remaining: status.remaining };
+  }
+  const wanted = Math.floor(Number(billsWanted) || 0);
+  let serverBucks = Math.floor(wanted / MINT_EXCHANGE_RATE);
+  if (serverBucks <= 0) {
+    return { ok: true, credited: 0, billsUsed: 0, reason: `exchange at least ${MINT_EXCHANGE_RATE} bills for 1 server Swamp Buck`,
+      bills: savedBills, balance: rec.swampBucks, remaining: status.remaining };
+  }
+  if (status.remaining <= 0) {
+    return { ok: true, credited: 0, billsUsed: 0, reason: 'daily exchange cap reached (500 server Bucks) - resets midnight Halifax',
+      bills: savedBills, balance: rec.swampBucks, remaining: 0 };
+  }
+  serverBucks = Math.min(serverBucks, status.remaining, Math.floor(savedBills / MINT_EXCHANGE_RATE));
+  if (serverBucks <= 0) {
+    return { ok: true, credited: 0, billsUsed: 0, reason: 'not enough saved bills for that exchange',
+      bills: savedBills, balance: rec.swampBucks, remaining: status.remaining };
+  }
+  const billsUsed = serverBucks * MINT_EXCHANGE_RATE;
+  state.bills = savedBills - billsUsed;
+  const today = xpLib.dateKeyInHalifax(new Date(), ctx.tz || 'America/Halifax');
+  if (slot.exchangeDay !== today) { slot.exchangeDay = today; slot.exchangedToday = 0; }
+  slot.exchangedToday += serverBucks;
+  slot.lifetimeExchanged = (slot.lifetimeExchanged || 0) + serverBucks;
+  slot.exchangeNonces.push({ nonce, credited: serverBucks, billsUsed, at: Date.now() });
+  if (slot.exchangeNonces.length > 50) slot.exchangeNonces = slot.exchangeNonces.slice(-50);
+  ctx.store.save();
+  await ctx.bucksBridge.adjust(rec, serverBucks, 'THE SWAMP MINT exchange');
+  ctx.store.save();
+  return { ok: true, credited: serverBucks, billsUsed, bills: state.bills,
+    balance: rec.swampBucks, remaining: exchangeStatus(ctx, slot).remaining };
+}
+
+/* /link game:THE SWAMP MINT - one-time code tying the game to the
+ * member's Discord account. Separate from the Swampology /link flow:
+ * own store key, codes stored hashed, 15 minutes, single use. */
+const MINT_LINK_TTL_MS = 15 * 60 * 1000; // placeholder expiry
+const MINT_LINK_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function mintLinkStore(ctx) {
+  if (!ctx.store.data.mintLinkCodes || typeof ctx.store.data.mintLinkCodes !== 'object') {
+    ctx.store.data.mintLinkCodes = {};
+  }
+  return ctx.store.data.mintLinkCodes;
+}
+const hashCode = code => crypto.createHash('sha256').update(String(code).trim().toUpperCase()).digest('hex');
+function issueMintLinkCode(ctx, userId, username) {
+  const codes = mintLinkStore(ctx);
+  const now = Date.now();
+  for (const [h, e] of Object.entries(codes)) {
+    if (!e || e.expiresAt <= now || e.userId === userId) delete codes[h];
+  }
+  let code = 'MINT-';
+  for (let i = 0; i < 6; i++) code += MINT_LINK_ALPHABET[crypto.randomInt(MINT_LINK_ALPHABET.length)];
+  codes[hashCode(code)] = { userId, username: username || '', expiresAt: now + MINT_LINK_TTL_MS };
+  ctx.store.save();
+  return { code, expiresAt: now + MINT_LINK_TTL_MS };
+}
+let mintLinkFailures = []; // redemption rate limit (in-memory)
+function redeemMintLinkCode(ctx, code, token) {
+  const now = Date.now();
+  mintLinkFailures = mintLinkFailures.filter(t => now - t < 60000);
+  if (mintLinkFailures.length >= 20) return { ok: false, reason: 'too many tries - wait a minute' };
+  const codes = mintLinkStore(ctx);
+  const entry = codes[hashCode(code || '')];
+  if (!entry || entry.expiresAt <= now) {
+    mintLinkFailures.push(now);
+    return { ok: false, reason: 'code not found or expired - run /link in the server for a fresh one' };
+  }
+  if (token) {
+    const tok = verifyToken(ctx, token, 'theswampmint');
+    if (tok && tok.userId !== entry.userId) {
+      return { ok: false, reason: 'that code belongs to a different Discord account - nothing was merged or overwritten' };
+    }
+    if (tok && tok.userId === entry.userId) {
+      delete codes[hashCode(code)];
+      const { slot } = mintSlot(ctx, entry.userId);
+      slot.linkedUsername = entry.username;
+      ctx.store.save();
+      return { ok: true, username: entry.username, alreadyLinked: true };
+    }
+  }
+  delete codes[hashCode(code)]; // single use
+  const { slot } = mintSlot(ctx, entry.userId);
+  slot.linkedUsername = entry.username;
+  const fresh = issueToken(ctx, entry.userId, 'theswampmint');
+  ctx.store.save();
+  return { ok: true, username: entry.username, token: fresh };
+}
+async function handleMintLinkCommand(ctx, interaction) {
+  const { code } = issueMintLinkCode(ctx, interaction.user.id, interaction.user.username);
+  await interaction.reply({
+    content: [
+      `👑 **Your THE SWAMP MINT link code is: ${code}**`,
+      '',
+      '1. Open THE SWAMP MINT (the Link Discord panel is on the Vault page).',
+      '2. Type the code in to link the game to your Discord account.',
+      '',
+      'The code lives for 15 minutes and works once. Linking saves your fortune to your Discord account ' +
+      'and lets you exchange bills into server Swamp Bucks for the Black Market (100 bills = 1 Buck, up to 500/day). ' +
+      'Playing from /playtheswampmint already has you linked.',
+    ].join('\n'),
+    ephemeral: true,
+  });
+  return true;
 }
 
 /* ---------------- HTTP: static games + wallet API ---------------- */
@@ -352,89 +399,11 @@ const MIME = {
   '.css': 'text/css', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
   '.svg': 'image/svg+xml', '.json': 'application/json',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
 };
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 }
-
-/* ---- Bayou Aftertaste Discord identity + Swamp Bucks exchange ----
- * Additive only: token launch IS the Discord link. Identity reads the
- * member from Discord (fallback: saved username); discoverable flag and
- * exchange refs live on the member's existing bayouaftertaste game slot.
- * Exchange is idempotent per ref (same ref never credits twice), no
- * daily/total limit. Nothing else in the books is touched. */
-function bayouSlot(ctx, userId) {
-  const rec = ctx.store.user(userId);
-  const games = ensureUserGames(rec);
-  if (!games.bayouaftertaste) games.bayouaftertaste = { state: null, starterGranted: false, gainDay: '', gainedToday: 0 };
-  return { rec, slot: games.bayouaftertaste };
-}
-async function bayouIdentity(ctx, userId) {
-  const discordLinkBonus = await grantDiscordLinkBonus(ctx, userId);
-  const bayouDailyGrant = await grantBayouDailyGrant(ctx, userId);
-  const { rec, slot } = bayouSlot(ctx, userId);
-  let name = rec.username || 'Swamp Member';
-  let handle = rec.username || '';
-  let avatar = '';
-  try {
-    const guildId = ctx.config && ctx.config.guildId;
-    const guild = guildId && ctx.client ? await ctx.client.guilds.fetch(guildId).catch(() => null) : null;
-    const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
-    const user = member ? member.user : (ctx.client ? await ctx.client.users.fetch(userId).catch(() => null) : null);
-    if (user) {
-      handle = user.username || handle;
-      name = (member && member.displayName) || user.globalName || user.username || name;
-      avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 128 }) : '';
-    }
-  } catch { /* saved name fallback */ }
-  return { ok: true, linked: true, discordId: String(userId), id: String(userId),
-    name, displayName: name, handle, username: handle, avatar,
-    discoverable: !!slot.discoverable, balance: rec.swampBucks,
-    discordLinkBonus, discordLinkBonusGranted: !!slot.discordLinkBonusGranted,
-    bayouDailyGrant };
-}
-async function bayouExchange(ctx, userId, ref, amount) {
-  const amt = Math.floor(Number(amount));
-  if (!ref || typeof ref !== 'string' || ref.length > 128) return { code: 400, body: { ok: false, reason: 'bad ref' } };
-  if (!Number.isFinite(amt) || amt <= 0) return { code: 400, body: { ok: false, reason: 'bad amount' } };
-  const { rec, slot } = bayouSlot(ctx, userId);
-  if (!slot.exchangeRefs || typeof slot.exchangeRefs !== 'object') slot.exchangeRefs = {};
-  const prior = slot.exchangeRefs[ref];
-  if (prior) return { code: 200, body: { ok: true, credited: true, duplicate: true, amount: prior.amount, balance: rec.swampBucks } };
-  await ctx.bucksBridge.adjust(rec, amt, 'Bayou Aftertaste exchange');
-  slot.exchangeRefs[ref] = { amount: amt, at: Date.now(), balance: rec.swampBucks };
-  ctx.store.save();
-  return { code: 200, body: { ok: true, credited: true, duplicate: false, amount: amt, balance: rec.swampBucks } };
-}
-/* /tastelink: one-time code (10 min) tied to Discord account, ephemeral
- * reply only. Redeem in game -> fresh play token + linked identity. */
-const TASTELINK_TTL_MS = 10 * 60 * 1000;
-function tasteCodes(ctx){ const d=ctx.store.data; if(!d.tasteLinkCodes||typeof d.tasteLinkCodes!=='object') d.tasteLinkCodes={}; return d.tasteLinkCodes; }
-function issueTasteCode(ctx,userId){
-  const codes=tasteCodes(ctx); const now=Date.now();
-  for(const [c,v] of Object.entries(codes)) if(!v||v.expiresAt<=now||v.userId===String(userId)) delete codes[c];
-  const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code='';
-  for(let i=0;i<8;i++) code+=alphabet[crypto.randomInt(alphabet.length)];
-  codes[code]={userId:String(userId),expiresAt:now+TASTELINK_TTL_MS};
-  ctx.store.save(); return code;
-}
-async function redeemTasteCode(ctx,raw){
-  const code=String(raw||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const codes=tasteCodes(ctx); const entry=codes[code];
-  if(!entry||entry.expiresAt<=Date.now()){ if(entry){delete codes[code];ctx.store.save();} return {code:401,body:{ok:false,linked:false,reason:'code expired or already used - run /tastelink again in Discord'}}; }
-  delete codes[code]; ctx.store.save();
-  const token=issueToken(ctx,entry.userId,'bayouaftertaste');
-  const id=await bayouIdentity(ctx,entry.userId);
-  return {code:200,body:{ok:true,linked:true,token,discordId:id.discordId,name:id.name,handle:id.handle,avatar:id.avatar,discoverable:id.discoverable,balance:id.balance,discordLinkBonus:id.discordLinkBonus,discordLinkBonusGranted:id.discordLinkBonusGranted,bayouDailyGrant:id.bayouDailyGrant}};
-}
-function readJsonBody(req, cb) {
-  let body = '';
-  req.on('data', (chunk) => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
-  req.on('end', () => { try { cb(JSON.parse(body || '{}')); } catch { cb(null); } });
-}
-
 /** Returns true when the request was a game route (handled). */
 async function handleGameHttp(ctx, req, res, pathname, url) {
   if (pathname === '/api/games/state' && req.method === 'GET') {
@@ -460,44 +429,29 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
     });
     return true;
   }
-
-  if ((pathname === '/games/bayouaftertaste/identity' || pathname === '/api/games/identity') && req.method === 'GET') {
-    const entry = verifyToken(ctx, url.searchParams.get('token'), 'bayouaftertaste');
-    if (!entry) { sendJson(res, 401, { ok: false, linked: false, reason: 'link expired - run /playbayouaftertaste again in Discord' }); return true; }
-    sendJson(res, 200, await bayouIdentity(ctx, entry.userId));
-    return true;
-  }
-  if ((pathname === '/games/bayouaftertaste/identity/discoverable' || pathname === '/api/games/identity/discoverable') && req.method === 'POST') {
-    readJsonBody(req, (data) => {
-      const entry = data && verifyToken(ctx, data.token, 'bayouaftertaste');
-      if (!entry) { sendJson(res, 401, { ok: false, reason: 'link expired' }); return; }
-      const { slot } = bayouSlot(ctx, entry.userId);
-      slot.discoverable = !!data.discoverable;
-      ctx.store.save();
-      sendJson(res, 200, { ok: true, discoverable: slot.discoverable });
+  if ((pathname === '/api/games/exchange' || pathname === '/api/games/mint-link') && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const data = JSON.parse(body || '{}');
+        if (pathname === '/api/games/mint-link') {
+          sendJson(res, 200, redeemMintLinkCode(ctx, data.code, data.token));
+          return;
+        }
+        const entry = verifyToken(ctx, data.token, 'theswampmint');
+        if (!entry) { sendJson(res, 401, { ok: false, reason: 'not linked - run /link in the server and link Discord in the game, or open it with /playtheswampmint' }); return; }
+        sendJson(res, 200, await exchangeMintBills(ctx, entry.userId, data.bills, data.nonce));
+      } catch (e) {
+        sendJson(res, 400, { ok: false, reason: 'bad request' });
+      }
     });
     return true;
   }
-  if ((pathname === '/games/bayouaftertaste/exchange' || pathname === '/api/games/exchange') && req.method === 'POST') {
-    readJsonBody(req, async (data) => {
-      const entry = data && verifyToken(ctx, data.token, 'bayouaftertaste');
-      if (!entry) { sendJson(res, 401, { ok: false, credited: false, reason: 'link expired' }); return; }
-      const out = await bayouExchange(ctx, entry.userId, data.ref, data.amount);
-      sendJson(res, out.code, out.body);
-    });
-    return true;
-  }
-  if ((pathname === '/games/bayouaftertaste/tastelink/redeem' || pathname === '/api/games/tastelink/redeem') && req.method === 'POST') {
-    readJsonBody(req, async (data) => {
-      const out = await redeemTasteCode(ctx, data && data.code);
-      sendJson(res, out.code, out.body);
-    });
-    return true;
-  }
-  const m = pathname.match(/^\/games\/(highlife|pubgame|bayouaftertaste)(\/.*)?$/);
+  const m = pathname.match(/^\/games\/(highlife|pubgame|bayouaftertaste|theswampmint)(\/.*)?$/);
   if (m && req.method === 'GET') {
     if (m[1] === 'bayouaftertaste') ensureBayouAftertasteExtracted();
-    if (m[1] === 'pubgame') ensurePubGameExtracted();
+    if (m[1] === 'theswampmint') ensureSwampMintExtracted();
     const game = GAMES[m[1]];
     let rel = decodeURIComponent(m[2] || '/');
     if (rel === '/' || rel === '') rel = '/index.html';
@@ -520,18 +474,9 @@ async function handleGameHttp(ctx, req, res, pathname, url) {
 
 /* ---------------- slash commands ---------------- */
 async function handleGameCommand(ctx, interaction) {
-  if (interaction.commandName === 'tastelink') {
-    const code = issueTasteCode(ctx, interaction.user.id);
-    await interaction.reply({ content: `🍄 **The Bayou Aftertaste link code:** \`${code}\`\nEnter it in the game (My Profile → Link Discord) within 10 minutes. One use only, tied to your Discord account.`, ephemeral: true });
-    return true;
-  }
   const game = Object.values(GAMES).find(g => g.command === interaction.commandName);
   if (!game) return false;
   const rec = ctx.store.user(interaction.user.id);
-  const discordLinkBonus = game.id === 'bayouaftertaste'
-    ? await grantDiscordLinkBonus(ctx, interaction.user.id) : 0;
-  const bayouDailyGrant = game.id === 'bayouaftertaste'
-    ? await grantBayouDailyGrant(ctx, interaction.user.id) : 0;
   const token = issueToken(ctx, interaction.user.id, game.id);
   const url = playUrl(ctx, game.id, token);
   if (!url) {
@@ -546,9 +491,7 @@ async function handleGameCommand(ctx, interaction) {
   const embed = new EmbedBuilder()
     .setTitle(`${game.emoji} ${game.name}`)
     .setDescription(
-      `${game.blurb}\n\n💰 Your balance: **${rec.swampBucks} Swamp Bucks** (same money in the game and the server).` +
-      (discordLinkBonus ? `\n🍄 **+${discordLinkBonus} Swamp Bucks** Discord link bonus added to start you in the game.` : '') +
-      (bayouDailyGrant ? `\n🍄 **+${bayouDailyGrant} Swamp Bucks** daily Bayou Bucks added for today.` : '') + '\n' +
+      `${game.blurb}\n\n💰 Your server balance: **${rec.swampBucks} Swamp Bucks**${game.standalone ? ' (Mint bills exchange into these for the Black Market)' : ' (same money in the game and the server)'}.\n` +
       'Your private play link is below - it is yours alone and lasts 2 hours. Run the command again any time for a fresh one.')
     .setColor(game.color)
     .setFooter({ text: 'THE SWAMP 18+ • played through the Crocodile King' });
@@ -561,7 +504,8 @@ async function handleGameCommand(ctx, interaction) {
 module.exports = {
   GAMES, TOKEN_TTL_MS, issueToken, verifyToken, publicBase, playUrl,
   loadGame, saveGame, handleGameHttp, handleGameCommand,
-  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted, ensurePubGameExtracted, bayouIdentity, bayouExchange, issueTasteCode, redeemTasteCode,
-  DISCORD_LINK_BONUS, grantDiscordLinkBonus,
-  BAYOU_DAILY_GRANT, grantBayouDailyGrant,
+  ensureGamesState, ensureUserGames, ensureBayouAftertasteExtracted,
+  ensureSwampMintExtracted, exchangeMintBills, exchangeStatus,
+  issueMintLinkCode, redeemMintLinkCode, handleMintLinkCommand,
+  MINT_EXCHANGE_RATE, MINT_EXCHANGE_DAILY_CAP,
 };
