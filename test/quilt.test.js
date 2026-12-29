@@ -19,7 +19,7 @@ const fakeFetch = (buf) => async () => ({ ok: true, arrayBuffer: async () => buf
 
 test('/quilt registered with start/add/view/remove/reset, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 90);
+  assert.equal(cmds.length, 91); // 90 + /playtheswampmint
   const q = cmds.find(c => c.name === 'quilt');
   assert.deepEqual(q.options.map(o => o.name), ['start', 'add', 'view', 'remove', 'reset']);
   const add = q.options.find(o => o.name === 'add');

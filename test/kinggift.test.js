@@ -33,7 +33,7 @@ function fakeGuild(sent) {
 
 test('/kinggift registered admin-only with add/list, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 90);
+  assert.equal(cmds.length, 91); // 90 + /playtheswampmint
   const k = cmds.find(c => c.name === 'kinggift');
   assert.ok(k);
   assert.deepEqual(k.options.map(o => o.name), ['add', 'list']);

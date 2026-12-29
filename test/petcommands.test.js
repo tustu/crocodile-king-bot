@@ -42,7 +42,7 @@ const embedText = (p) => JSON.stringify(p.embeds.map(e => e.toJSON()));
 
 test('/pet registered with care subcommands, 90 total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 90);
+  assert.equal(cmds.length, 91); // 90 + /playtheswampmint
   const pet = cmds.find(c => c.name === 'pet');
   assert.deepEqual(pet.options.map(o => o.name), ['list', 'view', 'watch', 'habits', 'journal', 'call', 'feed', 'wash', 'play', 'sleep', 'panel', 'visit']);
   assert.equal(pet.options.find(o => o.name === 'visit').options[0].required, true);

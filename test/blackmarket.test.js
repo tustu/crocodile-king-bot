@@ -126,7 +126,7 @@ test('redeem code: staff creates, member redeems once', async () => {
 });
 test('/store keeps old subs + panel/code subs, 90 commands total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 90);
+  assert.equal(cmds.length, 91); // 90 + /playtheswampmint
   const store = cmds.find(c => c.name === 'store');
   const subs = store.options.map(o => o.name);
   for (const s of ['panel', 'open', 'post', 'show', 'buy', 'sell', 'code-create', 'code-list'])

@@ -64,7 +64,7 @@ test('seat card renders animated GIF + still PNG', async () => {
 });
 test('/throne command registered, 90 total', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 90);
+  assert.equal(cmds.length, 91); // 90 + /playtheswampmint
   const c = cmds.find(x => x.name === 'throne');
   assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles', 'mensroles']);
 });
