@@ -41,3 +41,53 @@ test('flyer posts once', async () => {
   assert.equal((await bm.autoPost(c)).complete, true);
   assert.equal((await bm.autoPost(c)).complete, true); assert.equal(sent.length, 1);
 });
+test('showcase payload: honest empty state, milestone table, no pings', () => {
+  const c = ctx([]);
+  const p = bm.showcasePayload(c);
+  assert.deepEqual(p.allowedMentions, { parse: [] });
+  const e = p.embeds[0].data;
+  assert.match(e.title, /Bump Rewards Showcase/);
+  assert.match(e.description, /10 bumps — Bayou Rookie\*\*: 5,000 Swamp Bucks/);
+  assert.match(e.description, /100 bumps — Legend of the Swamp\*\*: 50,000 Swamp Bucks/);
+  assert.match(e.fields[0].value, /No bump rewards given yet/);
+});
+test('showcase payload lists already-given claimed + awaiting, with totals', () => {
+  const c = ctx([]); const s = bm.state(c);
+  s.milestones.u1 = { 10: { postedAt: 1000, messageId: 'a', claimedAt: Date.UTC(2026, 11, 28) } };
+  s.milestones.u2 = { 25: { postedAt: 2000, messageId: 'b', claimedAt: null } };
+  const e = bm.showcasePayload(c).embeds[0].data;
+  assert.match(e.description, /1 claimed · 1 awaiting claim/);
+  assert.match(e.fields[0].name, /Claimed \(1\)/);
+  assert.match(e.fields[0].value, /<@u1> — \*\*10 bumps · Bayou Rookie\*\*: 5,000 Swamp Bucks \+ Bumper Role, Mystery Stash \(2026-12-28\)/);
+  assert.match(e.fields[1].name, /awaiting claim \(1\)/);
+  assert.match(e.fields[1].value, /<@u2> — \*\*25 bumps · Voodoo Vanguard\*\*: 15,000 Swamp Bucks/);
+});
+test('showcase posts+pin once, refresh edits in place, never duplicates', async () => {
+  const sent = []; const c = ctx(sent);
+  const edits = []; let pinned = false;
+  const msg = { id: 'show1', pinned: false, pin: async () => { pinned = true; msg.pinned = true; },
+    edit: async p => { edits.push(p); return msg; } };
+  c.client.channels.fetch = async () => ({ id: 'rew', send: async p => { sent.push(p); return msg; },
+    messages: { fetch: async id => (id === 'show1' ? msg : null) } });
+  assert.equal((await bm.refreshShowcase(c)).ok, false); // never creates before owner runs command
+  assert.equal(sent.length, 0);
+  const r1 = await bm.ensureShowcase(c, null, true);
+  assert.equal(r1.ok, true); assert.equal(sent.length, 1); assert.equal(pinned, true);
+  assert.deepEqual(bm.state(c).showcase, { channelId: 'rew', messageId: 'show1' });
+  bm.state(c).milestones.u9 = { 10: { postedAt: 1, messageId: 'x', claimedAt: Date.now() } };
+  const r2 = await bm.ensureShowcase(c, null, true); // re-run refreshes same post
+  assert.equal(r2.ok, true); assert.equal(sent.length, 1); assert.equal(edits.length, 1);
+  assert.match(edits[0].embeds[0].data.fields[0].value, /<@u9>/);
+  assert.deepEqual(edits[0].allowedMentions, { parse: [] });
+});
+test('/showcasebumprewards registered, 92 commands, staff-gated', async () => {
+  const { buildCommands } = require('../src/deploy-commands');
+  const cmds = buildCommands();
+  assert.equal(cmds.length, 92);
+  const sc = cmds.find(c => c.name === 'showcasebumprewards');
+  assert.ok(sc); assert.ok(sc.default_member_permissions);
+  const sent = []; const c = ctx(sent); c.isMod = false;
+  const replies = [];
+  await bm.handleShowcaseCommand(c, { guild: null, reply: async p => replies.push(p) });
+  assert.match(replies[0].content, /Staff only/); assert.equal(sent.length, 0);
+});
