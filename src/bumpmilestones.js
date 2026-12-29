@@ -58,6 +58,12 @@ async function recordBump(ctx, message) {
  * general rewards channel (that is womens-collection; bump rewards
  * must never post there). Null = nowhere (claim cards wait). */
 function bumpChannelId(ctx) {
+  // Fresh from the books first: a panel pick saved seconds ago must
+  // count even if the live config snapshot has not caught up.
+  try {
+    const fresh = ctx && ctx.store && ctx.store.getConfig && ctx.store.getConfig();
+    if (fresh && fresh.bumpRewardsChannelId) return fresh.bumpRewardsChannelId;
+  } catch { /* fall through to ctx.config */ }
   const c = (ctx && ctx.config) || {};
   return c.bumpRewardsChannelId || null;
 }
@@ -202,16 +208,33 @@ async function resolveGuild(ctx, guild) {
  * Never creates one. Claim cards and showcase both resolve here. */
 async function resolveBumpChannel(ctx, guild) {
   const setId = bumpChannelId(ctx);
-  if (setId && ctx.client && ctx.client.channels) {
-    const ch = await ctx.client.channels.fetch(setId).catch(() => null);
-    if (ch && ch.send) return ch;
-  }
   const g = await resolveGuild(ctx, guild);
-  const cache = g && g.channels && g.channels.cache;
-  if (!cache) return null;
+  if (setId) {
+    // Cache first (private channel: a REST fetch can 403 even when the
+    // bot can post via its roles), then guild fetch, then client fetch.
+    const cached = (g && g.channels && g.channels.cache && g.channels.cache.get(setId))
+      || (ctx.client && ctx.client.channels && ctx.client.channels.cache && ctx.client.channels.cache.get(setId))
+      || (ctx._interactionChannel && ctx._interactionChannel.id === setId ? ctx._interactionChannel : null);
+    if (cached && cached.send) return cached;
+    if (g && g.channels && g.channels.fetch) {
+      const ch = await g.channels.fetch(setId).catch(() => null);
+      if (ch && ch.send) return ch;
+    }
+    if (ctx.client && ctx.client.channels && ctx.client.channels.fetch) {
+      const ch = await ctx.client.channels.fetch(setId).catch(() => null);
+      if (ch && ch.send) return ch;
+    }
+    console.warn('[bump-milestones] bump rewards pick set but channel unreachable:', setId);
+    return null; // pick set: NEVER fall through to another channel
+  }
+  if (!g || !g.channels) return null;
+  let all = g.channels.cache ? [...g.channels.cache.values()] : [];
+  if (!all.length && g.channels.fetch) {
+    const fetched = await g.channels.fetch().catch(() => null);
+    if (fetched) all = [...fetched.values()];
+  }
   const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const all = [...cache.values()].filter(c => c && c.send && c.messages);
-  return all.find(c => norm(c.name) === 'rewards') || null;
+  return all.filter(c => c && c.send && c.messages).find(c => norm(c.name) === 'rewards') || null;
 }
 const resolveShowcaseChannel = resolveBumpChannel;
 function isShowcasePost(msg, botId) {
@@ -309,6 +332,7 @@ async function handleShowcaseCommand(ctx, interaction) {
     await interaction.reply({ content: 'Staff only, that one. The King guards the vault.', ephemeral: true }).catch(() => {});
     return true;
   }
+  ctx._interactionChannel = interaction.channel || null;
   const res = await ensureShowcase(ctx, interaction.guild, true);
   await interaction.reply({ ephemeral: true, content: res.ok
     ? '📌 Bump rewards showcase posted and pinned in the 🏅 bump rewards channel — it updates itself every time someone earns or claims a bump reward.'
