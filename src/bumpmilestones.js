@@ -16,9 +16,10 @@ const MILESTONES = [
 ];
 function state(ctx) {
   const d = ctx.store.data;
-  if (!d.bumpMilestones) d.bumpMilestones = { counts: {}, milestones: {}, flyer: null, vipGrants: {}, owed: {}, items: {}, seen: [] };
+  if (!d.bumpMilestones) d.bumpMilestones = { counts: {}, milestones: {}, flyer: null, vipGrants: {}, owed: {}, items: {}, seen: [], showcase: null };
   const s = d.bumpMilestones;
   s.counts ||= {}; s.milestones ||= {}; s.vipGrants ||= {}; s.owed ||= {}; s.items ||= {}; s.seen ||= [];
+  if (s.showcase === undefined) s.showcase = null; // {channelId, messageId} once owner runs /showcasebumprewards
   return s;
 }
 const milestoneAt = n => MILESTONES.find(m => m.at === n) || null;
@@ -62,6 +63,7 @@ async function postClaim(ctx, userId, m) {
     const ch = await ctx.client.channels.fetch(channelId);
     const msg = await ch.send(claimPayload(userId, m));
     s.milestones[userId][m.at].messageId = msg.id; ctx.store.save();
+    await refreshShowcase(ctx).catch(() => {}); // pinned showcase shows them awaiting claim
     return true;
   } catch (e) { console.warn('[bump-milestones] claim post failed:', e.message); return false; }
 }
@@ -120,6 +122,7 @@ async function handleComponent(ctx, interaction) {
   ctx.store.save();
   await interaction.reply({ content: `🎉 **${m.at} Bumps — ${m.title} claimed!**\n${notes.join('\n')}`, ephemeral: true }).catch(() => {});
   try { await interaction.message.edit({ components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`bump:claim:${userId}:${m.at}`).setLabel('✅ Claimed').setStyle(ButtonStyle.Secondary).setDisabled(true))] }); } catch {}
+  await refreshShowcase(ctx, interaction.guild).catch(() => {}); // pinned showcase moves them to claimed
   return true;
 }
 /** Remove bump-granted VIP after 24h (only if this system granted it). */
@@ -136,6 +139,111 @@ async function vipSweep(ctx) {
       if (member) await member.roles.remove(vipId, 'Bump Milestones VIP 24h expired').catch(() => {});
     } catch {}
   }
+}
+/* ---- Bump rewards showcase (owner 2026-12-29): ONE pinned post in
+ * the rewards channel, created only when the owner runs
+ * /showcasebumprewards, edited in place every time someone earns or
+ * claims a bump reward. Never a second post, never pings. ---- */
+function showcaseEntries(s) {
+  const out = [];
+  for (const [userId, byAt] of Object.entries(s.milestones || {}))
+    for (const [at, rec] of Object.entries(byAt || {})) {
+      const m = milestoneAt(Number(at));
+      if (!m || !rec) continue;
+      out.push({ userId, m, claimedAt: rec.claimedAt || null, postedAt: rec.postedAt || null });
+    }
+  out.sort((a, b) => (b.claimedAt || b.postedAt || 0) - (a.claimedAt || a.postedAt || 0));
+  return out;
+}
+const fmtDay = ts => ts ? new Date(ts).toISOString().slice(0, 10) : '';
+function showcaseLines(entries, cap) {
+  const lines = entries.slice(0, cap).map(e =>
+    `<@${e.userId}> — **${e.m.at} bumps · ${e.m.title}**: ${e.m.bucks.toLocaleString()} Swamp Bucks + ${e.m.extras.join(', ')}` +
+    (e.claimedAt ? ` (${fmtDay(e.claimedAt)})` : ''));
+  if (entries.length > cap) lines.push(`…and ${entries.length - cap} more (totals above count everyone).`);
+  return lines.join('\n').slice(0, 1024);
+}
+function showcasePayload(ctx) {
+  const s = state(ctx);
+  const entries = showcaseEntries(s);
+  const claimed = entries.filter(e => e.claimedAt);
+  const awaiting = entries.filter(e => !e.claimedAt);
+  const table = MILESTONES.map(m =>
+    `💨 **${m.at} bumps — ${m.title}**: ${m.bucks.toLocaleString()} Swamp Bucks + ${m.extras.join(', ')}`).join('\n');
+  const e = new EmbedBuilder().setColor(0xffd54f)
+    .setTitle('🏅 THE SWAMP — Bump Rewards Showcase')
+    .setDescription('Bump THE SWAMP on DISBOARD, earn exclusive rewards. Claim cards land in this channel — only the bumper can claim.\n\n' +
+      table + `\n\n**Given so far: ${claimed.length} claimed · ${awaiting.length} awaiting claim**`);
+  if (!entries.length) e.addFields({ name: '🏆 Bump reward winners', value: 'No bump rewards given yet — be the first! Bump the server and climb to 10.' });
+  if (claimed.length) e.addFields({ name: `✅ Claimed (${claimed.length})`, value: showcaseLines(claimed, 12) });
+  if (awaiting.length) e.addFields({ name: `⏳ Earned, awaiting claim (${awaiting.length})`, value: showcaseLines(awaiting, 12) });
+  e.setFooter({ text: 'THE SWAMP 18+ • SMOKE • DRINK • GAME • /bumps shows your count' });
+  return { embeds: [e], allowedMentions: { parse: [] } };
+}
+async function resolveGuild(ctx, guild) {
+  if (guild) return guild;
+  if (!ctx.client || !ctx.client.guilds) return null;
+  const gid = ctx.config && ctx.config.guildId;
+  if (gid && ctx.client.guilds.cache && ctx.client.guilds.cache.get(gid)) return ctx.client.guilds.cache.get(gid);
+  if (gid && ctx.client.guilds.fetch) { const g = await ctx.client.guilds.fetch(gid).catch(() => null); if (g) return g; }
+  return (ctx.client.guilds.cache && ctx.client.guilds.cache.first()) || null;
+}
+/** Set rewards channel first; else the channel named 🏅rewards. Never creates one. */
+async function resolveShowcaseChannel(ctx, guild) {
+  const setId = ctx.config && ctx.config.rewardsChannelId;
+  if (setId && ctx.client && ctx.client.channels) {
+    const ch = await ctx.client.channels.fetch(setId).catch(() => null);
+    if (ch && ch.send) return ch;
+  }
+  const g = await resolveGuild(ctx, guild);
+  const cache = g && g.channels && g.channels.cache;
+  if (!cache) return null;
+  const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const all = [...cache.values()].filter(c => c && c.send && c.messages);
+  return all.find(c => norm(c.name) === 'rewards') || all.find(c => norm(c.name).endsWith('rewards')) || null;
+}
+let showcaseInFlight = null;
+/** Post+pin the showcase, or edit the pinned one in place. With
+ * create=false (auto-refresh) it only runs once the owner has
+ * created it; a deleted pinned post is reposted+repinned exactly once. */
+async function ensureShowcase(ctx, guild, create) {
+  if (showcaseInFlight) return showcaseInFlight;
+  showcaseInFlight = (async () => {
+    const s = state(ctx);
+    if (!create && !s.showcase) return { ok: false, reason: 'not created yet' };
+    const ch = await resolveShowcaseChannel(ctx, guild);
+    if (!ch) return { ok: false, reason: 'no rewards channel set' };
+    const payload = showcasePayload(ctx);
+    let msg = null;
+    if (s.showcase && s.showcase.messageId && s.showcase.channelId === ch.id && ch.messages && ch.messages.fetch)
+      msg = await ch.messages.fetch(s.showcase.messageId).catch(() => null);
+    if (msg) {
+      await msg.edit(payload);
+    } else {
+      msg = await ch.send(payload);
+      s.showcase = { channelId: ch.id, messageId: msg.id };
+      ctx.store.save();
+    }
+    if (!msg.pinned && msg.pin) await msg.pin().catch(() => {});
+    if (!s.showcase || s.showcase.messageId !== msg.id || s.showcase.channelId !== ch.id) {
+      s.showcase = { channelId: ch.id, messageId: msg.id }; ctx.store.save();
+    }
+    return { ok: true, channelId: ch.id, messageId: msg.id };
+  })().catch(e => { console.warn('[bump-milestones] showcase failed:', e.message); return { ok: false, reason: e.message }; })
+    .finally(() => { showcaseInFlight = null; });
+  return showcaseInFlight;
+}
+const refreshShowcase = (ctx, guild) => ensureShowcase(ctx, guild, false);
+async function handleShowcaseCommand(ctx, interaction) {
+  if (!ctx.isMod) {
+    await interaction.reply({ content: 'Staff only, that one. The King guards the vault.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  const res = await ensureShowcase(ctx, interaction.guild, true);
+  await interaction.reply({ ephemeral: true, content: res.ok
+    ? '📌 Bump rewards showcase posted and pinned in the rewards channel — it updates itself every time someone earns or claims a bump reward.'
+    : '🏅 No bump rewards channel set yet — set the bumping rewards channel to 🏅rewards in the panel, then run /showcasebumprewards again. Nothing was posted anywhere.' }).catch(() => {});
+  return true;
 }
 async function handleCommand(ctx, interaction) {
   const s = state(ctx); const count = s.counts[interaction.user.id] || 0;
@@ -170,4 +278,5 @@ async function autoPost(ctx) {
     return { complete: true };
   } catch (e) { console.warn('[bump-milestones] flyer failed:', e.message); return { complete: false }; }
 }
-module.exports = { MILESTONES, state, milestoneAt, nextMilestone, claimPayload, recordBump, postClaim, sweep, handleComponent, handleCommand, autoPost, vipSweep };
+module.exports = { MILESTONES, state, milestoneAt, nextMilestone, claimPayload, recordBump, postClaim, sweep, handleComponent, handleCommand, autoPost, vipSweep,
+  showcaseEntries, showcasePayload, resolveShowcaseChannel, ensureShowcase, refreshShowcase, handleShowcaseCommand };

@@ -1843,6 +1843,9 @@ async function handleInteraction(interaction) {
     else if (cmd === 'bumps') {
       await bumpMilestonesLib.handleCommand(rewardsCtx(), interaction);
     }
+    else if (cmd === 'showcasebumprewards') {
+      await bumpMilestonesLib.handleShowcaseCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
     else if (['sports', 'nhl', 'nfl', 'games', 'standings'].includes(cmd)) {
       await bayouSportsLib.handleCommand(rewardsCtx(), interaction);
     }
