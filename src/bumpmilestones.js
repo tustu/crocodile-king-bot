@@ -1,8 +1,10 @@
 'use strict';
 /** Bump Milestones (owner 2026-12-28): count successful DISBOARD
- *  bumps per member; at 10/25/50/100 post a claim card in the set
- *  rewards channel pinging only that member. Only they can claim,
- *  once per milestone. Flyer once in croc-throne, pinned. */
+ *  bumps per member; at 10/25/50/100 post a claim card in the panel's
+ *  🏅 Bump rewards channel (else 🏅rewards by name, NEVER the general
+ *  rewards channel) pinging only
+ *  that member. Only they can claim, once per milestone. Flyer once
+ *  in croc-throne, pinned. */
 const path = require('path');
 const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const bumpLib = require('./bump');
@@ -51,16 +53,23 @@ async function recordBump(ctx, message) {
   if (m) await postClaim(ctx, userId, m);
   return true;
 }
+/** Bump channel wiring (owner 2026-12-29, absolute): the panel's own
+ * 🏅 Bump rewards pick, else the channel named 🏅rewards — NEVER the
+ * general rewards channel (that is womens-collection; bump rewards
+ * must never post there). Null = nowhere (claim cards wait). */
+function bumpChannelId(ctx) {
+  const c = (ctx && ctx.config) || {};
+  return c.bumpRewardsChannelId || null;
+}
 async function postClaim(ctx, userId, m) {
   const s = state(ctx);
   s.milestones[userId] ||= {};
   if (s.milestones[userId][m.at]) return false; // already posted/claimed
-  const channelId = ctx.config && ctx.config.rewardsChannelId;
-  if (!channelId) return false; // unset: nowhere, unstamped, retry on next bump/sweep
+  const ch = await resolveBumpChannel(ctx, null);
+  if (!ch) return false; // no bump channel: nowhere, unstamped, retry on next bump/sweep
   s.milestones[userId][m.at] = { postedAt: Date.now(), messageId: null, claimedAt: null };
   ctx.store.save(); // stamp before send: never duplicates
   try {
-    const ch = await ctx.client.channels.fetch(channelId);
     const msg = await ch.send(claimPayload(userId, m));
     s.milestones[userId][m.at].messageId = msg.id; ctx.store.save();
     await refreshShowcase(ctx).catch(() => {}); // pinned showcase shows them awaiting claim
@@ -188,9 +197,11 @@ async function resolveGuild(ctx, guild) {
   if (gid && ctx.client.guilds.fetch) { const g = await ctx.client.guilds.fetch(gid).catch(() => null); if (g) return g; }
   return (ctx.client.guilds.cache && ctx.client.guilds.cache.first()) || null;
 }
-/** Set rewards channel first; else the channel named 🏅rewards. Never creates one. */
-async function resolveShowcaseChannel(ctx, guild) {
-  const setId = ctx.config && ctx.config.rewardsChannelId;
+/** THE bump channel: panel 🏅 Bump rewards pick if set, else the
+ * channel named 🏅rewards. NEVER the general rewards channel.
+ * Never creates one. Claim cards and showcase both resolve here. */
+async function resolveBumpChannel(ctx, guild) {
+  const setId = bumpChannelId(ctx);
   if (setId && ctx.client && ctx.client.channels) {
     const ch = await ctx.client.channels.fetch(setId).catch(() => null);
     if (ch && ch.send) return ch;
@@ -200,7 +211,64 @@ async function resolveShowcaseChannel(ctx, guild) {
   if (!cache) return null;
   const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const all = [...cache.values()].filter(c => c && c.send && c.messages);
-  return all.find(c => norm(c.name) === 'rewards') || all.find(c => norm(c.name).endsWith('rewards')) || null;
+  return all.find(c => norm(c.name) === 'rewards') || null;
+}
+const resolveShowcaseChannel = resolveBumpChannel;
+function isShowcasePost(msg, botId) {
+  if (!msg || !msg.author || !botId || msg.author.id !== botId) return false;
+  return (msg.embeds || []).some(e => {
+    const t = (e && (e.title || (e.data && e.data.title))) || '';
+    return t.includes('Bump Rewards Showcase');
+  });
+}
+/** Adoption scan (mirrors the mini-games showcase ensure): pins +
+ * recent 100 for the King's own bump showcase embed in this channel.
+ * Adopts the pinned one (or the recorded one) and edits it in place —
+ * never posts a duplicate, never deletes anything. */
+async function findShowcasePost(ctx, ch, savedId) {
+  if (!ch || !ch.messages) return null;
+  const botId = ctx.client && ctx.client.user && ctx.client.user.id;
+  if (!botId) return null;
+  const found = new Map();
+  const collect = (coll) => {
+    if (!coll) return;
+    const vals = typeof coll.values === 'function' ? coll.values() : coll;
+    for (const m of vals) if (isShowcasePost(m, botId)) found.set(m.id, m);
+  };
+  if (typeof ch.messages.fetchPinned === 'function')
+    collect(await ch.messages.fetchPinned().catch(() => null));
+  if (typeof ch.messages.fetch === 'function')
+    collect(await ch.messages.fetch({ limit: 100 }).catch(() => null));
+  const posts = [...found.values()];
+  return posts.find(m => m.id === savedId) || posts.find(m => m.pinned) || posts[0] || null;
+}
+/** Owner 2026-12-29: a showcase recorded in the WRONG channel (it
+ * landed in womens-collection via the old rewards fallback) gets
+ * deleted — ONLY that one bot-owned showcase message, verified by
+ * author + embed title, nothing else ever. Retried until gone. */
+async function cleanupMisplacedShowcase(ctx, s, resolvedCh) {
+  const targets = [];
+  if (s.showcase && s.showcase.channelId && s.showcase.channelId !== resolvedCh.id) targets.push(s.showcase);
+  if (s.showcaseCleanup && s.showcaseCleanup.channelId !== resolvedCh.id) targets.push(s.showcaseCleanup);
+  for (const t of targets) {
+    let gone = false;
+    try {
+      const oldCh = ctx.client && ctx.client.channels
+        ? await ctx.client.channels.fetch(t.channelId).catch(() => null) : null;
+      const oldMsg = oldCh && oldCh.messages && t.messageId
+        ? await oldCh.messages.fetch(t.messageId).catch(() => null) : null;
+      if (!oldMsg) gone = true; // already gone
+      else if (isShowcasePost(oldMsg, ctx.client && ctx.client.user && ctx.client.user.id)) {
+        await oldMsg.delete(); gone = true;
+      } else gone = true; // not the King's showcase: never touch it
+    } catch (e) { console.warn('[bump-milestones] misplaced showcase cleanup failed:', e.message); }
+    if (gone) {
+      if (s.showcaseCleanup && s.showcaseCleanup.messageId === t.messageId) s.showcaseCleanup = null;
+    } else {
+      s.showcaseCleanup = { channelId: t.channelId, messageId: t.messageId }; // retry next run
+    }
+  }
+  if (targets.length) ctx.store.save();
 }
 let showcaseInFlight = null;
 /** Post+pin the showcase, or edit the pinned one in place. With
@@ -210,13 +278,15 @@ async function ensureShowcase(ctx, guild, create) {
   if (showcaseInFlight) return showcaseInFlight;
   showcaseInFlight = (async () => {
     const s = state(ctx);
-    if (!create && !s.showcase) return { ok: false, reason: 'not created yet' };
-    const ch = await resolveShowcaseChannel(ctx, guild);
-    if (!ch) return { ok: false, reason: 'no rewards channel set' };
+    const ch = await resolveBumpChannel(ctx, guild);
+    if (!ch) return { ok: false, reason: 'no bump rewards channel set' };
+    await cleanupMisplacedShowcase(ctx, s, ch); // delete ONLY the bot's misplaced showcase post, nothing else
     const payload = showcasePayload(ctx);
     let msg = null;
     if (s.showcase && s.showcase.messageId && s.showcase.channelId === ch.id && ch.messages && ch.messages.fetch)
       msg = await ch.messages.fetch(s.showcase.messageId).catch(() => null);
+    if (!msg) msg = await findShowcasePost(ctx, ch, s.showcase && s.showcase.messageId); // adopt existing pin, never duplicate
+    if (!msg && !create) return { ok: false, reason: 'not created yet' }; // auto-refresh never creates the post
     if (msg) {
       await msg.edit(payload);
     } else {
@@ -241,7 +311,7 @@ async function handleShowcaseCommand(ctx, interaction) {
   }
   const res = await ensureShowcase(ctx, interaction.guild, true);
   await interaction.reply({ ephemeral: true, content: res.ok
-    ? '📌 Bump rewards showcase posted and pinned in the rewards channel — it updates itself every time someone earns or claims a bump reward.'
+    ? '📌 Bump rewards showcase posted and pinned in the 🏅 bump rewards channel — it updates itself every time someone earns or claims a bump reward.'
     : '🏅 No bump rewards channel set yet — set the bumping rewards channel to 🏅rewards in the panel, then run /showcasebumprewards again. Nothing was posted anywhere.' }).catch(() => {});
   return true;
 }
@@ -279,4 +349,5 @@ async function autoPost(ctx) {
   } catch (e) { console.warn('[bump-milestones] flyer failed:', e.message); return { complete: false }; }
 }
 module.exports = { MILESTONES, state, milestoneAt, nextMilestone, claimPayload, recordBump, postClaim, sweep, handleComponent, handleCommand, autoPost, vipSweep,
-  showcaseEntries, showcasePayload, resolveShowcaseChannel, ensureShowcase, refreshShowcase, handleShowcaseCommand };
+  showcaseEntries, showcasePayload, bumpChannelId, resolveBumpChannel, resolveShowcaseChannel, isShowcasePost, findShowcasePost,
+  ensureShowcase, refreshShowcase, handleShowcaseCommand };

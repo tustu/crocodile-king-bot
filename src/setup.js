@@ -45,6 +45,7 @@ function blankHomeConfig() {
     // --- Rewards & Drops (src/rewards.js) ---
     countingChannelId: null,  // counting channel: extra Swamp Bucks + Voodoo VIP role
     rewardsChannelId: null,   // drops, box spawns + pinned collection showcases post here ONLY
+    bumpRewardsChannelId: null, // OPTIONAL: bump claim cards + pinned bump showcase here ONLY (unset = 🏅rewards by name, NEVER the rewards channel)
     vipLoungeChannelId: null, // VIP Swamp Lounge voice channel (temporary VIP access)
     miniGamesChannelId: null, // mini games channel: pinned HIGH LIFE + pub game post lives here
     rewardRoleIds: {},        // { rewardRoleKey: roleId } - the 15 owner-made reward roles
@@ -103,8 +104,9 @@ const SETUP_FIELDS = [
   { key: 'artChannelId', label: 'Swamp Art channel', kind: 'channel', page: 'more' },
   { key: 'countingChannelId', label: 'Counting channel (Bucks + Voodoo VIP)', kind: 'channel', page: 'rewards' },
   { key: 'rewardsChannelId', label: 'Rewards + drops channel', kind: 'channel', page: 'rewards' },
+  { key: 'bumpRewardsChannelId', label: '🏅 Bump rewards channel (claim cards + showcase)', kind: 'channel', page: 'rewards', optional: true },
   { key: 'vipLoungeChannelId', label: 'VIP Swamp Lounge voice channel', kind: 'channel', page: 'rewards' },
-  { key: 'miniGamesChannelId', label: 'Mini games channel (pinned games post)', kind: 'channel', page: 'rewards' },
+  { key: 'miniGamesChannelId', label: 'Mini games channel (pinned games post)', kind: 'channel', page: 'rewards2' },
   { key: 'clanChannelId', label: 'Clans channel (Clan Rivalries)', kind: 'channel', page: 'clans' },
   { key: 'throneChannelId', label: 'Croc Throne channel (royal lounge)', kind: 'channel', page: 'throne' },
   { key: 'profileChannelId', label: 'Swamp Profiles channel', kind: 'channel', page: 'profiles' },
@@ -119,6 +121,7 @@ const PANEL_PAGES = [
   { id: 'levels2', label: 'Level roles (top end)' },
   { id: 'factions', label: 'Faction roles' },
   { id: 'rewards', label: 'Rewards channels' },
+  { id: 'rewards2', label: 'Rewards channels (more)' },
   { id: 'clans', label: 'Clans' },
   { id: 'throne', label: 'Croc Throne' },
   { id: 'profiles', label: 'Swamp Profiles' },
@@ -160,6 +163,7 @@ function setupSummary(cfg) {
     '**Rewards & Drops**',
     `• **Counting channel:** ${c.countingChannelId ? `<#${c.countingChannelId}>` : '`not set`'}`,
     `• **Rewards channel:** ${c.rewardsChannelId ? `<#${c.rewardsChannelId}>` : '`not set`'}`,
+    `• **🏅 Bump rewards channel:** ${c.bumpRewardsChannelId ? `<#${c.bumpRewardsChannelId}>` : '`not set — using 🏅rewards by name`'}`,
     `• **VIP lounge:** ${c.vipLoungeChannelId ? `<#${c.vipLoungeChannelId}>` : '`not set`'}`,
     `• **Reward roles wired:** ${REWARD_ROLES.filter(r => c.rewardRoleIds[r.key]).length}/15 (make the roles, then /rewardadmin setup adopts them by name)`,
     '',
@@ -264,7 +268,11 @@ function buildPanel(cfg, pageId = 'core') {
     }
   } else {
     for (const f of SETUP_FIELDS.filter(x => x.page === page)) {
-      lines.push(statusLine(f.label, c[f.key], f.kind));
+      if (f.key === 'bumpRewardsChannelId' && !c[f.key]) {
+        lines.push(`⬜ **${f.label}:** not set — using 🏅rewards by name`);
+      } else {
+        lines.push(statusLine(f.label, c[f.key], f.kind));
+      }
       rows.push(f.kind === 'role'
         ? roleSelect(`setup:role:${f.key}`, f.label, c[f.key])
         : channelSelect(`setup:chan:${f.key}`, f.label, c[f.key], f.key === 'vipLoungeChannelId'));
