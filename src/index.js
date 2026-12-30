@@ -61,7 +61,8 @@ const swampArtChallengeLib = require('./swampartchallenge'); // one-time First L
 const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes, Swamp Art only
 const bumpMilestonesLib = require('./bumpmilestones'); // Bump Milestones 10/25/50/100, rewards channel claims
 const scratchLib = require('./scratch'); // Voodoo Scratch Tickets, Black Market store channel only
-const bayouSportsLib = require('./bayousports'); // Bayou Sports NHL/NFL live board, #bayou-sports only
+const bayouSportsLib = require('./bayousports');
+const loansLib = require('./loans'); // Swamp Bank loans via Swampology.com, ephemeral, any channel // Bayou Sports NHL/NFL live board, #bayou-sports only
 
 const store = new Store();
 const tz = config.timezone;
@@ -1449,6 +1450,14 @@ async function handleProfileModal(interaction, parsed) {
  * awardXp with a flat x1 multiplier object - purchases are never bonused). */
 async function storeBuyText(interaction, rec, itemId) {
   ensureActionPoints(rec, interaction.member); // settle today's points before a tonic reads them
+  // Purpose loans: Mystery Box funds only buy mystery items, Store
+  // funds only buy store goods. Fails open if the bank is unreachable.
+  const gateItem = shopLib.shopItem(itemId);
+  if (gateItem) {
+    const gate = await loansLib.purposeCheck(interaction.user.id,
+      gateItem.kind === 'mystery' ? 'mystery-box' : 'store', gateItem.price, shopLib.balanceOf(rec)).catch(() => ({ ok: true }));
+    if (!gate.ok) return { ok: false, text: gate.reason };
+  }
   const bucksBefore = shopLib.balanceOf(rec); // Swamp Bucks Bridge: net-spend baseline
   const premium = isPremium(interaction.member, rec);
   const r = shopLib.buy(rec, itemId, {
@@ -1858,8 +1867,14 @@ async function handleInteraction(interaction) {
     else if (cmd === 'quilt') {
       await quiltLib.handleQuiltCommand(rewardsCtx({ isMod, isAdmin, grantXp: async (ix, xp) => { await awardXp(ix.user.id, xp, { member: ix.member, channelId: ix.channelId, multiplierObj: { multiplier: 1, rawMultiplier: 1, capped: false, breakdown: [] } }); } }), interaction);
     }
+    else if (cmd === 'loans' || cmd === 'loan') {
+      await loansLib.handleLoanCommand(rewardsCtx(), interaction);
+    }
     else if (cmd === 'clan') {
-      await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+      let clanSub = null;
+      try { clanSub = interaction.options.getSubcommand(); } catch { /* clanLib answers */ }
+      if (clanSub === 'loan') await loansLib.handleLoanCommand(rewardsCtx(), interaction);
+      else await clanLib.handleClanCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'throne') {
       let throneSub = null;
@@ -2325,6 +2340,7 @@ async function handleInteraction(interaction) {
         addRep(rec, factionsLib.REP_ACTIONS.questClaim); // +5 rep for claiming the daily quest
         const newTitle = titlesLib.unlockAchievement(rec, 'firstQuest');
         const earnedCode = activityCodes.countActivity({ store }, rec, userId, 'quest', activityCodes.THRESHOLDS.questEvery);
+        loansLib.activityRepay({ store }, userId, 'quest', rec.questDayKey).catch(() => {}); // 25 SB loan repayment, silent
         store.save();
         await interaction.reply(questCards.withCard(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.` + activityCodes.privateNote(earnedCode), 'quest-claim'));
       }

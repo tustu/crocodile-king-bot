@@ -240,7 +240,9 @@ function buildCommands() {
     .addSubcommand(s => s.setName('sabotage').setDescription('Sabotage a rival clan bonus'))
     .addSubcommand(s => s.setName('revenge').setDescription('Challenge a clan that attacked yours'))
     .addSubcommand(s => s.setName('streak').setDescription('Your daily clan participation streak'))
-    .addSubcommand(s => s.setName('trophy').setDescription('Clan trophies and wall of fame')),
+    .addSubcommand(s => s.setName('trophy').setDescription('Clan trophies and wall of fame'))
+    .addSubcommand(s => s.setName('loan').setDescription('Apply for the Clan Loan from the Swamp Bank (Swampology.com)')
+      .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount (optional - bank terms apply)').setMinValue(1))),
   new SlashCommandBuilder().setName('throne').setDescription('The Croc Throne: exclusive royal lounge, separate from clan')
     .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the lounge in the Croc Throne channel'))
     .addSubcommand(s => s.setName('seat').setDescription('Take a seat: your avatar on the throne'))
@@ -298,6 +300,25 @@ function buildCommands() {
   setupPerms(new SlashCommandBuilder().setName('swampart').setDescription('Admin: Swamp Art Challenge voting panel + results')
     .addSubcommand(s => s.setName('panel').setDescription('Post + pin the voting panel in swamp-art (votes open 1 week)'))
     .addSubcommand(s => s.setName('results').setDescription('Private vote tally'))),
+  new SlashCommandBuilder().setName('loans').setDescription('Swamp Bank loan plans, terms and your eligibility (private)'),
+  new SlashCommandBuilder().setName('loan').setDescription('Swamp Bank loans - same book on Swampology.com and Discord (private)')
+    .addSubcommand(s => s.setName('apply').setDescription('Apply for a Discord loan')
+      .addStringOption(o => o.setName('plan').setDescription('Loan plan').setRequired(true)
+        .addChoices({ name: 'Counting Loan', value: 'counting' }, { name: 'Bump Loan', value: 'bump' }, { name: 'Quest Loan', value: 'quest' }, { name: 'Store Loan', value: 'store' }, { name: 'Mystery Box Loan', value: 'mystery-box' }, { name: 'Clan Loan', value: 'clan' }))
+      .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount (optional - bank terms apply)').setMinValue(1)))
+    .addSubcommand(s => s.setName('status').setDescription('Your loan balances, deadlines and offers (private)'))
+    .addSubcommand(s => s.setName('repay').setDescription('Repay Swamp Bucks toward your loan')
+      .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks to repay').setRequired(true).setMinValue(1))
+      .addStringOption(o => o.setName('loan').setDescription('Loan id (optional - bank applies it)')))
+    .addSubcommand(s => s.setName('offer').setDescription('Offer a loan of your Swamp Bucks to another member')
+      .addUserOption(o => o.setName('member').setDescription('Member to offer to').setRequired(true))
+      .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount').setRequired(true).setMinValue(1)))
+    .addSubcommand(s => s.setName('accept').setDescription('Accept a loan offer sent to you')
+      .addStringOption(o => o.setName('id').setDescription('Offer id (from /loan status)')))
+    .addSubcommand(s => s.setName('decline').setDescription('Decline a loan offer sent to you')
+      .addStringOption(o => o.setName('id').setDescription('Offer id (from /loan status)')))
+    .addSubcommand(s => s.setName('cancel').setDescription('Cancel your pending loan application or offer')
+      .addStringOption(o => o.setName('id').setDescription('Loan/offer id (from /loan status)'))),
   new SlashCommandBuilder().setName('scratch').setDescription('Your Voodoo Scratch Tickets inventory'),
   new SlashCommandBuilder().setName('bumps').setDescription('Your bump count and next Bump Milestone'),
   setupPerms(new SlashCommandBuilder().setName('showcasebumprewards').setDescription('Admin: post + pin the bump rewards showcase in the rewards channel')),

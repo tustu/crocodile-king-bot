@@ -46,7 +46,7 @@ function channel(id, name, sent) {
 test('banner art exists; commands registered, 90 total', () => {
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'bayousports', 'banner.jpg')));
   const cmds = buildCommands();
-  assert.equal(cmds.length, 92); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 94); // 91 + /showcasebumprewards
   for (const n of ['sports', 'nhl', 'nfl', 'games', 'standings'])
     assert.ok(cmds.find(c => c.name === n), n);
 });

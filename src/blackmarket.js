@@ -26,6 +26,7 @@ const lootLib = require('./loot');
 const xpLib = require('./xp');
 const carousel = require('./carousel');
 const activityCodes = require('./activitycodes');
+const loansLib = require('./loans');
 
 const ASSETS = path.join(__dirname, '..', 'assets', 'blackmarket');
 const GOLD = 0xd4af37, CRIMSON = 0x8e0e1e;
@@ -306,6 +307,12 @@ async function purchase(ctx, interaction, product, opts = {}) {
   if (owned) return { ok: false, reason: `**${product.name}** - ${owned}. The King does not sell the same swamp twice.` };
   if ((payer.swampBucks || 0) < price)
     return { ok: false, reason: `**${product.name}** costs **${price} Swamp Bucks** and you hold **${payer.swampBucks || 0}**. Short is short - the King takes no IOUs.` };
+  // Purpose loans: Mystery Box funds only buy boxes, Store funds only
+  // buy store goods (this market is the store; boxes are their purpose).
+  const purpose = (product.kind === 'box' || (product.kind === 'shop' && shop.shopItem(product.ref) && shop.shopItem(product.ref).kind === 'mystery'))
+    ? 'mystery-box' : 'store';
+  const purposeGate = await loansLib.purposeCheck(interaction.user.id, purpose, price, payer.swampBucks || 0).catch(() => ({ ok: true }));
+  if (!purposeGate.ok) return { ok: false, reason: purposeGate.reason };
   let note;
   if (product.kind === 'shop' && !opts.giftToId && ['feast', 'pass', 'tonic', 'scroll', 'title'].includes(shop.shopItem(product.ref).kind)) {
     const before = shop.balanceOf(payer);

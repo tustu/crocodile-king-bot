@@ -8,6 +8,7 @@
 const path = require('path');
 const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const bumpLib = require('./bump');
+const loansLib = require('./loans');
 const avatarLib = require('./avatarframe');
 const DIR = path.join(__dirname, '..', 'assets', 'bump');
 const MILESTONES = [
@@ -48,6 +49,7 @@ async function recordBump(ctx, message) {
   if (message.id && s.seen.includes(message.id)) return true;
   if (message.id) { s.seen.push(message.id); if (s.seen.length > 200) s.seen.splice(0, s.seen.length - 200); }
   s.counts[userId] = (s.counts[userId] || 0) + 1;
+  loansLib.activityRepay(ctx, userId, 'bump', message.id || `${userId}:${s.counts[userId]}`).catch(() => {}); // 10 SB loan repayment, silent
   const m = milestoneAt(s.counts[userId]);
   ctx.store.save();
   if (m) await postClaim(ctx, userId, m);

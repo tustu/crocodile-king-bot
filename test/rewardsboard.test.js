@@ -28,7 +28,7 @@ const ix = (over = {}) => ({ guild: { channels: { cache: new Map() } }, user: { 
 
 test('/rewards panel registered, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 92); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 94); // 91 + /showcasebumprewards
   const r = cmds.find(c => c.name === 'rewards');
   assert.ok(r && r.options.some(o => o.name === 'panel'));
 });

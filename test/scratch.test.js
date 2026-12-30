@@ -96,6 +96,6 @@ test('xp scratch boost + shop Royal Vault discount', () => {
 });
 test('/scratch registered, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 92); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 94); // 91 + /showcasebumprewards
   assert.ok(cmds.some(c => c.name === 'scratch'));
 });

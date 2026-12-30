@@ -32,6 +32,7 @@ const {
 const xpLib = require('./xp');
 const questCards = require('./questcards');
 const activityCodes = require('./activitycodes');
+const loansLib = require('./loans');
 const panelPost = require('./panelpost');
 
 const ASSET_DIR = path.join(__dirname, '..', 'assets', 'rewards');
@@ -3079,6 +3080,7 @@ async function handleCountingMessage(ctx, message) {
   }
   const firstCount = !u.rolesAnnounced.includes('voodoo-vip');
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
+  loansLib.activityRepay(ctx, message.author.id, 'count', message.id || `${n}:${c.totalCorrect}`).catch(() => {}); // 1 SB loan repayment, silent
   u.countingBucks += c.bucksPerCount;
   await removeOwnX(ctx, message);
   try { await message.react(COUNTING_CHECK); } catch { /* best effort */ }
