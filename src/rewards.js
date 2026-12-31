@@ -2349,9 +2349,10 @@ async function publishShowcases(ctx, guild, channelId) {
 }
 
 /* Owner 2026-12-30: rewards + men's collection + women's collection
- * all in ONE channel - the set rewards channel ONLY (strict
- * config.rewardsChannelId, no fallback anywhere else). Exactly one
- * pinned post each: adopt/edit existing, delete own duplicates. */
+ * all in ONE channel - the rewards channel ONLY. Saved pick first;
+ * if that ID is unknown/deleted, exact-name rewards channel in the
+ * guild (owner 2026-12-31 fix), saved config untouched.
+ * Exactly one pinned post each: adopt/edit, delete own duplicates. */
 function collectionsPayloads() {
   const list = (cards) => cards.map(c => `${rarityById(c.rarity).emoji} **${c.name}** - ${rarityById(c.rarity).name}`).join('\n');
   const rewardsPoster = attach('posters/rewards-and-drops.jpg');
@@ -2379,8 +2380,7 @@ async function ensureRewardsCollections(ctx, guild, onlyKey) {
   collectionsEnsureInFlight = (async () => {
     const state = stateOf(ctx);
     if (!state.showcase) state.showcase = {};
-    const channelId = ctx && ctx.config && ctx.config.rewardsChannelId;
-    if (!channelId) { state.showcase.collectionsError = 'no rewards channel set'; return { complete: false, reason: 'no rewards channel set' }; }
+    let channelId = ctx && ctx.config && ctx.config.rewardsChannelId;
     let g = guild || null;
     if (!g && ctx.client && ctx.client.guilds) {
       const guildId = ctx.config.guildId;
@@ -2389,10 +2389,42 @@ async function ensureRewardsCollections(ctx, guild, onlyKey) {
         g = await ctx.client.guilds.fetch(guildId).catch(() => null);
     }
     if (!g) return { complete: false, reason: 'guild not available' };
-    const { channel, error } = await panelPost.resolveChannel(g, channelId, 'rewards-collections');
+    let channel = null; let error = null;
+    if (channelId) ({ channel, error } = await panelPost.resolveChannel(g, channelId, 'rewards-collections'));
     if (!channel || !channel.messages) {
-      state.showcase.collectionsError = error || 'channel not resolvable'; save(ctx);
-      return { complete: false, reason: state.showcase.collectionsError };
+      /* Owner 2026-12-31 "Fix it then": saved rewards pick is an
+       * unknown/deleted channel. Resolve the actual rewards CHANNEL
+       * by exact normalized name ("rewards" / "🏅rewards") in this
+       * guild, code resolution only - saved config NOT changed.
+       * Never womens-
+       * collection, never bump-rewards, bump pick untouched, saved
+       * panel otherwise untouched. Ambiguous/none: post nowhere. */
+      const unknown = !channelId || /unknown channel|10003/i.test(error || '');
+      if (!unknown) {
+        state.showcase.collectionsError = error || 'channel not resolvable'; save(ctx);
+        return { complete: false, reason: state.showcase.collectionsError };
+      }
+      let all = [];
+      try { if (g.channels && g.channels.cache && typeof g.channels.cache.values === 'function') all = [...g.channels.cache.values()]; } catch { /* fetch below */ }
+      if (!all.length && g.channels && typeof g.channels.fetch === 'function') {
+        try { const fetched = await g.channels.fetch(); if (fetched) all = [...fetched.values()]; } catch { /* evidence below */ }
+      }
+      const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const textish = all.filter(c => c && c.id && c.id !== channelId && typeof c.send === 'function' && c.messages);
+      const matches = textish.filter(c => norm(c.name) === 'rewards');
+      if (matches.length !== 1) {
+        const seen = textish.filter(c => norm(c.name).includes('reward')).map(c => `${c.name} (${c.id})`).join(', ') || 'none';
+        state.showcase.collectionsError = `saved rewards channel ${channelId || 'unset'} unknown; exact rewards channel ${matches.length ? 'ambiguous' : 'not found'}; reward-named channels seen: ${seen}`;
+        save(ctx);
+        return { complete: false, reason: state.showcase.collectionsError };
+      }
+      channel = matches[0];
+      state.showcase.collectionsResolvedFrom = channelId || null;
+      channelId = channel.id;
+      /* Resolution only: saved config/panel values are NOT changed
+       * (owner 2026-12-31 "Don't touch nothing saved at all"). Only
+       * showcase message records in books are written from posting. */
+      console.log(`[rewards-collections] saved rewards channel unknown; resolved #${channel.name} (${channelId}) in code only, saved config untouched`);
     }
     const botId = (g.members && g.members.me && g.members.me.id)
       || (ctx.client && ctx.client.user && ctx.client.user.id) || null;
