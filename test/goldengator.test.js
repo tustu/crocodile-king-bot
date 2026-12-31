@@ -21,7 +21,7 @@ const ctx = () => ({ store: { data: {}, save() {} }, config: { throneChannelId: 
 
 test('/goldengator registered admin, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 93); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 93); // 92 + /loans + /loan
   const c = cmds.find(x => x.name === 'goldengator');
   assert.ok(c); assert.deepEqual(c.options.map(o => o.name), ['panel', 'results']);
 });
@@ -77,31 +77,27 @@ test('panel posts front, flyer, panel once; rerun edits, no dupes', async () => 
   await gg.handleCommand(c, ix);
   assert.equal(sent.length, 3);
 });
-test('auto-post croc-throne set once, scan-dedupe, no edits on rerun', async () => {
+test('auto close announces winners once, ballot closed, duplicate-safe', async () => {
   const msgs = []; const sent = [];
   const channel = { id: 'T', messages: {
-      fetchPinned: async () => new Map(msgs.filter(m => m.pinned).map(m => [m.id, m])),
-      fetch: async () => new Map(msgs.map(m => [m.id, m])) },
+      fetchPinned: async () => new Map(),
+      fetch: async (arg) => arg && typeof arg==='string' ? (msgs.find(m=>m.id===arg)||null) : new Map(msgs.map(m => [m.id, m])) },
     async send(p) { sent.push(p);
-      const msg = { id: `m${sent.length}`, author: { id: 'BOT' }, pinned: false,
+      const msg = { id: `m${sent.length}`, author: { id: 'BOT' }, pinned:false,
         embeds: p.embeds.map(e => ({ title: e.data.title })),
-        async pin() { this.pinned = true; }, async edit() { this.edited = true; },
-        async delete() { this.deleted = true; } };
+        async pin(){}, async edit(np){ this.embeds=np.embeds.map(e=>({title:e.data.title})); this.components=np.components; }, async delete(){} };
       msgs.push(msg); return msg; } };
   const g = { channels: { fetch: async () => channel, cache: new Map([['T', channel]]) } };
-  const c = ctx();
-  c.config.guildId = 'g1';
+  const c = ctx(); c.config.guildId='g1';
   c.client.guilds = { cache: Object.assign(new Map([['g1', g]]), { first: () => g }), fetch: async () => g };
+  c.store.data.goldenGator = { votes:{ 'best-aux':{V1:'1',V2:'1'} }, drafts:{}, posts:{panel:'m0'} };
+  msgs.push({id:'m0',author:{id:'BOT'},embeds:[{title:'Golden Gator Ballot Box'}],async edit(np){this.embeds=np.embeds.map(e=>({title:e.data.title}));this.components=np.components;}});
   const r1 = await gg.autoPost(c);
-  assert.equal(r1.complete, true);
-  assert.deepEqual(r1.posted, ['front', 'flyer', 'panel']);
-  assert.equal(sent.length, 3);
-  assert.match(sent[0].embeds[0].data.title, /Swamp Chronicle/);
-  assert.match(sent[1].embeds[0].data.title, /Golden Gator Awards/);
-  assert.match(sent[2].embeds[0].data.title, /Ballot Box/);
-  assert.equal(msgs[2].pinned, true);
+  assert.equal(r1.complete,true); assert.equal(sent.length,1);
+  assert.match(sent[0].embeds[0].data.title,/Winners/);
+  assert.match(sent[0].embeds[0].data.description,/<@1>.*2 votes/);
+  assert.ok(c.store.data.goldenGator.finished.messageId);
+  assert.match(msgs[0].embeds[0].title,/Closed/); assert.deepEqual(msgs[0].components,[]);
   const r2 = await gg.autoPost(c);
-  assert.equal(r2.complete, true); assert.deepEqual(r2.posted, []);
-  assert.equal(sent.length, 3); // no duplicates, no spam
-  assert.ok(msgs.every(m => !m.edited && !m.deleted));
+  assert.equal(r2.complete,true); assert.equal(sent.length,1);
 });
