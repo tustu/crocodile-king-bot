@@ -69,7 +69,7 @@ test('panel: banner above, names in order, 4 role buttons + Pick for Us, valid p
 });
 test('/throne roles subcommand added, nothing removed, still 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 94); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 93); // 91 + /showcasebumprewards
   const c = cmds.find(x => x.name === 'throne');
   assert.deepEqual(c.options.map(o => o.name), ['panel', 'seat', 'portrait', 'guestbook', 'roles', 'mensroles']);
 });

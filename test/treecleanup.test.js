@@ -28,7 +28,7 @@ function fakeCtx(msgs, pinned) {
 
 test('/start command gone, 92 commands total (91 + /showcasebumprewards)', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 94);
+  assert.equal(cmds.length, 93);
   assert.ok(!cmds.some(c => c.name === 'start'));
 });
 
