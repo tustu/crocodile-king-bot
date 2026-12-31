@@ -289,6 +289,7 @@ function buildCommands() {
       .addStringOption(o => o.setName('id').setDescription('Loan/offer id (from /loan status)'))),
   new SlashCommandBuilder().setName('scratch').setDescription('Your Voodoo Scratch Tickets inventory'),
   new SlashCommandBuilder().setName('bumps').setDescription('Your bump count and next Bump Milestone'),
+  setupPerms(new SlashCommandBuilder().setName('showcasewomens').setDescription("Admin: post + pin the Women's Collection showcase in the rewards channel")),
   setupPerms(new SlashCommandBuilder().setName('showcasebumprewards').setDescription('Admin: post + pin the bump rewards showcase in the rewards channel')),
   new SlashCommandBuilder().setName('sports').setDescription('Bayou Sports: NHL + NFL live scoreboards'),
   new SlashCommandBuilder().setName('nhl').setDescription('Bayou Sports: NHL scores today'),
