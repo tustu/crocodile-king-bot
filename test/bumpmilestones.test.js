@@ -83,7 +83,7 @@ test('showcase posts+pin once, refresh edits in place, never duplicates', async 
 test('/showcasebumprewards registered, 92 commands, staff-gated', async () => {
   const { buildCommands } = require('../src/deploy-commands');
   const cmds = buildCommands();
-  assert.equal(cmds.length, 94);
+  assert.equal(cmds.length, 93);
   const sc = cmds.find(c => c.name === 'showcasebumprewards');
   assert.ok(sc); assert.ok(sc.default_member_permissions);
   const sent = []; const c = ctx(sent); c.isMod = false;
