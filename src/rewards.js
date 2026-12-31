@@ -2374,7 +2374,7 @@ function collectionsPayloads() {
   ];
 }
 let collectionsEnsureInFlight = null;
-async function ensureRewardsCollections(ctx, guild) {
+async function ensureRewardsCollections(ctx, guild, onlyKey) {
   if (collectionsEnsureInFlight) return collectionsEnsureInFlight;
   collectionsEnsureInFlight = (async () => {
     const state = stateOf(ctx);
@@ -2405,7 +2405,7 @@ async function ensureRewardsCollections(ctx, guild) {
     collect(await channel.messages.fetch({ limit: 100 }).catch(() => null));
     const titleOf = (m) => ((m.embeds || [])[0] && ((m.embeds[0].title) || (m.embeds[0].data && m.embeds[0].data.title))) || '';
     const results = {};
-    for (const item of collectionsPayloads()) {
+    for (const item of collectionsPayloads().filter(i => !onlyKey || i.key === onlyKey)) {
       const matches = [...new Map(found.filter(m => titleOf(m).includes(item.title)).map(m => [m.id, m])).values()];
       let msg = matches.find(m => m.id === state.showcase[item.key]) || matches.find(m => m.pinned) || matches[0] || null;
       if (msg) {
@@ -2428,6 +2428,19 @@ async function ensureRewardsCollections(ctx, guild) {
     return { complete: true, channelId, results };
   })().catch(e => ({ complete: false, reason: e && e.message })).finally(() => { collectionsEnsureInFlight = null; });
   return collectionsEnsureInFlight;
+}
+
+async function handleShowcaseWomensCommand(ctx, interaction) {
+  if (!ctx.isMod && !ctx.isAdmin) {
+    await interaction.reply({ content: 'Staff only, that one.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  const res = await ensureRewardsCollections(ctx, interaction.guild, 'womensMessageId');
+  const content = res.complete
+    ? "📌 Women's Collection showcase posted/pinned in the rewards channel — exactly one, updates in place."
+    : `👑 Women's Collection couldn't post: ${res.reason || 'unknown error'}. Nothing was posted anywhere else.`;
+  await interaction.reply({ ephemeral: true, content }).catch(() => {});
+  return true;
 }
 
 function miniGamesEmbed() {
@@ -3436,6 +3449,6 @@ module.exports = {
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   COUNTING_CHECK,
-  handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases, ensureRewardsCollections, collectionsPayloads,
+  handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases, ensureRewardsCollections, collectionsPayloads, handleShowcaseWomensCommand,
   checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase, ensureMiniGamesShowcase,
 };

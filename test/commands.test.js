@@ -34,3 +34,13 @@ test('buildCommands is stable, and the CLI export matches it (dry import)', () =
   assert.deepEqual(buildCommands(), buildCommands());
   assert.deepEqual(commands, buildCommands());
 });
+
+test('pets removed; rewards/mens/womens collections payloads exist', () => {
+  const cmds = buildCommands();
+  assert.equal(cmds.length, 94);
+  assert.ok(!cmds.some(c => c.name === 'pet'));
+  assert.ok(!cmds.find(c => c.name === 'profile').options.some(o => o.name === 'pet'));
+  const rewards = require('../src/rewards');
+  const payloads = rewards.collectionsPayloads();
+  assert.deepEqual(payloads.map(p => p.title), ['THE SWAMP Rewards', "Men's Collection", "Women's Collection"]);
+});

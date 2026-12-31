@@ -1826,6 +1826,9 @@ async function handleInteraction(interaction) {
     else if (cmd === 'bumps') {
       await bumpMilestonesLib.handleCommand(rewardsCtx(), interaction);
     }
+    else if (cmd === 'showcasewomens') {
+      await rewardsLib.handleShowcaseWomensCommand(rewardsCtx({ isMod, isAdmin }), interaction);
+    }
     else if (cmd === 'showcasebumprewards') {
       await bumpMilestonesLib.handleShowcaseCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }

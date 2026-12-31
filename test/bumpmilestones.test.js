@@ -3,7 +3,7 @@ const test = require('node:test'); const assert = require('node:assert');
 const bm = require('../src/bumpmilestones');
 function ctx(sent) {
   const data = { users: {} };
-  return { data, config: { rewardsChannelId: 'rew', kingChannelId: 'throne', rewardRoleIds: { 'vip-access': 'vip1' }, guildId: 'g' },
+  return { data, config: { rewardsChannelId: 'womens', bumpRewardsChannelId: 'rew', kingChannelId: 'throne', rewardRoleIds: { 'vip-access': 'vip1' }, guildId: 'g' },
     store: { data, save() {}, user(id) { return data.users[id] ||= { userId: id, frames: [] }; } },
     bucksBridge: { paid: [], async adjust(rec, amt) { this.paid.push([rec.userId, amt]); } },
     client: { user: { id: 'bot' }, channels: { fetch: async () => ({ send: async p => { sent.push(p); return { id: 'm' + sent.length, pin: async () => {} }; },
@@ -80,14 +80,142 @@ test('showcase posts+pin once, refresh edits in place, never duplicates', async 
   assert.match(edits[0].embeds[0].data.fields[0].value, /<@u9>/);
   assert.deepEqual(edits[0].allowedMentions, { parse: [] });
 });
-test('/showcasebumprewards registered, 92 commands, staff-gated', async () => {
+test('/showcasebumprewards registered, 94 commands, staff-gated', async () => {
   const { buildCommands } = require('../src/deploy-commands');
   const cmds = buildCommands();
-  assert.equal(cmds.length, 93);
+  assert.equal(cmds.length, 94);
   const sc = cmds.find(c => c.name === 'showcasebumprewards');
   assert.ok(sc); assert.ok(sc.default_member_permissions);
   const sent = []; const c = ctx(sent); c.isMod = false;
   const replies = [];
   await bm.handleShowcaseCommand(c, { guild: null, reply: async p => replies.push(p) });
   assert.match(replies[0].content, /Staff only/); assert.equal(sent.length, 0);
+});
+test('panel: 🏅 Bump rewards pick is its own setting, saves without touching other config', () => {
+  const setup = require('../src/setup');
+  const f = setup.fieldByKey('bumpRewardsChannelId');
+  assert.ok(f && f.kind === 'channel' && f.optional);
+  assert.match(f.label, /🏅 Bump rewards channel/);
+  assert.equal(f.page, 'rewards', 'bump pick sits ON the Rewards channels page (Page 7)');
+  assert.equal(setup.blankHomeConfig().bumpRewardsChannelId, null);
+  assert.ok(!setup.missingFields(setup.blankHomeConfig()).some(m => /Bump rewards/.test(m)), 'optional: never nags as missing');
+  const before = setup.mergeHomeConfig(null, { rewardsChannelId: 'rew', countingChannelId: 'cnt', welcomeChannelId: 'wel' });
+  const parsed = setup.parseSetupCustomId('setup:chan:bumpRewardsChannelId');
+  assert.deepEqual(parsed, { type: 'pick', kind: 'channel', key: 'bumpRewardsChannelId' });
+  const after = setup.mergeHomeConfig(before, setup.patchForPick(parsed, 'medal-rewards'));
+  assert.equal(after.bumpRewardsChannelId, 'medal-rewards');
+  assert.equal(after.rewardsChannelId, 'rew', 'existing rewards pick + saved value untouched');
+  assert.equal(after.countingChannelId, 'cnt'); assert.equal(after.welcomeChannelId, 'wel');
+  const view = setup.buildPanel(before, f.page);
+  assert.ok(view.components.length <= 5);
+  const comps = JSON.stringify(view.components.map(r => r.toJSON()));
+  assert.ok(comps.includes('setup:chan:bumpRewardsChannelId') && comps.includes('setup:chan:rewardsChannelId'), 'both picks on Page 7');
+  assert.match(view.embeds[0].data.description, /not set — using 🏅rewards by name/);
+  assert.match(setup.setupSummary(after), /🏅 Bump rewards channel.*<#medal-rewards>/);
+  assert.match(setup.setupSummary(before), /🏅 Bump rewards channel:\*\* `not set — using 🏅rewards by name`/);
+});
+test('resolution: bump pick > 🏅rewards by name, NEVER general rewards channel', async () => {
+  const sent = []; const c = ctx(sent); // rewardsChannelId='womens', bump pick='rew'
+  assert.equal(bm.bumpChannelId(c), 'rew');
+  const fetched = [];
+  const chan = (id, name) => ({ id, name, send: async p => { sent.push([id, p]); return { id: 'm-' + id, pin: async () => {} }; },
+    messages: { fetch: async () => null, fetchPinned: async () => new Map() } });
+  const medal = chan('medal', '🏅rewards'), womens = chan('womens', 'womens-collection');
+  c.client.channels.fetch = async id => { fetched.push(id); return id === 'medal' ? medal : id === 'womens' ? womens : chan(id, id); };
+  c.client.guilds = { cache: new Map([['g', { channels: { cache: new Map([['medal', medal], ['womens', womens]]) } }]]) };
+  c.config.bumpRewardsChannelId = 'medal';
+  assert.equal((await bm.resolveBumpChannel(c, null)).id, 'medal', 'panel pick wins');
+  c.config.bumpRewardsChannelId = null;
+  assert.equal((await bm.resolveBumpChannel(c, null)).id, 'medal', 'no pick: 🏅rewards by name, not womens-collection');
+  assert.ok(!fetched.includes('womens'), 'general rewards channel never even fetched');
+  // claim card also lands only in 🏅rewards
+  for (let i = 1; i <= 10; i++) await bm.recordBump(c, bumpMsg('cb' + i, 'u7'));
+  assert.equal(sent.length, 1); assert.equal(sent[0][0], 'medal');
+  // no pick + no 🏅rewards channel: posts NOWHERE though rewardsChannelId is set
+  c.client.guilds = { cache: new Map([['g', { channels: { cache: new Map([['womens', womens]]) } }]]) };
+  assert.equal(await bm.resolveBumpChannel(c, null), null);
+  const sentBefore = sent.length;
+  for (let i = 1; i <= 10; i++) await bm.recordBump(c, bumpMsg('nb' + i, 'u8'));
+  assert.equal(sent.length, sentBefore, 'claim card posted nowhere');
+  assert.equal((bm.state(c).milestones.u8 || {})[10], undefined, 'unstamped, retries later');
+  const r = await bm.ensureShowcase(c, null, true);
+  assert.equal(r.ok, false); assert.equal(sent.length, sentBefore, 'showcase posted nowhere');
+});
+test('misplaced showcase record abandoned WITHOUT touching womens-collection, reposted once in 🏅rewards', async () => {
+  const sent = []; const c = ctx(sent);
+  c.config.bumpRewardsChannelId = null; // resolve 🏅rewards by name
+  let deleted = 0;
+  const misplaced = { id: 'bad1', pinned: true, author: { id: 'bot' },
+    embeds: [{ title: '🏅 THE SWAMP — Bump Rewards Showcase' }],
+    delete: async () => { deleted++; }, edit: async () => misplaced };
+  const bystander = { id: 'keep1', pinned: true, author: { id: 'someone' },
+    embeds: [{ title: '🏅 THE SWAMP — Bump Rewards Showcase' }],
+    delete: async () => { throw new Error('must never delete'); } };
+  const goodMsg = { id: 'good1', pinned: false, author: { id: 'bot' }, embeds: [],
+    pin: async () => { goodMsg.pinned = true; }, edit: async () => goodMsg };
+  const medal = { id: 'medal', name: '🏅rewards',
+    send: async p => { sent.push(p); return goodMsg; },
+    messages: { fetch: async () => null, fetchPinned: async () => new Map() } };
+  const womens = { id: 'womens', name: 'womens-collection',
+    send: async p => { sent.push(['WOMENS', p]); return bystander; },
+    messages: { fetch: async id => (id === 'bad1' ? misplaced : id === 'keep1' ? bystander : null),
+      fetchPinned: async () => new Map([['bad1', misplaced], ['keep1', bystander]]) } };
+  const fetchedIds = [];
+  c.client.channels.fetch = async id => { fetchedIds.push(id); return id === 'medal' ? medal : id === 'womens' ? womens : null; };
+  c.client.guilds = { cache: new Map([['g', { channels: { cache: new Map([['medal', medal], ['womens', womens]]) } }]]) };
+  bm.state(c).showcase = { channelId: 'womens', messageId: 'bad1' };
+  const r = await bm.ensureShowcase(c, null, true);
+  assert.equal(r.ok, true); assert.equal(r.channelId, 'medal');
+  assert.equal(deleted, 0, 'nothing deleted — womens-collection untouched');
+  assert.ok(!fetchedIds.includes('womens'), 'womens-collection never even fetched');
+  assert.equal(sent.length, 1, 'exactly one showcase posted, in 🏅rewards');
+  assert.deepEqual(bm.state(c).showcase, { channelId: 'medal', messageId: 'good1' });
+});
+test('showcase adoption: existing pin adopted+edited, never duplicated, record repaired', async () => {
+  const sent = []; const c = ctx(sent);
+  const edits = [];
+  const pin = { id: 'pin1', pinned: true, author: { id: 'bot' },
+    embeds: [{ title: '🏅 THE SWAMP — Bump Rewards Showcase' }],
+    pin: async () => {}, edit: async p => { edits.push(p); return pin; } };
+  const other = { id: 'other1', pinned: false, author: { id: 'someone' },
+    embeds: [{ title: '🏅 THE SWAMP — Bump Rewards Showcase' }], edit: async () => other };
+  c.client.channels.fetch = async () => ({ id: 'rew',
+    send: async p => { sent.push(p); return { id: 'new', pin: async () => {} }; },
+    messages: { fetch: async () => { throw new Error('Unknown Message'); },
+      fetchPinned: async () => new Map([['pin1', pin]]) } });
+  // record missing entirely (books wiped): refresh adopts the pin, posts nothing
+  const r1 = await bm.refreshShowcase(c);
+  assert.equal(r1.ok, true); assert.equal(sent.length, 0); assert.equal(edits.length, 1);
+  assert.deepEqual(bm.state(c).showcase, { channelId: 'rew', messageId: 'pin1' });
+  // stale record pointing at a deleted message: scan adopts, still no duplicate
+  bm.state(c).showcase = { channelId: 'rew', messageId: 'gone' };
+  c.client.channels.fetch = async () => ({ id: 'rew',
+    send: async p => { sent.push(p); return { id: 'new', pin: async () => {} }; },
+    messages: { fetch: async arg => (arg && arg.limit ? new Map([['other1', other], ['pin1', pin]]) : null),
+      fetchPinned: async () => new Map() } });
+  const r2 = await bm.ensureShowcase(c, null, true);
+  assert.equal(r2.ok, true); assert.equal(r2.messageId, 'pin1');
+  assert.equal(sent.length, 0, 'no duplicate post'); assert.equal(edits.length, 2);
+});
+test('diagnostics: send 403 and unreachable pick recorded in books, claim unstamp retries', async () => {
+  const sent = []; const c = ctx(sent);
+  const denied = Object.assign(new Error('Missing Access'), { code: 50001 });
+  c.client.channels.fetch = async () => { throw denied; };
+  c.client.guilds = { cache: new Map([['g', { id: 'g', channels: { cache: new Map() } }]]) };
+  const r = await bm.ensureShowcase(c, null, true);
+  assert.equal(r.ok, false); assert.equal(r.stage, 'resolve');
+  assert.equal(bm.state(c).showcaseError.stage, 'resolve');
+  assert.equal(bm.state(c).showcaseError.pick, 'rew');
+  assert.ok(bm.state(c).showcaseError.errors.some(e => e.code === 50001));
+  // channel resolves but send denied: stage=send, code recorded
+  const medal = { id: 'rew', name: '🏅rewards', send: async () => { throw denied; },
+    messages: { fetch: async () => null, fetchPinned: async () => new Map() } };
+  c.client.guilds = { cache: new Map([['g', { id: 'g', channels: { cache: new Map([['rew', medal]]) } }]]) };
+  const r2 = await bm.ensureShowcase(c, null, true);
+  assert.equal(r2.ok, false); assert.equal(r2.stage, 'send');
+  assert.equal(bm.state(c).showcaseError.error.code, 50001);
+  // claim card send denied: unstamped so sweep can retry
+  for (let i = 1; i <= 10; i++) await bm.recordBump(c, bumpMsg('dx' + i, 'u9'));
+  assert.equal((bm.state(c).milestones.u9 || {})[10], undefined);
+  assert.equal(bm.state(c).showcaseError.stage, 'claim-send');
 });

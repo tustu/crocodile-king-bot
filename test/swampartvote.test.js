@@ -49,7 +49,7 @@ const ix = (guild, extra = {}) => ({ guild, user: { id: 'V1' },
 
 test('/swampart registered admin, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 93); // 91 + /showcasebumprewards
+  assert.equal(cmds.length, 94); // 92 + /loans + /loan
   const c = cmds.find(x => x.name === 'swampart');
   assert.ok(c); assert.deepEqual(c.options.map(o => o.name), ['panel', 'results']);
 });
