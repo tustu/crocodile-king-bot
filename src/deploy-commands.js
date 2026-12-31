@@ -13,7 +13,6 @@ const { SHOP_ITEMS, SELLABLE, SELL_PRICES } = require('./shop');
 const { FRAMES } = require('./avatarframe');
 const { BACKGROUNDS } = require('./backgrounds');
 const { MOODS, PROFILE_BACKGROUNDS, LEVEL_FRAMES } = require('./profilecard');
-const { PET_SPECIES, HABITAT_THEMES } = require('./pets');
 const { buildRewardsCommands } = require('./rewards-commands');
 const { SQUARES: QUILT_SQUARES, THREADS: QUILT_THREADS } = require('./quilt');
 
@@ -27,7 +26,7 @@ function buildCommands() {
     .addSubcommand(s => s.setName('show').setDescription('The whole wiring at a glance, plus what is still missing'))
     .addSubcommand(s => s.setName('create').setDescription('The King builds ONLY the missing pieces (roles/channels), defaults + right permissions'))
     .addSubcommand(s => s.setName('reset').setDescription('Clear the stored wiring back to the env seed (member books NOT touched)'))),
-  new SlashCommandBuilder().setName('profile').setDescription('Your swamp profile card: bio, banner, style, pet, showcase, guestbook')
+  new SlashCommandBuilder().setName('profile').setDescription('Your swamp profile card: bio, banner, style, showcase, guestbook')
     .addSubcommand(s => s.setName('view').setDescription('Show a member\'s visual swamp card')
       .addUserOption(o => o.setName('member').setDescription('Whose card (default: you)')))
     .addSubcommand(s => s.setName('bio').setDescription('Write your short bio / status (160 characters max)')
@@ -56,14 +55,6 @@ function buildCommands() {
         .addChoices({ name: 'Achievement title', value: 'achievement' }, { name: 'Title', value: 'title' }, { name: 'Loot item', value: 'loot' }, { name: 'Emoji', value: 'emoji' }, { name: 'Score', value: 'score' }))
       .addStringOption(o => o.setName('value').setDescription('The title, loot name, emoji or score to pin').setMaxLength(40))
       .addIntegerOption(o => o.setName('slot').setDescription('Slot number to remove (1-4)')))
-    .addSubcommand(s => s.setName('pet').setDescription('Your swamp pixel pet - adopt, feed, rename, pick its habitat')
-      .addStringOption(o => o.setName('action').setDescription('What to do').setRequired(true)
-        .addChoices({ name: 'Adopt a pet', value: 'adopt' }, { name: 'Feed your pet', value: 'feed' }, { name: 'Rename your pet', value: 'rename' }, { name: 'Pet habitat strip', value: 'habitat' }, { name: 'Pet info', value: 'info' }))
-      .addStringOption(o => o.setName('species').setDescription('Which critter to adopt')
-        .addChoices(...PET_SPECIES.map(p => ({ name: `${p.emoji} ${p.name}`, value: p.id }))))
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setMaxLength(20))
-      .addStringOption(o => o.setName('habitat').setDescription('Habitat strip theme')
-        .addChoices(...HABITAT_THEMES.map(h => ({ name: h.name, value: h.id })))))
     .addSubcommand(s => s.setName('background').setDescription('Royal card background: clan, seasonal, or shop (Swamp Bucks)')
       .addStringOption(o => o.setName('theme').setDescription('Background').setRequired(true)
         .addChoices(...PROFILE_BACKGROUNDS.map(b => ({ name: `${b.name}${b.price ? ` - ${b.price} Bucks` : ''}`, value: b.id })))))
@@ -85,7 +76,7 @@ function buildCommands() {
       .addStringOption(o => o.setName('action').setDescription('What to do').setRequired(true)
         .addChoices({ name: 'List notes', value: 'list' }, { name: 'Remove a note', value: 'remove' }))
       .addIntegerOption(o => o.setName('note').setDescription('Note number to remove'))),
-  new SlashCommandBuilder().setName('moodpick').setDescription('Pick your swamp mood - sets your card aura and your pet\'s mood')
+  new SlashCommandBuilder().setName('moodpick').setDescription('Pick your swamp mood - sets your card aura')
     .addStringOption(o => o.setName('mood').setDescription('Your mood').setRequired(true)
       .addChoices(...MOODS.map(m => ({ name: `${m.name} - ${m.blurb}`, value: m.id })), { name: 'Clear my mood', value: 'clear' })),
   new SlashCommandBuilder().setName('rank').setDescription('Same card as /profile view - your level, XP and title')
@@ -271,29 +262,6 @@ function buildCommands() {
       .addIntegerOption(o => o.setName('amount').setDescription('Swamp Bucks amount').setRequired(true).setMinValue(1).setMaxValue(1000000))
       .addStringOption(o => o.setName('reason').setDescription('Reason shown in the announcement')))
     .addSubcommand(s => s.setName('list').setDescription('Pending and claimed King gifts'))),
-  new SlashCommandBuilder().setName('pet').setDescription('Your swamp pet: gallery, watch, habits, journal, call, feed, wash, play, sleep, visit')
-    .addSubcommand(s => s.setName('list').setDescription('Gallery of your pets with portrait, name and current activity'))
-    .addSubcommand(s => s.setName('view').setDescription('Your pet profile card: portrait, species, mood, last sighting')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('watch').setDescription('Watch your pet live - looping GIF of what it is doing now')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('habits').setDescription('Habits your pet has shown you - tap one to watch it again')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('journal').setDescription('Dated sightings of your pet')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('call').setDescription('Call your pet and see how it answers')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('feed').setDescription('Feed your pet from its food bowl - watch it eat')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('wash').setDescription('Wash your pet - bubbles, then a water shower')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('play').setDescription('Fetch: your pet races the track for raw meat')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('sleep').setDescription('Your pet curls up in its pet bed to sleep')
-      .addStringOption(o => o.setName('name').setDescription('Your pet\'s name').setAutocomplete(true)))
-    .addSubcommand(s => s.setName('panel').setDescription('Admin: post + pin the pets panel in the set Pets channel'))
-    .addSubcommand(s => s.setName('visit').setDescription('Visit a member\'s pet gallery and watch their pet')
-      .addUserOption(o => o.setName('member').setDescription('Whose pets to visit').setRequired(true))),
   setupPerms(new SlashCommandBuilder().setName('goldengator').setDescription('Admin: Golden Gator Awards ballot + results')
     .addSubcommand(s => s.setName('panel').setDescription('Post front page, flyer + ballot panel in croc-throne'))
     .addSubcommand(s => s.setName('results').setDescription('Private vote tally'))),

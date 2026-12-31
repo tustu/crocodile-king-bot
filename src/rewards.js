@@ -2347,6 +2347,89 @@ async function publishShowcases(ctx, guild, channelId) {
   save(ctx);
   return { ok: true };
 }
+
+/* Owner 2026-12-30: rewards + men's collection + women's collection
+ * all in ONE channel - the set rewards channel ONLY (strict
+ * config.rewardsChannelId, no fallback anywhere else). Exactly one
+ * pinned post each: adopt/edit existing, delete own duplicates. */
+function collectionsPayloads() {
+  const list = (cards) => cards.map(c => `${rarityById(c.rarity).emoji} **${c.name}** - ${rarityById(c.rarity).name}`).join('\n');
+  const rewardsPoster = attach('posters/rewards-and-drops.jpg');
+  const rewardsEmbed = embed('🎟️ THE SWAMP Rewards',
+    REWARD_ITEMS.map(i => `• **${i.name}**`).join('\n') +
+    '\n\nWin these from drops, mystery boxes, the booster vault and events. Redeem with /reward redeem.');
+  if (rewardsPoster) rewardsEmbed.setImage('attachment://rewards-and-drops.jpg');
+  const mensPoster = attach(COLLECTIONS.king.poster);
+  const mensEmbed = embed("🤴 Men's Collection",
+    ['king', 'mendoll', 'relic'].map(k => `**${COLLECTIONS[k].emoji} ${COLLECTIONS[k].title}**\n${list(COLLECTIONS[k].cards)}`).join('\n\n'));
+  if (mensPoster) mensEmbed.setImage(`attachment://${path.basename(COLLECTIONS.king.poster)}`);
+  const womensPoster = attach(COLLECTIONS.queen.poster);
+  const womensEmbed = embed("👑 Women's Collection",
+    ['queen', 'doll'].map(k => `**${COLLECTIONS[k].emoji} ${COLLECTIONS[k].title}**\n${list(COLLECTIONS[k].cards)}`).join('\n\n'));
+  if (womensPoster) womensEmbed.setImage(`attachment://${path.basename(COLLECTIONS.queen.poster)}`);
+  return [
+    { key: 'rewardsMessageId', title: 'THE SWAMP Rewards', payload: { embeds: [rewardsEmbed], files: rewardsPoster ? [rewardsPoster] : [], components: collectionButtons() } },
+    { key: 'mensMessageId', title: "Men's Collection", payload: { embeds: [mensEmbed], files: mensPoster ? [mensPoster] : [], components: collectionButtons() } },
+    { key: 'womensMessageId', title: "Women's Collection", payload: { embeds: [womensEmbed], files: womensPoster ? [womensPoster] : [], components: collectionButtons() } },
+  ];
+}
+let collectionsEnsureInFlight = null;
+async function ensureRewardsCollections(ctx, guild) {
+  if (collectionsEnsureInFlight) return collectionsEnsureInFlight;
+  collectionsEnsureInFlight = (async () => {
+    const state = stateOf(ctx);
+    if (!state.showcase) state.showcase = {};
+    const channelId = ctx && ctx.config && ctx.config.rewardsChannelId;
+    if (!channelId) { state.showcase.collectionsError = 'no rewards channel set'; return { complete: false, reason: 'no rewards channel set' }; }
+    let g = guild || null;
+    if (!g && ctx.client && ctx.client.guilds) {
+      const guildId = ctx.config.guildId;
+      if (guildId && ctx.client.guilds.cache) g = ctx.client.guilds.cache.get(guildId) || null;
+      if (!g && guildId && typeof ctx.client.guilds.fetch === 'function')
+        g = await ctx.client.guilds.fetch(guildId).catch(() => null);
+    }
+    if (!g) return { complete: false, reason: 'guild not available' };
+    const { channel, error } = await panelPost.resolveChannel(g, channelId, 'rewards-collections');
+    if (!channel || !channel.messages) {
+      state.showcase.collectionsError = error || 'channel not resolvable'; save(ctx);
+      return { complete: false, reason: state.showcase.collectionsError };
+    }
+    const botId = (g.members && g.members.me && g.members.me.id)
+      || (ctx.client && ctx.client.user && ctx.client.user.id) || null;
+    const found = [];
+    const collect = (coll) => { if (!coll) return;
+      const vals = typeof coll.values === 'function' ? coll.values() : coll;
+      for (const m of vals) if (m && m.author && botId && m.author.id === botId) found.push(m); };
+    if (typeof channel.messages.fetchPinned === 'function')
+      collect(await channel.messages.fetchPinned().catch(() => null));
+    collect(await channel.messages.fetch({ limit: 100 }).catch(() => null));
+    const titleOf = (m) => ((m.embeds || [])[0] && ((m.embeds[0].title) || (m.embeds[0].data && m.embeds[0].data.title))) || '';
+    const results = {};
+    for (const item of collectionsPayloads()) {
+      const matches = [...new Map(found.filter(m => titleOf(m).includes(item.title)).map(m => [m.id, m])).values()];
+      let msg = matches.find(m => m.id === state.showcase[item.key]) || matches.find(m => m.pinned) || matches[0] || null;
+      if (msg) {
+        const r = await panelPost.editPanel(msg, item.payload, 'rewards-collections');
+        if (!r.msg) { state.showcase.collectionsError = r.error || 'edit failed'; save(ctx); return { complete: false, reason: state.showcase.collectionsError, results }; }
+        msg = r.msg;
+        for (const dup of matches) if (dup.id !== msg.id) { try { await dup.delete(); } catch { /* own duplicate only */ } }
+      } else {
+        const posted = await panelPost.postPanel(g, channelId, item.payload, 'rewards-collections');
+        if (!posted.msg) { state.showcase.collectionsError = posted.error || 'post failed'; save(ctx); return { complete: false, reason: state.showcase.collectionsError, results }; }
+        msg = posted.msg;
+      }
+      if (!msg.pinned) { try { await msg.pin(); } catch { /* pin permission is staff's call */ } }
+      state.showcase[item.key] = msg.id; results[item.key] = msg.id;
+    }
+    state.showcase.collectionsChannelId = channelId;
+    state.showcase.collectionsError = null;
+    save(ctx);
+    console.log(`[rewards-collections] posted in ${channelId}: ${JSON.stringify(results)}`);
+    return { complete: true, channelId, results };
+  })().catch(e => ({ complete: false, reason: e && e.message })).finally(() => { collectionsEnsureInFlight = null; });
+  return collectionsEnsureInFlight;
+}
+
 function miniGamesEmbed() {
   return embed('🎮 THE SWAMP Mini Games',
     '🌿 **THE SWAMP: HIGH LIFE** - grow, harvest, run the dispensary.\nPlay it: **/highlifeplay**\n\n' +
@@ -3353,6 +3436,6 @@ module.exports = {
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
   handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
   COUNTING_CHECK,
-  handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases,
+  handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases, ensureRewardsCollections, collectionsPayloads,
   checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase, ensureMiniGamesShowcase,
 };

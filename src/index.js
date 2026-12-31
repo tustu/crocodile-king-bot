@@ -29,7 +29,6 @@ const avatarLib = require('./avatarframe');
 const backgroundsLib = require('./backgrounds');
 const storefrontLib = require('./storefront');
 const profileLib = require('./profilecard');
-const petsLib = require('./pets');
 const bucksMod = require('./bucksbridge');
 const bucksBridge = bucksMod.bridge; // Swamp Bucks Bridge (off unless SWAMP_BUCKS_API_BASE + SWAMP_BUCKS_SECRET are set)
 const bingoMod = require('./swampbingo'); // Swamp Bingo link (role + win webhook + /swampbingo)
@@ -53,7 +52,6 @@ const organGiftLib = require('./organgift'); // pending Swamp Organ gifts by use
 const rolePickerLib = require('./rolepicker'); // Croc Throne role picker + Pick for Us colours
 const announcesLib = require('./announces'); // persisted scheduled-announce dedupe (survives deploy/import)
 const remindersLib = require('./reminders'); // reminder DMs STOPPED 2026-12-27; only ✅ Done claim on old DMs
-const petCommandsLib = require('./petcommands'); // /pet list/view/watch/habits/journal/call/visit, ephemeral only
 const treeCleanupLib = require('./treecleanup'); // one-time Christmas Tree removal cleanup, Swamp Art only
 const swampRolesLib = require('./swamproles'); // /setswamproles panels, king channel only
 const goldenGatorLib = require('./goldengator'); // Golden Gator Awards ballot, croc-throne only
@@ -116,6 +114,13 @@ function runBumpAuto() {
   return bumpMilestonesLib.autoPost(rewardsCtx())
     .then(r => { if (r && r.complete) bumpAutoDone = true; return r; })
     .catch(e => console.warn('[bump-milestones] flyer failed:', e.message));
+}
+let collectionsAutoDone = false;
+function runCollectionsAuto() {
+  if (collectionsAutoDone) return Promise.resolve();
+  return rewardsLib.ensureRewardsCollections(rewardsCtx())
+    .then(r => { if (r && r.complete) collectionsAutoDone = true; return r; })
+    .catch(e => console.warn('[rewards-collections] failed:', e.message));
 }
 let scratchAutoDone = false;
 function runScratchAuto() {
@@ -186,7 +191,7 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[swamp-art-challenge] failed:', e.message));
       swampArtVoteLib.closeSweep(rewardsCtx())
         .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
-      runGoldenGatorAuto();
+      runGoldenGatorAuto(); runCollectionsAuto();
       runSwampArtAuto();
       runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {});
       bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message));
@@ -617,7 +622,7 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,      // privileged: Server Members
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,    // privileged: Message Content
-    GatewayIntentBits.GuildPresences,    // privileged: Presence (portal: ON) - profile mood aura + pet sleep state
+    GatewayIntentBits.GuildPresences,    // privileged: Presence (portal: ON) - profile mood aura
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildMessageReactions,
   ],
@@ -709,13 +714,13 @@ client.once(Events.ClientReady, async (c) => {
   swampArtVoteLib.closeSweep(rewardsCtx())
     .catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message));
   setInterval(() => { swampArtVoteLib.closeSweep(rewardsCtx()).catch(e => console.warn('[swamp-art-vote] close sweep failed:', e.message)); }, 60 * 1000);
-  runGoldenGatorAuto();
+  runGoldenGatorAuto(); runCollectionsAuto();
   runSwampArtAuto();
   runBumpAuto();
   runScratchAuto();
   bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message));
   setInterval(() => { bayouSportsLib.sweep(rewardsCtx()).catch(e => console.warn('[bayou-sports] sweep failed:', e.message)); }, 60 * 1000);
-  setInterval(() => { runGoldenGatorAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
+  setInterval(() => { runGoldenGatorAuto(); runCollectionsAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   }, 60 * 1000);
@@ -857,8 +862,6 @@ client.on(Events.MessageCreate, async (message) => {
   // Counting channel: extra Swamp Bucks + Voodoo VIP, silent ✅ only.
   // A count is not chat XP and never triggers a bot message per count.
   if (await rewardsLib.handleCountingMessage(rewardsCtx(), message)) { store.save(); return; }
-  // Pet levels up as its owner chats (+1 XP per message while a pet exists)
-  if (rec.profile && rec.profile.pet) rec.profile.pet.xp = (rec.profile.pet.xp || 0) + 1;
   const quest = resetQuestIfNewDay(rec);
   rec.questProgress.messages++;
   bumpSideQuest(rec, 'messages');
@@ -1077,14 +1080,6 @@ async function handleProfileButton(interaction, parsed) {
     } else if (parsed.field === 'title') {
       ownerRec.activeTitle = value === 'none' ? null : value;
       msg = value === 'none' ? '✨ Title cleared.' : `✨ Title equipped: **${value}**.`;
-    } else if (parsed.field === 'pet-equip') {
-      if (value === 'none') { p.pet = null; msg = '🐾 Pet unequipped.'; }
-      else {
-        const sp = petsLib.speciesById(value);
-        if (!sp) return reply('🐾 Unknown critter.');
-        if (!p.pet || p.pet.species !== value) p.pet = { species: sp.id, name: sp.name, xp: (p.pet && p.pet.xp) || 0, fedAt: 0, adoptedAt: Date.now() };
-        msg = `🐾 **${p.pet.name}** the ${sp.name} rides beside you on the card.`;
-      }
     } else if (parsed.field === 'showcase') {
       // value = featured collectible name, toggles trophy shelf
       const i = p.featured.indexOf(value);
@@ -1118,11 +1113,6 @@ async function handleProfileButton(interaction, parsed) {
       const st = rewardsLib.collectionStats(u);
       const shelf = p.featured.length ? `\n🏆 Trophy shelf: ${p.featured.join(', ')}` : '';
       return reply(`💎 **Collection** ${st.total}/${st.totalPossible} (${st.percent}%)\n👑 Queens ${st.queens}/13 • 🪡 Dolls ${st.dolls}/13 • ♟️ Kings ${st.kings}/13 • 🧸 Men's dolls ${st.mendolls}/8\n🏺 Relics ${st.relics}/9 • 🎟️ Stickers ${st.stickers}/37 • ⚔️ Clan ${st.clan}/9 • 🎁 Boxes ${st.boxes}${shelf}\nUse /carousel to flip through them.`);
-    }
-    case 'pets': {
-      if (!p.pet) return reply(isOwner ? '🐊 No pet equipped - Page 2 ▶ 🐾 Pet Equip picks your critter.' : '🐊 No pet equipped on this card.');
-      const sp = petsLib.speciesById(p.pet.species);
-      return reply(`🐊 **${p.pet.name}** the ${sp ? sp.name : ''} - Level ${petsLib.petLevel(p.pet)} (${p.pet.xp || 0} XP)\n"${petsLib.petSpeech(p.pet)}"`);
     }
     case 'guestbook': {
       const rows = [];
@@ -1160,7 +1150,7 @@ async function handleProfileButton(interaction, parsed) {
     case 'inventory':
       return reply(`🔑 **Inventory**\n🎒 ${lootLib.inventoryCount(ownerRec)} loot item(s)${lootLib.inventoryCount(ownerRec) ? `: ${Object.entries(ownerRec.inventory || {}).filter(([, n]) => n > 0).map(([k, n]) => `${k} x${n}`).join(', ')}` : ''}\n🎁 Prize keys: /prize shows yours privately.`);
     case 'customize':
-      return reply('🎨 **Customize** - every option is a button on Page 2/3 of your card: background, frame, showcase, bio, title, pet, shop, signature, animated, bond, seasonal, holographic, privacy, mood, layout, color, save & post.');
+      return reply('🎨 **Customize** - every option is a button on Page 2/3 of your card: background, frame, showcase, bio, title, shop, signature, animated, bond, seasonal, holographic, privacy, mood, layout, color, save & post.');
     case 'background': case 'shop': case 'seasonal': {
       const opts = profileLib.PROFILE_BACKGROUNDS
         .filter(b => action === 'background' ? true : action === 'shop' ? b.kind === 'shop' : b.kind !== 'shop')
@@ -1197,11 +1187,6 @@ async function handleProfileButton(interaction, parsed) {
       const titles = titlesLib.ownedTitles(ownerRec);
       const opts = [{ label: 'No title', value: 'none' }].concat(titles.slice(0, 24).map(t => ({ label: t.slice(0, 100), value: t, default: ownerRec.activeTitle === t })));
       return reply('✨ **Equip Title**:', [pfSelect('title', ownerId, '✨ Pick a title', opts)]);
-    }
-    case 'pet-equip': {
-      const opts = petsLib.PET_SPECIES.map(sp => ({ label: `${sp.emoji} ${sp.name}`, value: sp.id, description: sp.blurb.slice(0, 100), default: !!(p.pet && p.pet.species === sp.id) }))
-        .concat([{ label: 'No pet', value: 'none' }]);
-      return reply('🐾 **Pet Equip** - your critter rides beside you on the card:', [pfSelect('pet-equip', ownerId, '🐾 Pick your pet', opts)]);
     }
     case 'animated': {
       p.animated = p.animated === false;
@@ -1677,15 +1662,7 @@ async function handleInteraction(interaction) {
       return;
     }
   }
-  if ((interaction.isButton() || interaction.isStringSelectMenu() || (interaction.isUserSelectMenu && interaction.isUserSelectMenu())) && (interaction.customId || '').startsWith('petcmd:')) {
-    try { await petCommandsLib.handlePetComponent(rewardsCtx({ ensureProfile: profileLib.ensureProfile }), interaction); }
-    catch (e) { console.error('[pet] component error:', e); if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: 'Your pet darted into the reeds - try again.', ephemeral: true }).catch(() => {}); }
-    return;
-  }
   if (interaction.isAutocomplete && interaction.isAutocomplete()) {
-    if (interaction.commandName === 'pet') {
-      try { await petCommandsLib.handlePetAutocomplete({ store, ensureProfile: profileLib.ensureProfile }, interaction); } catch { /* autocomplete is best-effort */ }
-    }
     return;
   }
   if (interaction.isButton() && (interaction.customId || '').startsWith('reminder:claim:')) {
@@ -1837,10 +1814,7 @@ async function handleInteraction(interaction) {
   const cmd = interaction.commandName;
 
   try {
-    if (cmd === 'pet') {
-      await petCommandsLib.handlePetCommand(rewardsCtx({ isMod, isAdmin, ensureProfile: profileLib.ensureProfile }), interaction);
-    }
-    else if (cmd === 'setswamproles') {
+    if (cmd === 'setswamproles') {
       await swampRolesLib.handleSetSwampRolesCommand(rewardsCtx({ isMod, isAdmin }), interaction);
     }
     else if (cmd === 'goldengator') {
@@ -1924,14 +1898,14 @@ async function handleInteraction(interaction) {
       if (pick === 'clear') {
         p.mood = null;
         store.save();
-        await interaction.reply({ content: '🌫️ Mood cleared - your aura follows your live status again, and your pet goes back to its own moods.', ephemeral: true });
+        await interaction.reply({ content: '🌫️ Mood cleared - your aura follows your live status again, ', ephemeral: true });
         return;
       }
       const mood = profileLib.moodById(pick);
       if (!mood) { await interaction.reply({ content: 'That mood is not in the swamp. Pick one from the list.', ephemeral: true }); return; }
       p.mood = mood.id;
       store.save();
-      await interaction.reply({ content: `🎭 Mood set: **${mood.name}** - ${mood.blurb}\nYour card's aura glows ${mood.name.toLowerCase()} now, and your pet wears the matching mood. /profile view to see it.`, ephemeral: true });
+      await interaction.reply({ content: `🎭 Mood set: **${mood.name}** - ${mood.blurb}\nYour card's aura glows ${mood.name.toLowerCase()} now. /profile view to see it.`, ephemeral: true });
     }
 
     else if (cmd === 'profile') {
@@ -2036,48 +2010,6 @@ async function handleInteraction(interaction) {
           if (!r.ok) { await interaction.reply({ content: `📌 ${r.reason}`, ephemeral: true }); return; }
           store.save();
           await interaction.reply({ content: `📌 Unpinned: **${r.removed.value}**. Slot ${slot} is free again.`, ephemeral: true });
-        }
-      } else if (sub === 'pet') {
-        const action = interaction.options.getString('action');
-        if (action === 'adopt') {
-          if (p.pet) {
-            await interaction.reply({ content: `🐾 You already have **${p.pet.name || petsLib.speciesById(p.pet.species).name}**. One critter per swamp member - feed it, name it, love it.`, ephemeral: true });
-            return;
-          }
-          const speciesId = interaction.options.getString('species');
-          const species = petsLib.speciesById(speciesId);
-          if (!species) { await interaction.reply({ content: '🐾 Pick a critter from the list: Gator Pup, Firefly or Swamp Frog.', ephemeral: true }); return; }
-          const name = (interaction.options.getString('name') || species.name).trim().slice(0, 20);
-          p.pet = { species: species.id, name, xp: 0, fedAt: 0, adoptedAt: Date.now() };
-          store.save();
-          await interaction.reply({ content: `🐾 **${name}** the ${species.name} hops onto your card! ${species.blurb}\nIt levels up as you chat. Feed it with /profile pet feed, and /profile view to see it in the corner.`, ephemeral: true });
-        } else if (action === 'feed') {
-          if (!p.pet) { await interaction.reply({ content: '🐾 No pet to feed - /profile pet adopt first.', ephemeral: true }); return; }
-          p.pet.fedAt = Date.now();
-          store.save();
-          await interaction.reply({ content: `🍖 You feed **${p.pet.name}**. It munches happily for the next half hour - catch it mid-snack on your card.`, ephemeral: true });
-        } else if (action === 'rename') {
-          if (!p.pet) { await interaction.reply({ content: '🐾 No pet to rename - /profile pet adopt first.', ephemeral: true }); return; }
-          const name = (interaction.options.getString('name') || '').trim().slice(0, 20);
-          if (!name) { await interaction.reply({ content: '🐾 Give your pet a name (up to 20 characters).', ephemeral: true }); return; }
-          p.pet.name = name;
-          store.save();
-          await interaction.reply({ content: `🐾 Your pet answers to **${name}** now.`, ephemeral: true });
-        } else if (action === 'habitat') {
-          const theme = interaction.options.getString('habitat');
-          const def = petsLib.habitatById(theme);
-          if (!theme || !petsLib.HABITAT_THEMES.some(h => h.id === theme)) {
-            await interaction.reply({ content: `🌿 Pick a habitat from the list: ${petsLib.HABITAT_THEMES.map(h => h.name).join(', ')}.`, ephemeral: true });
-            return;
-          }
-          p.habitat = def.id;
-          store.save();
-          await interaction.reply({ content: `🌿 Habitat strip set: **${def.name}** - ${def.blurb}`, ephemeral: true });
-        } else {
-          if (!p.pet) { await interaction.reply({ content: '🐾 No pet yet - /profile pet adopt picks your critter.', ephemeral: true }); return; }
-          const species = petsLib.speciesById(p.pet.species);
-          const lvl = petsLib.petLevel(p.pet);
-          await interaction.reply({ content: `🐾 **${p.pet.name}** the ${species.name} - Level ${lvl} (${p.pet.xp} XP, next at ${petsLib.petXpForNextLevel(p.pet)})\n"${petsLib.petSpeech(p.pet)}"\nHabitat: ${petsLib.habitatById(p.habitat).name}. It levels up as you chat.`, ephemeral: true });
         }
       } else if (sub === 'background') {
         const bgBefore = rec.swampBucks || 0;

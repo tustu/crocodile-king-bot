@@ -26,7 +26,6 @@ const lootLib = require('./loot');
 const titlesLib = require('./titles');
 const avatarLib = require('./avatarframe');
 const backgroundsLib = require('./backgrounds');
-const petsLib = require('./pets');
 const { ladderTitleFor } = require('./config');
 
 const CARD_W = 1200;
@@ -163,15 +162,6 @@ function auraColor(profile, presenceStatus) {
   return { color: 0x2e7d32, css: '#2e7d32', label: 'swamp', source: 'default' };
 }
 
-/** Pet mood resolution: a recent feeding wins; else the owner's picked
- *  mood maps to a sprite; else the derived state (offline/streak/happy). */
-function resolvePetMood(pet, profile, ctx = {}) {
-  const now = ctx.now || Date.now();
-  if (pet && pet.fedAt && now - pet.fedAt < petsLib.EATING_WINDOW_MS) return 'eating';
-  const mood = moodById(profile && profile.mood);
-  if (mood) return mood.pet;
-  return petsLib.petMood(pet, ctx);
-}
 
 /* ---------------- time of day ---------------- */
 function timeOfDay(date = new Date(), timeZone = 'America/Halifax') {
@@ -300,7 +290,7 @@ function parseCustomId(customId) {
   if (parts[1] === 'wall' && ['note', 'list', 'submit'].includes(parts[2])) {
     return { kind: 'wall', action: parts[2], ownerId: parts[3] };
   }
-  if (parts[1] === 'layout' && ['preset', 'pet', 'bio', 'badges'].includes(parts[2])) {
+  if (parts[1] === 'layout' && ['preset', 'bio', 'badges'].includes(parts[2])) {
     return { kind: 'layout', field: parts[2], ownerId: parts[3] };
   }
   if (parts[1] === 'save' && parts[2] === 'post') {
@@ -341,11 +331,6 @@ function buildLayoutControls(ownerId, layout) {
       label: pr.name, value: pr.id, description: pr.blurb.slice(0, 100),
       default: preset === pr.id,
     }))),
-    row('pet', '🐾 Pet corner', [
-      { label: 'Pet: bottom-right', value: 'bottom-right', default: layout.petCorner === 'bottom-right' },
-      { label: 'Pet: bottom-left', value: 'bottom-left', default: layout.petCorner === 'bottom-left' },
-      { label: 'Pet: top-right', value: 'top-right', default: layout.petCorner === 'top-right' },
-    ]),
     row('bio', '✍️ Bio position', [
       { label: 'Bio: under your name', value: 'top', default: layout.bioPos === 'top' },
       { label: 'Bio: along the bottom', value: 'bottom', default: layout.bioPos === 'bottom' },
@@ -519,7 +504,6 @@ const PROFILE_BUTTONS = [
   // page 1 - everyone
   { action: 'achievements', label: '🏆 Achievements', page: 1 },
   { action: 'collection', label: '💎 Collection', page: 1 },
-  { action: 'pets', label: '🐊 Pets', page: 1 },
   { action: 'guestbook', label: '📖 Guestbook', page: 1 },
   { action: 'gift', label: '🎁 Send Gift', page: 1 },
   { action: 'rep', label: '⭐ Give Rep', page: 1 },
@@ -534,7 +518,6 @@ const PROFILE_BUTTONS = [
   { action: 'showcase', label: '📌 Edit Showcase', page: 2, owner: true },
   { action: 'bio', label: '✍️ Edit Bio', page: 2, owner: true },
   { action: 'title', label: '✨ Equip Title', page: 2, owner: true },
-  { action: 'pet-equip', label: '🐾 Pet Equip', page: 2, owner: true },
   { action: 'shop', label: '🛒 Background Shop', page: 2, owner: true },
   { action: 'signature', label: '🖋️ Signature', page: 2, owner: true },
   { action: 'animated', label: '🎞️ Animated On/Off', page: 2, owner: true },
@@ -702,14 +685,11 @@ async function loadCardImages(ctx, rec, profile) {
     || null;
   const avatarSrc = ctx.user.displayAvatarURL ? ctx.user.displayAvatarURL({ extension: 'png', size: 256 }) : null;
   const frame = avatarLib.equippedFrame(rec);
-  const pet = profile.pet;
-  const petMood = pet ? resolvePetMood(pet, profile, { ownerStatus: ctx.presence, streak: rec.streak || 0, now: Date.now() }) : null;
-  const petSrc = pet && petsLib.speciesById(pet.species) ? petsLib.petSpritePath(pet.species, petMood) : null;
-  const [bannerImg, avatarImg, frameImg, petImg] = await Promise.all([
+  const [bannerImg, avatarImg, frameImg] = await Promise.all([
     safeLoad(loadImage, bannerSrc), safeLoad(loadImage, avatarSrc),
-    safeLoad(loadImage, frame ? avatarLib.framePath(frame.id) : null), safeLoad(loadImage, petSrc),
+    safeLoad(loadImage, frame ? avatarLib.framePath(frame.id) : null),
   ]);
-  return { bannerImg, avatarImg, frameImg, frame, petImg, petMood };
+  return { bannerImg, avatarImg, frameImg, frame };
 }
 function drawCardFrame(c, W, H, ctx, imgs, phase) {
   const { user, rec } = ctx;
@@ -838,12 +818,6 @@ function drawCardFrame(c, W, H, ctx, imgs, phase) {
       c.textAlign = 'left';
     });
   }
-  // equipped pet beside member - only if pet
-  if (profile.pet && imgs.petImg) {
-    c.drawImage(imgs.petImg, 800, 330, 104, 104);
-    c.font = 'bold 21px sans-serif'; c.fillStyle = '#fff8e7';
-    c.fillText(`${(profile.pet.name || 'Pet').slice(0, 16)} Lv ${petsLib.petLevel(profile.pet)}`, 800, 458 - (profile.featured.length ? 118 : 0));
-  }
   // bottom stats bar
   const sy = 545;
   roundRectPath(c, 42, sy, w - 84, 96, 16);
@@ -925,7 +899,7 @@ async function buildProfileReply(ctx) {
 module.exports = {
   CARD_W, CARD_H, BIO_MAX, MOOD_MAX, WALL_MAX, WALL_NOTE_MAX, SHOWCASE_MAX,
   blankProfile, ensureProfile, canView,
-  MOODS, moodById, auraColor, resolvePetMood,
+  MOODS, moodById, auraColor,
   timeOfDay, TIME_LABELS, validTimezone, localTimeString,
   RARITIES, rarityFor,
   validateBannerUrl,
