@@ -157,7 +157,7 @@ async function autoPost(ctx) {
   const run = (async () => {
     const guild = await resolveGuild(ctx);
     if (!guild) return { complete: false, posted: [] };
-    const r = await ensurePosts(ctx, guild, 'auto');
+    const r = await closeAwards(ctx, guild);
     if (r.posted && r.posted.length)
       console.log(`[golden-gator] auto-posted ${r.posted.join(', ')} in croc-throne`);
     return r;
@@ -213,6 +213,7 @@ async function showVote(ctx, interaction, note, query) {
 async function handleComponent(ctx, interaction) {
   const id = String(interaction.customId || '');
   const s = state(ctx);
+  if (s.finished) return interaction.reply({ content:'🏆 Golden Gator voting is closed — winners are announced in croc-throne. Done for the year! 🐊', ephemeral:true });
   if (id.startsWith('gg:group:')) {
     const group = id.split(':')[2];
     if (!GROUPS[group]) return;
@@ -266,6 +267,59 @@ async function handleComponent(ctx, interaction) {
   }
 }
 
+function winners(ctx) {
+  const s = state(ctx); const out = [];
+  for (const c of CATEGORIES) {
+    const tally = {};
+    for (const cand of Object.values(s.votes[c.id] || {})) tally[cand] = (tally[cand] || 0) + 1;
+    const sorted = Object.entries(tally).sort((a,b)=>b[1]-a[1]);
+    const top = sorted.length ? sorted[0][1] : 0;
+    out.push({ category:c.id, name:c.name, plaque:c.plaque, votes:Object.keys(s.votes[c.id]||{}).length,
+      winners: sorted.filter(([,n])=>n===top).map(([id,n])=>({id,votes:n})) });
+  }
+  return out;
+}
+async function closeAwards(ctx, guild) {
+  const s = state(ctx);
+  if (s.finished && s.finished.messageId) return { complete:true, already:true };
+  const channel = await resolveChannel(ctx, guild);
+  if (!channel) return { complete:false };
+  const results = winners(ctx);
+  // duplicate-safe: adopt existing announcement if present
+  const botId = ctx.client && ctx.client.user && ctx.client.user.id;
+  let existing = null;
+  if (channel.messages && channel.messages.fetch) {
+    const msgs = await channel.messages.fetch({ limit:100 }).catch(()=>null);
+    if (msgs) for (const m of (typeof msgs.values==='function'?msgs.values():msgs))
+      if (m.author && m.author.id===botId && (m.embeds||[]).some(e=>e&&typeof e.title==='string'&&e.title.includes('Golden Gator Awards — Winners'))) existing=m;
+  }
+  let msg = existing;
+  if (!msg) {
+    const lines = results.map(r=> r.winners.length
+      ? `🏆 **${r.name}** — ${r.winners.map(w=>`<@${w.id}>`).join(', ')} (${r.winners[0].votes} vote${r.winners[0].votes===1?'':'s'})`
+      : `🏆 **${r.name}** — no votes cast`);
+    const embeds=[new EmbedBuilder().setColor(GOLD).setTitle('🏆 Golden Gator Awards — Winners')
+      .setDescription(lines.join('\n')+'\n\nVoting is now closed. That\'s the Golden Gator Awards done for the year — congratulations to the winners! 🐊')
+      .setFooter({text:'THE SWAMP 18+ • Golden Gator Awards'})];
+    const files=[];
+    for (const r of results) if (r.winners.length) {
+      embeds.push(new EmbedBuilder().setColor(GOLD).setTitle(`🏆 ${r.name}`).setImage(`attachment://${r.plaque}`));
+      files.push(new AttachmentBuilder(asset(r.plaque),{name:r.plaque}));
+    }
+    msg = await channel.send({ embeds, files });
+  }
+  // close ballot panel: edit to closed, no buttons
+  if (s.posts && s.posts.panel && channel.messages && channel.messages.fetch) {
+    const panel = await channel.messages.fetch(s.posts.panel).catch(()=>null);
+    if (panel) await panel.edit({ embeds:[new EmbedBuilder().setColor(GOLD)
+      .setTitle('🗳️ Golden Gator Ballot Box — Closed')
+      .setDescription('Voting is closed and the winners have been announced. The Golden Gator Awards are done for the year. 🐊')
+      .setFooter({text:'THE SWAMP 18+ • Golden Gator Awards'})], components:[], files:[] }).catch(()=>{});
+  }
+  s.finished = { at:new Date().toISOString(), channelId:channel.id, messageId:msg.id, results };
+  ctx.store.save();
+  return { complete:true, messageId:msg.id, results };
+}
 function resultsText(ctx) {
   const s = state(ctx);
   const lines = ['🏆 **Golden Gator Awards — results**'];
@@ -288,4 +342,4 @@ async function handleCommand(ctx, interaction) {
 }
 module.exports = { CATEGORIES, GROUPS, inGroup, filterMembers, groupMembers,
   frontPayload, flyerPayload, panelPayload, votePayload, resultsText,
-  handleCommand, handleComponent, postPanel, ensurePosts, autoPost };
+  handleCommand, handleComponent, postPanel, ensurePosts, autoPost, winners, closeAwards };
