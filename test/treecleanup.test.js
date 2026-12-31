@@ -26,9 +26,9 @@ function fakeCtx(msgs, pinned) {
   } };
 }
 
-test('/start command gone, 92 commands total (91 + /showcasebumprewards)', () => {
+test('/start command gone, 94 commands total (92 + /loans + /loan)', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 93);
+  assert.equal(cmds.length, 94);
   assert.ok(!cmds.some(c => c.name === 'start'));
 });
 

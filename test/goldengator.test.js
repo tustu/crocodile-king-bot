@@ -21,7 +21,7 @@ const ctx = () => ({ store: { data: {}, save() {} }, config: { throneChannelId: 
 
 test('/goldengator registered admin, 90 commands', () => {
   const cmds = buildCommands();
-  assert.equal(cmds.length, 93); // 92 + /loans + /loan
+  assert.equal(cmds.length, 94); // 92 + /loans + /loan
   const c = cmds.find(x => x.name === 'goldengator');
   assert.ok(c); assert.deepEqual(c.options.map(o => o.name), ['panel', 'results']);
 });
