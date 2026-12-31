@@ -250,3 +250,21 @@ test('idempotency keys are unique per call', () => {
   assert.notEqual(a, b);
   assert.ok(a.startsWith('bk_111_daily_'));
 });
+
+test('syncRecord discovers a website-side link with no pending code, throttled', async () => {
+  const { state, fetchImpl } = fakeWebsite();
+  state.accounts.set('222', { userId: 'site-user-2', bucks: 500 });
+  const bridge = createBridge({ base: BASE, secret: SECRET, fetchImpl });
+  const rec = blankUser('222'); rec.swampBucks = 10; // no pendingLinkAt at all
+  const s = await bridge.syncRecord(rec, 1000000);
+  assert.equal(s.linked, true);
+  assert.equal(rec.websiteUserId, 'site-user-2');
+  assert.equal(rec.swampBucks, 500); // website book adopted, nothing reset
+  // Unlinked member: probe once, then throttle inside 10 minutes.
+  const rec2 = blankUser('333'); rec2.swampBucks = 7;
+  const callsBefore = state.calls.length;
+  await bridge.syncRecord(rec2, 1000000);
+  await bridge.syncRecord(rec2, 1000000 + 60 * 1000);
+  assert.equal(state.calls.length, callsBefore + 1);
+  assert.equal(rec2.swampBucks, 7);
+});

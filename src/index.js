@@ -1061,7 +1061,7 @@ async function handleProfileButton(interaction, parsed) {
       const before = ownerRec.swampBucks || 0;
       const r = profileLib.buyProfileBg(ownerRec, p, value);
       if (!r.ok) return reply(`🖼️ ${r.reason}`);
-      if (r.charged) await bucksBridge.adjust(ownerRec, -r.charged, 'profile background');
+      if (r.charged) await bucksBridge.settleDelta(ownerRec, before, 'profile background'); // buyProfileBg already deducted locally
       msg = `🖼️ Background set: **${r.bg.name}**${r.charged ? ` (-${r.charged} Bucks)` : ''}.`;
     } else if (parsed.field === 'frame') {
       if (value.startsWith('shop:')) {
@@ -1826,7 +1826,7 @@ async function handleInteraction(interaction) {
   // just redeemed on the website) the website book is the true one, so
   // refresh the local mirror before any command reads or moves Bucks.
   // Bridge off or unlinked: returns instantly, nothing changes.
-  if (bucksBridge.enabled && (rec.websiteUserId || rec.pendingLinkAt)) {
+  if (bucksBridge.enabled) { // syncRecord throttles unlinked link-discovery probes itself
     try { const sync = await bucksBridge.syncRecord(rec); if (sync.changed) store.save(); } catch { /* the local book carries on */ }
   }
   if (!rec.joinedAt && interaction.member && interaction.member.joinedAt) rec.joinedAt = interaction.member.joinedAt.getTime();
@@ -2080,9 +2080,10 @@ async function handleInteraction(interaction) {
           await interaction.reply({ content: `🐾 **${p.pet.name}** the ${species.name} - Level ${lvl} (${p.pet.xp} XP, next at ${petsLib.petXpForNextLevel(p.pet)})\n"${petsLib.petSpeech(p.pet)}"\nHabitat: ${petsLib.habitatById(p.habitat).name}. It levels up as you chat.`, ephemeral: true });
         }
       } else if (sub === 'background') {
+        const bgBefore = rec.swampBucks || 0;
         const r = profileLib.buyProfileBg(rec, p, interaction.options.getString('theme'));
         if (!r.ok) { await interaction.reply({ content: `🖼️ ${r.reason}`, ephemeral: true }); return; }
-        if (r.charged) await bucksBridge.adjust(rec, -r.charged, 'profile background');
+        if (r.charged) await bucksBridge.settleDelta(rec, bgBefore, 'profile background'); // already deducted locally
         store.save();
         await interaction.reply({ content: `🖼️ Background set: **${r.bg.name}**${r.charged ? ` (-${r.charged} Bucks)` : ''}. /profile view to see it.`, ephemeral: true });
       } else if (sub === 'frame') {
@@ -2340,7 +2341,7 @@ async function handleInteraction(interaction) {
         addRep(rec, factionsLib.REP_ACTIONS.questClaim); // +5 rep for claiming the daily quest
         const newTitle = titlesLib.unlockAchievement(rec, 'firstQuest');
         const earnedCode = activityCodes.countActivity({ store }, rec, userId, 'quest', activityCodes.THRESHOLDS.questEvery);
-        loansLib.activityRepay({ store }, userId, 'quest', rec.questDayKey).catch(() => {}); // 25 SB loan repayment, silent
+        loansLib.activityRepay(rewardsCtx(), userId, 'quest', rec.questDayKey).catch(() => {}); // 25 SB loan repayment, silent
         store.save();
         await interaction.reply(questCards.withCard(`✅ Quest complete! +${r.gained} XP (x${r.multiplier.multiplier} with your bonuses), +${dd.bucks} Swamp Bucks${dd.used ? ' (**Double-Down Token spent** - Bucks doubled, XP untouched)' : ''} and +${factionsLib.REP_ACTIONS.questClaim} Rep.${newTitle ? `\n✨ Cosmetic title unlocked: **${newTitle}**` : ''} The King nods. That will do.` + activityCodes.privateNote(earnedCode), 'quest-claim'));
       }

@@ -134,6 +134,14 @@ async function handleLoanCommand(ctx, interaction, client = loans) {
   const key = `loan_${discordId}_${sub}_${interaction.id}`; // retry of this tap dedupes
   const done = async (r, okHeading) => {
     if (!r.ok) return interaction.editReply(errorText(r, 'that'));
+    // Loan moved the website balance: refresh the Discord mirror now
+    // so both books agree immediately, not at the next command.
+    try {
+      if (ctx && ctx.bucksBridge && ctx.store && ctx.store.user) {
+        await ctx.bucksBridge.syncRecord(ctx.store.user(discordId));
+        ctx.store.save();
+      }
+    } catch { /* next command syncs; website book is authoritative */ }
     const text = formatState(r.body, okHeading)
       || (r.body && r.body.message) || `${okHeading}\nDone - the website book has it. /loan status shows the current balance.`;
     return interaction.editReply(String(text).slice(0, 1900));
@@ -209,6 +217,15 @@ async function activityRepay(ctx, discordId, kind, eventKey, client = loans) {
   if (s) { s.seen.push(key); if (s.seen.length > 2000) s.seen.splice(0, s.seen.length - 2000); ctx.store.save(); }
   const r = await client.postAction(discordId, 'activity-repay',
     { amount, activity: kind, source: 'discord' }, key);
+  if (r.ok) {
+    // Repayment moved the website balance: refresh the Discord mirror.
+    try {
+      if (ctx && ctx.bucksBridge && ctx.store && ctx.store.user) {
+        await ctx.bucksBridge.syncRecord(ctx.store.user(discordId));
+        ctx.store.save();
+      }
+    } catch { /* next command syncs */ }
+  }
   return { ok: r.ok, status: r.status, amount };
 }
 

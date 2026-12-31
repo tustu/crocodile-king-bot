@@ -75,3 +75,15 @@ test('formatState renders plans, loans, offers defensively', () => {
   assert.match(text, /owes \*\*300 SB\*\*/);
   assert.match(text, /O1/);
 });
+
+test('activity repayment refreshes the Discord balance mirror', async () => {
+  const { client } = fakeClient(() => ({ status: 200, body: { ok: true } }));
+  let synced = 0;
+  const ctx = {
+    store: { data: {}, save() {}, user: id => ({ userId: id }) },
+    bucksBridge: { syncRecord: async () => { synced++; } },
+  };
+  const r = await loans.activityRepay(ctx, 'u9', 'bump', 'm9', client);
+  assert.equal(r.ok, true);
+  assert.equal(synced, 1);
+});

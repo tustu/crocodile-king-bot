@@ -46,6 +46,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const LINK_CODE_LENGTH = 6;
 const LINK_CODE_TTL_MS = 15 * 60 * 1000;
 const PENDING_LINK_WINDOW_MS = 20 * 60 * 1000; // discovery grace after the 15 min code life
+const LINK_PROBE_THROTTLE_MS = 10 * 60 * 1000; // unlinked link-discovery probe at most this often
 const DEFAULT_TIMEOUT_MS = 4000;
 
 function generateLinkCode(rng) {
@@ -231,8 +232,14 @@ function createBridge(opts = {}) {
     const out = { changed: false, linked: isLinked(rec), replayed: 0, balance: Math.floor((rec && rec.swampBucks) || 0) };
     if (!enabled || !rec) return out;
     if (!isLinked(rec)) {
+      // Discover a website-side link whenever it was made (owner
+      // 2026-12-30: GPT linked the website end; the bot must find it
+      // even with no fresh /link code). Throttled so unlinked members
+      // do not call the website on every command; a fresh pending
+      // code always probes immediately.
       const pendingFresh = rec.pendingLinkAt && (now - rec.pendingLinkAt) <= PENDING_LINK_WINDOW_MS;
-      if (!pendingFresh) return out;
+      if (!pendingFresh && rec.lastLinkProbeAt && (now - rec.lastLinkProbeAt) < LINK_PROBE_THROTTLE_MS) return out;
+      rec.lastLinkProbeAt = now;
       const probe = await fetchBalance(rec.userId);
       if (!probe.ok) return out; // not redeemed yet (or website down) - stay local
       rec.websiteUserId = probe.userId || 'linked';

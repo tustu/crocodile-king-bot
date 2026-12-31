@@ -3079,6 +3079,9 @@ async function handleCountingMessage(ctx, message) {
     if (!u.rolesAnnounced.includes('voodoo-vip')) u.rolesAnnounced.push('voodoo-vip');
   }
   const firstCount = !u.rolesAnnounced.includes('voodoo-vip');
+  // Discover a website-side link first so the reward lands on the
+  // shared book (throttled inside syncRecord for unlinked members).
+  try { await ctx.bucksBridge.syncRecord(rec); } catch { /* local book carries on */ }
   await ctx.bucksBridge.adjust(rec, c.bucksPerCount, 'counting');
   loansLib.activityRepay(ctx, message.author.id, 'count', message.id || `${n}:${c.totalCorrect}`).catch(() => {}); // 1 SB loan repayment, silent
   u.countingBucks += c.bucksPerCount;
