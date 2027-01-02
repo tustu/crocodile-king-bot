@@ -44,10 +44,21 @@ test('sweep deletes only King reward posts in counting', async () => {
     mk('c', 'u1', '100'),
     mk('d', 'otherbot', '🔢 **100!** Milestone count by <@u1>'),
     mk('e', 'king', '101'),
+    // 2027-01-02 screenshot: collection embed still in counting
+    { id: 'f', author: { id: 'king' }, content: '', delete: async () => deleted.push('f'),
+      embeds: [{ data: { description: '🧸 **Lucky Doll** - Legendary (Men\'s Voodoo Dolls)\n🎁 The sealed **Mystery Box** is in your collection too - it never gets opened. Flip them in /carousel open. See everything with /collection view.',
+        footer: { text: 'THE SWAMP 18+ • Crocodile Bot Rewards' } } }],
+      components: [{ components: [
+        { data: { custom_id: 'rewards:queens', label: '👑 Swamp Queens' } },
+        { data: { custom_id: 'rewards:savecards', label: '📥 Save Individual Cards' } },
+      ] }] },
+    { id: 'g', author: { id: 'king' }, content: '', embeds: [], delete: async () => deleted.push('g'),
+      components: [{ components: [{ data: { label: '🏆 Collection Leaderboard' } }] }] },
+    mk('h', 'u1', 'Crocodile Bot Rewards'),
   ];
   const channel = { id: 'count1', messages: { fetch: async () => new Map(msgs.map(m => [m.id, m])) } };
   const ctx = { config: { countingChannelId: 'count1' }, client: { user: { id: 'king' }, channels: { fetch: async () => channel } } };
   const r = await rewards.sweepCountingRewardSpam(ctx);
-  assert.deepEqual(r.deleted.sort(), ['a', 'b']);
-  assert.deepEqual(deleted.sort(), ['a', 'b']);
+  assert.deepEqual(r.deleted.sort(), ['a', 'b', 'f', 'g']);
+  assert.deepEqual(deleted.sort(), ['a', 'b', 'f', 'g']);
 });
