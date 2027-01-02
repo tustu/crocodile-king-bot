@@ -60,7 +60,8 @@ const swampArtVoteLib = require('./swampartvote'); // Swamp Art voting + prizes,
 const bumpMilestonesLib = require('./bumpmilestones'); // Bump Milestones 10/25/50/100, rewards channel claims
 const scratchLib = require('./scratch'); // Voodoo Scratch Tickets, Black Market store channel only
 const bayouSportsLib = require('./bayousports');
-const loansLib = require('./loans'); // Swamp Bank loans via Swampology.com, ephemeral, any channel // Bayou Sports NHL/NFL live board, #bayou-sports only
+const loansLib = require('./loans');
+const namedRoleLib = require('./namedrole'); // one named role for one named member, silent ensure // Swamp Bank loans via Swampology.com, ephemeral, any channel // Bayou Sports NHL/NFL live board, #bayou-sports only
 
 const store = new Store();
 const tz = config.timezone;
@@ -180,6 +181,8 @@ const health = http.createServer((req, res) => {
         .catch(e => console.warn('[counting] X sweep failed:', e.message));
       rewardsLib.sweepCountingRewardSpam(rewardsCtx())
         .catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
+      namedRoleLib.ensureNamedRole(rewardsCtx())
+        .catch(e => console.warn('[named-role] ensure failed:', e.message));
       // Books import wires the mini games channel + saved pin id:
       // refresh that existing pin in place (never a new post).
       rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
@@ -700,6 +703,7 @@ client.once(Events.ClientReady, async (c) => {
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
   rewardsLib.sweepCountingRewardSpam(rewardsCtx()).catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
+  namedRoleLib.ensureNamedRole(rewardsCtx()).catch(e => console.warn('[named-role] ensure failed:', e.message));
   // Boot: refresh the existing mini-games pin in place (edit only,
   // set miniGames channel only; silent if no pin/channel saved yet -
   // the post-import refresh above covers the wiped-instance boot).
@@ -727,6 +731,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
     rewardsLib.sweepCountingRewardSpam(rewardsCtx()).catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
+    namedRoleLib.ensureNamedRole(rewardsCtx()).catch(e => console.warn('[named-role] ensure failed:', e.message));
   }, 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);
