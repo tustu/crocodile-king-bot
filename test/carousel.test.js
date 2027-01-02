@@ -9,7 +9,7 @@ function fakeCtx() {
   const users = {};
   return {
     tz: 'America/Halifax', isMod: true, isAdmin: true,
-    config: { guildId: 'g1', countingChannelId: 'count1', rewardRoleIds: { 'voodoo-vip': 'role-vip' } },
+    config: { guildId: 'g1', countingChannelId: 'count1', rewardsChannelId: 'rewards1', rewardRoleIds: { 'voodoo-vip': 'role-vip' } },
     store: {
       data: { users },
       user(id) { if (!users[id]) users[id] = { swampBucks: 0, unlockedTitles: [] }; return users[id]; },
@@ -29,7 +29,7 @@ test('new catalogs: 13 kings, 8 mens dolls, 9 relics, 37 stickers, art on disk',
   assert.equal(rewards.MENDOLLS.length, 8);
   assert.equal(rewards.RELICS.length, 9);
   assert.equal(rewards.STICKERS.length, 37);
-  assert.equal(rewards.ALL_CARDS.length, 93);
+  assert.equal(rewards.ALL_CARDS.length, 102);
   assert.equal(rewards.findCard('king', 'lucky').rarity, 'legendary');
   assert.equal(rewards.findCard('king', 'Swamp Mascot Gator').rarity, 'mythical');
   assert.equal(rewards.findCard('mendoll', 'gator-doll').rarity, 'mythical');
@@ -58,12 +58,15 @@ test('mens commands registered with owner subs, total <= 100', () => {
 test('counting announces Voodoo VIP once ever, then silent', async () => {
   const ctx = fakeCtx();
   const member = fakeMember('u1');
-  const sent = [];
+  const sent = []; const sentCounting = [];
+  const rewardsChannel = { id: 'rewards1', name: 'rewards', messages: {}, send: async (p) => { sent.push(p.content || ''); return { id: 'r1' }; } };
+  const guild = { roles: { cache: { find: () => null } },
+    channels: { fetch: async (id) => (id === 'rewards1' ? rewardsChannel : null), cache: new Map([['rewards1', rewardsChannel]]) } };
   const msg = (content) => ({
-    content, channelId: 'count1', guild: { roles: { cache: { find: () => null } } }, member,
+    content, channelId: 'count1', guild, member,
     author: { id: 'u1', bot: false },
     reactions: [], react: async function (e) { this.reactions.push(e); },
-    channel: { send: async (t) => { sent.push(t); } },
+    channel: { send: async (t) => { sentCounting.push(t); } },
   });
   await rewards.handleCountingMessage(ctx, msg('10')); // baseline + first grant
   await rewards.handleCountingMessage(ctx, msg('11'));
@@ -73,7 +76,8 @@ test('counting announces Voodoo VIP once ever, then silent', async () => {
   await rewards.handleCountingMessage(ctx, msg('12'));
   await rewards.handleCountingMessage(ctx, msg('13'));
   const vipNotes = sent.filter(t => /Voodoo VIP/.test(t));
-  assert.equal(vipNotes.length, 1, `announced once, got: ${JSON.stringify(sent)}`);
+  assert.equal(vipNotes.length, 1, `announced once in rewards, got: ${JSON.stringify(sent)}`);
+  assert.equal(sentCounting.length, 0, 'never posted in counting');
 });
 
 test('carousel customIds parse, payload buttons, sound mapping, pet', () => {
@@ -89,13 +93,13 @@ test('carousel customIds parse, payload buttons, sound mapping, pet', () => {
   assert.ok(ids.some(id => id.startsWith('carousel:flip:kings:6')));
   assert.ok(ids.some(id => id.startsWith('carousel:sound:kings:6')));
   assert.equal(carousel.soundFor(rewards.findCard('king', 'lucky')), 'lucky-laugh');
-  assert.equal(carousel.soundFor(rewards.findCard('king', 'dillons-dog')), 'card-flip'); // bark placeholder, owner rule
+  assert.equal(carousel.soundFor(rewards.findCard('king', 'dillons-dog')), 'dog-bark'); // actual bark, owner rule
   assert.equal(carousel.soundFor(rewards.findCard('relic', 'gator-crest')), 'gator-crest-unlock');
   assert.equal(carousel.soundFor(rewards.findCard('king', 'mystery-box')), 'mystery-box-firecracker');
   assert.equal(carousel.soundFor(rewards.findCard('queen', 'aria')), 'aria-doll');
   assert.equal(carousel.soundFor(rewards.findCard('doll', 'kb')), 'kb-doll');
   assert.equal(carousel.soundFor(rewards.findCard('mendoll', 'gator-doll')), 'gator-doll');
-  assert.equal(carousel.soundFor(rewards.findCard('mendoll', 'dillons-dog-doll')), 'card-flip');
+  assert.equal(carousel.soundFor(rewards.findCard('mendoll', 'dillons-dog-doll')), 'dog-bark');
   assert.equal(carousel.soundFor(rewards.findCard('sticker', 'queen-raven')), 'raven-doll');
   for (const f of Object.values(carousel.SOUNDS)) assert.ok(require('fs').existsSync('assets/rewards/' + f), f);
 });
