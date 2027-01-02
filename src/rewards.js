@@ -3002,8 +3002,34 @@ function isCountingRewardSpam(m) {
   if (/Milestone count by/.test(content)) return true;
   if (/earned (the \*\*Voodoo VIP\*\* role|\*\*Voodoo VIP\*\*) for counting/.test(content)) return true;
   if (/Achievement unlocked:/.test(content) && !/^\d+$/.test(content.trim())) return true;
-  const titles = ((m && m.embeds) || []).map(e => String((e && (e.title || (e.data && e.data.title))) || ''));
-  return titles.some(t => /A Mystery Box appeared/.test(t));
+  /* Any King reward/collection embed in counting is spam (2027-01-02
+   * screenshot: collection embed, sealed Mystery Box text, collection
+   * buttons). Collect every text surface Discord returns. */
+  const parts = [content];
+  for (const e of ((m && m.embeds) || [])) {
+    const d = (e && e.data) || e || {};
+    parts.push(d.title, d.description, d.footer && d.footer.text, d.author && d.author.name);
+    for (const f of (d.fields || [])) parts.push(f && f.name, f && f.value);
+  }
+  const labels = []; const customIds = [];
+  const walk = (c) => {
+    if (!c || typeof c !== 'object') return;
+    const d = c.data || c;
+    if (d.label) labels.push(String(d.label));
+    if (d.custom_id) customIds.push(String(d.custom_id));
+    if (d.customId) customIds.push(String(d.customId));
+    for (const child of (c.components || d.components || [])) walk(child);
+  };
+  for (const row of ((m && m.components) || [])) walk(row);
+  const text = parts.filter(Boolean).join('\n');
+  if (/Crocodile Bot Rewards/.test(text)) return true;
+  if (/A Mystery Box appeared/.test(text)) return true;
+  if (/sealed \*\*Mystery Box\*\* is in your collection/.test(text)) return true;
+  if (/Flip them in \/carousel|See everything with \/collection view/.test(text)) return true;
+  if (customIds.some(id => id.startsWith('rewards:'))) return true;
+  const collectionLabels = ['Swamp Queens','Voodoo Dolls','Mystery Boxes','Missing Cards','Rare Collectibles','Trade Cards','Collection Leaderboard','Save Individual Cards'];
+  if (labels.some(l => collectionLabels.some(c => l.includes(c)))) return true;
+  return false;
 }
 /* Owner order 2027-01-02: remove the King's OWN reward posts from
  * the counting channel only. Never user/other-bot messages, never
