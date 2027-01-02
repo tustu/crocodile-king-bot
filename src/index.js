@@ -178,6 +178,8 @@ const health = http.createServer((req, res) => {
       applyEffectiveConfig();
       rewardsLib.maybeSweepCountingX(rewardsCtx(), { force: true })
         .catch(e => console.warn('[counting] X sweep failed:', e.message));
+      rewardsLib.sweepCountingRewardSpam(rewardsCtx())
+        .catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
       // Books import wires the mini games channel + saved pin id:
       // refresh that existing pin in place (never a new post).
       rewardsLib.refreshMiniGamesShowcase(rewardsCtx())
@@ -697,6 +699,7 @@ client.once(Events.ClientReady, async (c) => {
   // Counting X sweep: now, then every 60s until it succeeds (boot may
   // precede the books import that wires the channel); hourly after.
   rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+  rewardsLib.sweepCountingRewardSpam(rewardsCtx()).catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
   // Boot: refresh the existing mini-games pin in place (edit only,
   // set miniGames channel only; silent if no pin/channel saved yet -
   // the post-import refresh above covers the wiped-instance boot).
@@ -723,6 +726,7 @@ client.once(Events.ClientReady, async (c) => {
   setInterval(() => { runGoldenGatorAuto(); runCollectionsAuto(); runSwampArtAuto(); runBumpAuto(); bumpMilestonesLib.sweep(rewardsCtx()).catch(() => {}); runScratchAuto(); scratchLib.sweep(rewardsCtx()).catch(() => {}); }, 60 * 1000);
   setInterval(() => {
     rewardsLib.maybeSweepCountingX(rewardsCtx()).catch(e => console.warn('[counting] X sweep failed:', e.message));
+    rewardsLib.sweepCountingRewardSpam(rewardsCtx()).catch(e => console.warn('[counting] reward-spam sweep failed:', e.message));
   }, 60 * 1000);
   setInterval(() => { rewardsLib.rewardsSweep(rewardsCtx()).catch(e => console.warn('[rewards] sweep failed:', e.message)); }, 60 * 1000);
   setInterval(() => { const g = config.guildId ? client.guilds.cache.get(config.guildId) : client.guilds.cache.first(); clanLib.clanSweep(rewardsCtx(), g).catch(e => console.warn('[clan] sweep failed:', e.message)); }, 60 * 1000);

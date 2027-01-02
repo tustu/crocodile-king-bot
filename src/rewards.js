@@ -2963,10 +2963,85 @@ async function handleAdmin(ctx, interaction) {
  * Correct next number = extra Swamp Bucks, silently (check reaction
  * only, never a message per count - no-spam rule). First correct count
  * also grants the Voodoo VIP role; whatever channels that role can see
- * open natively. Milestones announce in the counting channel only. */
+ * open natively. Owner order 2027-01-02: rewards are still earned
+ * exactly as before, but NEVER posted in the counting channel -
+ * milestone/VIP/achievement posts and the milestone Mystery Box go
+ * to the rewards channel, else croc-throne, else nowhere. */
 /* Owner order (2026-12-20): the King's green ✅ for correct
  * counts, not blue. No custom emoji is created. Never a red X.
  * Rewards/roles unchanged. */
+
+/* Counting reward posts: rewards channel first (saved pick, else
+ * exact-name rewards channel like the collections fix), else
+ * croc-throne (throne/king pick). NEVER the counting channel.
+ * Saved config is read only, never changed. */
+async function resolveCountingRewardChannelId(ctx, guild) {
+  const countingId = ctx && ctx.config && ctx.config.countingChannelId;
+  const tryId = async (id) => {
+    if (!id || id === countingId || !guild) return null;
+    const { channel } = await panelPost.resolveChannel(guild, id, 'counting-rewards');
+    return channel && typeof channel.send === 'function' ? channel.id : null;
+  };
+  const saved = await tryId(ctx && ctx.config && ctx.config.rewardsChannelId);
+  if (saved) return saved;
+  if (guild && guild.channels) {
+    let all = [];
+    try { if (guild.channels.cache && typeof guild.channels.cache.values === 'function') all = [...guild.channels.cache.values()]; } catch { /* fetch below */ }
+    if (!all.length && typeof guild.channels.fetch === 'function') {
+      try { const f = await guild.channels.fetch(); if (f) all = [...f.values()]; } catch { /* throne fallback */ }
+    }
+    const norm = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const matches = all.filter(c => c && c.id && c.id !== countingId && typeof c.send === 'function' && c.messages && norm(c.name) === 'rewards');
+    if (matches.length === 1) return matches[0].id;
+  }
+  return (await tryId(ctx && ctx.config && ctx.config.throneChannelId))
+    || (await tryId(ctx && ctx.config && ctx.config.kingChannelId)) || null;
+}
+function isCountingRewardSpam(m) {
+  const content = String((m && m.content) || '');
+  if (/Milestone count by/.test(content)) return true;
+  if (/earned (the \*\*Voodoo VIP\*\* role|\*\*Voodoo VIP\*\*) for counting/.test(content)) return true;
+  if (/Achievement unlocked:/.test(content) && !/^\d+$/.test(content.trim())) return true;
+  const titles = ((m && m.embeds) || []).map(e => String((e && (e.title || (e.data && e.data.title))) || ''));
+  return titles.some(t => /A Mystery Box appeared/.test(t));
+}
+/* Owner order 2027-01-02: remove the King's OWN reward posts from
+ * the counting channel only. Never user/other-bot messages, never
+ * reactions (green checks stay). Paginates recent history. */
+let countingRewardSweepInFlight = null;
+async function sweepCountingRewardSpam(ctx) {
+  const channelId = ctx && ctx.config && ctx.config.countingChannelId;
+  if (!channelId || !ctx.client || !ctx.client.channels) return { deleted: [], scanned: 0 };
+  if (countingRewardSweepInFlight) return countingRewardSweepInFlight;
+  countingRewardSweepInFlight = (async () => {
+    const deleted = []; let scanned = 0;
+    try {
+      const channel = await ctx.client.channels.fetch(channelId).catch(() => null);
+      if (!channel || !channel.messages) return { deleted, scanned };
+      const botId = ctx.client.user && ctx.client.user.id;
+      let before = null;
+      for (let page = 0; page < 10; page++) {
+        const opts = { limit: 100 }; if (before) opts.before = before;
+        const batch = await channel.messages.fetch(opts).catch(() => null);
+        if (!batch) break;
+        const list = typeof batch.values === 'function' ? [...batch.values()] : (Array.isArray(batch) ? batch : []);
+        if (!list.length) break;
+        scanned += list.length;
+        for (const m of list) {
+          if (!m || !botId || !m.author || m.author.id !== botId) continue;
+          if (!isCountingRewardSpam(m)) continue;
+          try { await m.delete(); deleted.push(m.id); } catch { /* retry next sweep */ }
+        }
+        before = list[list.length - 1] && list[list.length - 1].id;
+        if (!before || list.length < 100) break;
+      }
+      if (deleted.length) console.log(`[counting] removed ${deleted.length} King reward post(s) from counting channel: ${deleted.join(',')}`);
+    } finally { countingRewardSweepInFlight = null; }
+    return { deleted, scanned };
+  })();
+  return countingRewardSweepInFlight;
+}
+
 const COUNTING_CHECK = '✅';
 function countingCheckEmoji() { return COUNTING_CHECK; }
 /* Is this reaction the bot's OWN? discord.js sets reaction.me when
@@ -3240,11 +3315,14 @@ async function handleCountingMessage(ctx, message) {
     if (milestone) lines.push(`🔢 **${n}!** Milestone count by <@${message.author.id}>: +${c.milestoneBucks} Swamp Bucks and a Mystery Box drop is live - /mysterybox claim!` + activityCodes.publicNote(earnedCode));
     if (roleNote) lines.push(roleNote.trim());
     if (fresh.length) lines.push(achievementLine(fresh).trim());
-    await message.channel.send(lines.join('\n')).catch(() => {});
-    if (milestone) {
-      await spawnBox(ctx, message.guild, 'stirring', 1, {
-        channelId: message.channelId, createdBy: 'counting milestone', source: `counting milestone ${n}`,
-      });
+    const rewardChannelId = await resolveCountingRewardChannelId(ctx, message.guild);
+    if (rewardChannelId) {
+      await postToSetChannel(ctx, message.guild, rewardChannelId, { content: lines.join('\n') });
+      if (milestone) {
+        await spawnBox(ctx, message.guild, 'stirring', 1, {
+          channelId: rewardChannelId, createdBy: 'counting milestone', source: `counting milestone ${n}`,
+        });
+      }
     }
   }
   return true;
@@ -3281,7 +3359,7 @@ async function handleCounting(ctx, interaction) {
       ? (Math.floor(c.current / c.milestoneEvery) + 1) * c.milestoneEvery : null;
     await reply(interaction, eph(nextMilestone
       ? `🔢 Next reward milestone: **${nextMilestone}** (${nextMilestone - c.current} counts to go). ` +
-        `Whoever lands it gets **+${c.milestoneBucks} Swamp Bucks** and a Mystery Box drop spawns in the counting channel.`
+        `Whoever lands it gets **+${c.milestoneBucks} Swamp Bucks** and a Mystery Box drop spawns in the rewards channel.`
       : '🔢 No milestone is set right now.'));
     return true;
   }
@@ -3479,7 +3557,7 @@ module.exports = {
   oddsFor, rollRarity, rollCard, ownedCount, collectionStats, grantCard, grantOrgan, grantLighter, takeCard,
   parseItemRef, ownsItemRef, moveItemRef, weekKeyInHalifax, halifaxHour, halifaxWeekday,
   parseRewardSpec, rewardLabel, collectionButtons, collectionPayload, HELP_LINES, REWARD_COMMANDS,
-  handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, rewardsSweep,
+  handleRewardsCommand, handleComponent, handleCountingMessage, countingCheckEmoji, sweepCountingXReactions, maybeSweepCountingX, sweepCountingRewardSpam, isCountingRewardSpam, resolveCountingRewardChannelId, rewardsSweep,
   COUNTING_CHECK,
   handleEventRewards, winBox, spawnBox, spawnDrop, publishShowcases, ensureRewardsCollections, collectionsPayloads, handleShowcaseWomensCommand,
   checkAchievements, grantRewardRole, assetExists, miniGamesEmbed, refreshMiniGamesShowcase, ensureMiniGamesShowcase,
